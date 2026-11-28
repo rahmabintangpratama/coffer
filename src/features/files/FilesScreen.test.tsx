@@ -331,6 +331,20 @@ describe("FR-23 search scope", () => {
     expect(scans).toHaveBeenCalledTimes(1);
   });
 
+  it("AC-23.12 a folder with no placeholder object is a result, and opening it navigates into it", async () => {
+    bucketHolds("holiday-2026/beach.jpg");
+    const pill = await open();
+    await userEvent.type(pill, "holiday{Enter}");
+    const folder = await screen.findByRole("row", { name: /holiday-2026/ });
+    expect(folder).toHaveTextContent("In photos");
+    // A tap opens on a phone.
+    await userEvent.click(folder);
+    // No router is mounted here, so wouter writes the path; the shell's hash router is covered end to end.
+    await waitFor(() => { expect(window.location.pathname).toBe("/files/holiday-2026"); });
+    expect(pill).toHaveValue("");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("AC-23.7 new input cancels the scan under way and goes back to the folder", async () => {
     const signals: AbortSignal[] = [];
     scans.mockImplementation(async function* (signal) {

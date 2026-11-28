@@ -68,6 +68,22 @@ test("AC-23.7 the pill says its scope, typing filters this folder, and Enter fin
   await expect(page.getByRole("searchbox", { name: /^Search in deep/ })).toHaveValue("");
 });
 
+test("AC-23.12 a folder that exists only in key names is found, and opens", async ({ page }, testInfo) => {
+  const bucket = await seeded(["holiday-2026/beach.jpg"]);
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
+  const pill = topPill(page, bucket);
+  await pill.fill("holiday");
+  await pill.press("Enter");
+  const folder = resultRows(page).filter({ hasText: "holiday-2026" });
+  await expect(folder).toBeVisible({ timeout: 15_000 });
+  await expect(resultRows(page)).toHaveCount(1);
+  if (layoutFor(testInfo) === "compact") await folder.click();
+  else await folder.dblclick();
+  await expect(rows(page).filter({ hasText: "beach.jpg" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("searchbox", { name: /^Search in holiday-2026/ })).toHaveValue("");
+});
+
 /** The placeholder's width against the room the pill leaves for it: below zero a word is cut. */
 const placeholderRoom = (page: Page) =>
   page.getByRole("searchbox").evaluate(async (input: HTMLInputElement) => {
