@@ -279,3 +279,21 @@ test("controls on the onboarding screens are at least 44 px tall on mobile and 2
   await page.getByRole("button", { name: "Other S3-compatible service" }).click();
   await check();
 });
+
+test("M12 QA from 768 px the form is a centred card with the logo; on a phone it fills the width", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Connect a bucket" }).click();
+  await page.getByRole("button", { name: "Other S3-compatible service" }).click();
+  const frame = page.locator('[data-component="StepFrame"]');
+  await expect(frame.getByLabel("Endpoint URL")).toBeVisible();
+  const box = await frame.boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  if (width >= 768) {
+    expect(box ? box.width >= 480 && box.width <= 560 : false).toBe(true);
+    expect(box ? Math.abs(box.x + box.width / 2 - width / 2) <= 2 : false).toBe(true);
+    await expect(frame.locator('[data-component="CofferLogo"]')).toBeVisible();
+    expect(await frame.evaluate((element) => getComputedStyle(element).borderTopWidth)).not.toBe("0px");
+  } else {
+    expect(box ? box.width >= width - 1 : false).toBe(true);
+  }
+});

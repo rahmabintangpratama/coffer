@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/Button";
+import { CofferLogo } from "@/components/CofferLogo";
 import { t } from "@/lib/i18n";
 
 interface StepFrameProps {
@@ -33,7 +34,11 @@ export function StepFrame({ title, onBack, backLabel, focusHeading = true, lead,
   }, [focusHeading]);
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 px-4 py-6 @md:px-6 @md:py-10" data-component="StepFrame">
+    // Full width on a phone; from 768 px a centred card, so the form does not float in an empty page.
+    <main
+      className="mx-auto flex w-full flex-1 flex-col gap-6 px-4 py-6 @md:my-10 @md:max-w-130 @md:flex-none @md:rounded-lg @md:border @md:border-line @md:bg-surface @md:p-8 @md:shadow-overlay"
+      data-component="StepFrame"
+    >
       {onBack ? (
         <div>
           <Button variant="ghost" icon={<ArrowLeft aria-hidden="true" className="size-5" />} onClick={onBack} className="-ml-3">
@@ -41,7 +46,7 @@ export function StepFrame({ title, onBack, backLabel, focusHeading = true, lead,
           </Button>
         </div>
       ) : null}
-      {lead}
+      {lead ?? <CofferLogo width={24} label={t("app.name")} className="hidden self-start @md:block" />}
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold text-balance focus:outline-none">
         {title}
       </h1>
