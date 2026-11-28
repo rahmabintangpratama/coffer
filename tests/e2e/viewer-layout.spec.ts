@@ -76,3 +76,17 @@ test("AC-50.6 with Details open the image fits the space left, and Previous and 
   const [nextBox, panelBox] = [await next.boundingBox(), await panel.boundingBox()];
   expect(nextBox && panelBox ? nextBox.x + nextBox.width <= panelBox.x : false).toBe(true);
 });
+
+test("AC-53.3 a landscape PDF page fits the viewer whole", async ({ page }) => {
+  await open(page, "b-landscape.pdf");
+  const canvas = dialog(page).locator("canvas").first();
+  await expect(canvas).toBeVisible({ timeout: 20_000 });
+  await expect(dialog(page).getByText(/^Page 1 of 1$/)).toBeVisible({ timeout: 20_000 });
+  const stage = await page.locator('[data-component="PreviewMedia"]').boundingBox();
+  await expect.poll(async () => inside(await canvas.boundingBox(), stage)).toBe(true);
+  // Fit to width is there for text, and gives the page back to the width.
+  await dialog(page).getByRole("button", { name: "Fit to width" }).click();
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan((stage?.width ?? 0) - 40);
+  await dialog(page).getByRole("button", { name: "Fit whole page" }).click();
+  await expect.poll(async () => inside(await canvas.boundingBox(), stage)).toBe(true);
+});

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, MoveHorizontal, Shrink } from "lucide-react";
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 // Only the URL of the worker file (a separate asset served from 'self', which worker-src allows); the library itself is imported on demand below.
@@ -28,6 +28,10 @@ export default function PdfView({ connection, file, onDownload }: PreviewViewPro
   const bytes = useObjectBytes(connection, file, undefined, !tooLarge);
   const [loaded, setLoaded] = useState<{ key: string; value: Loaded } | null>(null);
   const [page, setPage] = useState(1);
+  // The whole page by default: a landscape page fitted to the width ran off the bottom (QA). Fit width reads text better.
+  const [fit, setFit] = useState<"page" | "width">("page");
+  // The stage's size, so the page is drawn again when Details opens beside it or the window changes.
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
 
@@ -68,8 +72,9 @@ export default function PdfView({ connection, file, onDownload }: PreviewViewPro
         const pdfPage = await pdf.getPage(page);
         if (state.cancelled) return;
         const base = pdfPage.getViewport({ scale: 1 });
-        const available = Math.max(200, (stage.current?.clientWidth ?? base.width) - 16);
-        const scale = Math.min(2.5, available / base.width);
+        const width = Math.max(200, (size.width || base.width) - 16);
+        const height = Math.max(200, (size.height || base.height) - 16);
+        const scale = Math.min(2.5, width / base.width, fit === "page" ? height / base.height : Infinity);
         const ratio = window.devicePixelRatio || 1;
         const viewport = pdfPage.getViewport({ scale: scale * ratio });
         target.width = Math.floor(viewport.width);
@@ -87,7 +92,15 @@ export default function PdfView({ connection, file, onDownload }: PreviewViewPro
       state.cancelled = true;
       state.task?.cancel();
     };
-  }, [pdf, page]);
+  }, [pdf, page, fit, size]);
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { setSize({ width: element.clientWidth, height: element.clientHeight }); });
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, [pdf]);
 
   if (tooLarge || bytes.state === "error" || current.state === "failed") return <NoPreview type={typeLabelOf(file)} onDownload={onDownload} />;
   if (current.state === "working" || bytes.state === "loading") return <p role="status" className="text-(--cf-color-inverse-muted)">{t("pv.loading")}</p>;
@@ -105,6 +118,13 @@ export default function PdfView({ connection, file, onDownload }: PreviewViewPro
         <Button variant="ghost" iconOnly aria-label={t("pv.prevPage")} disabled={page <= 1} icon={<ChevronLeft aria-hidden="true" className="size-5" />} onClick={() => { go(page - 1); }} />
         <p role="status" className="text-sm">{t("pv.page", { page, total })}</p>
         <Button variant="ghost" iconOnly aria-label={t("pv.nextPage")} disabled={page >= total} icon={<ChevronRight aria-hidden="true" className="size-5" />} onClick={() => { go(page + 1); }} />
+        <Button
+          variant="ghost"
+          iconOnly
+          aria-label={fit === "page" ? t("pv.fitWidth") : t("pv.fitPage")}
+          icon={fit === "page" ? <MoveHorizontal aria-hidden="true" className="size-5" /> : <Shrink aria-hidden="true" className="size-5" />}
+          onClick={() => { setFit(fit === "page" ? "width" : "page"); }}
+        />
       </div>
       <div ref={stage} tabIndex={0} role="region" aria-label={t("pv.label", { name: file.name })} className="min-h-0 w-full flex-1 overflow-auto text-center">
         <canvas ref={canvas} data-component="PdfPage" className="mx-auto" />

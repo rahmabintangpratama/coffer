@@ -505,7 +505,9 @@
       "source": "Show source",
       "sandboxNote": "Shown in a sandbox: scripts, forms, popups and remote resources are blocked, and styles may not apply.",
       "frameTitle": "Sandboxed page for {name}"
-    }
+    },
+    "fitWidth": "Fit to width",
+    "fitPage": "Fit whole page"
   },
   "op": {
     "error": "Couldn’t start that. Nothing was changed. Check that this key can write here, then try again.",
