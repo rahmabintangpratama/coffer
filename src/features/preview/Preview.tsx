@@ -126,7 +126,7 @@ export function Preview({ connection, files, index, onClose, onClosed, onStep, o
         />
       </header>
       <div className="flex min-h-0 flex-1">
-        <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center">
+        <div data-component="PreviewMedia" className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center">
           {hasPrevious && (
             <Button variant="ghost" iconOnly aria-label={t("pv.prev")} icon={<ChevronLeft aria-hidden="true" className="size-6" />} onClick={() => { onStep(-1); }} className="absolute left-2 z-10 hidden @md:flex" />
           )}

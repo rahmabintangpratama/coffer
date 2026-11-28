@@ -493,6 +493,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-50.3 Given any preview, Then the dialog is labelled "Preview of {name}" and focus returns to the row on close.
 - AC-50.4 Given the viewer is open, When ⓘ is pressed, Then the details of the file on screen (FR-27) open inside the viewer (a side panel from 1024 px, a bottom sheet below), and Previous and Next update them.
 - AC-50.5 Given the viewer is open, When it is closed by its Back button, Escape or the browser's Back, Then the folder it was opened from shows with its selection, and focus is on the row of the file last shown.
+- AC-50.6 Given Details is open in the viewer from 768 px, Then it sits beside the file, which shrinks to the width left, and Previous and Next stay in view.
 
 **States:** loading, ready, error, no preview. **Screens:** `S31_PreviewImage`, `T11_Previews`, `T11b_Previews`
 

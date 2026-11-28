@@ -77,7 +77,8 @@ function Body({ connection, file, folder, onCopyKey }: { connection: ConnectionS
  * viewer the same panel sits beside the file and shows whichever file is on screen.
  */
 export function DetailsPanel({ layout, connection, file, folder, onClose, onCopyKey, inViewer = false }: { layout: LayoutMode; connection: ConnectionSummary; file: FileItem | null; folder: string; onClose: () => void; onCopyKey: () => void; /** Inside the dark viewer: an elevated side panel of full height instead of a card in the page. */ inViewer?: boolean }) {
-  if (layout === "sidebar") {
+  // In the viewer it sits beside the file from 768 px, so the file shrinks to the space left instead of going under it.
+  if (layout === "sidebar" || (inViewer && layout !== "compact")) {
     if (!file) return null;
     return (
       <aside
