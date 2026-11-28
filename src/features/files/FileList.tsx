@@ -22,7 +22,6 @@ export interface ItemViewProps {
   /** A read-only connection: write actions are disabled with the reason (FR-111). */
   readOnly: boolean;
   onOpenFolder: (folder: FolderItem) => void;
-  onSearchShortcut: () => void;
   onContextItem: (item: Item) => boolean;
   onShortcut: (action: ItemShortcut, item: Item) => void;
   /** Move focus to this item (the preview closed and the row it came from takes focus back). `nonce` makes the same index fire again. */
@@ -96,7 +95,6 @@ export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort[
     onActivateFile: handlers.preview,
     focusIndex,
     nextIndex,
-    onSearchShortcut: props.onSearchShortcut,
     onContextItem: props.onContextItem,
     onShortcut: props.onShortcut,
   });

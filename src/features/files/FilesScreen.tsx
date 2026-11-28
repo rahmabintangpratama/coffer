@@ -355,7 +355,9 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
       const target = event.target as HTMLElement | null;
       const typing = target !== null && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       if (typing || document.querySelector("dialog[open]") !== null) return;
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+      // "/" works wherever focus is, not only on a row: from the page it did nothing (QA).
+      if (((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") || (plain && event.key === "/")) {
         event.preventDefault();
         focusSearch();
       } else if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -371,7 +373,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     return () => { window.removeEventListener("keydown", onKey, true); };
   }, [focusSearch]);
 
-  const viewProps = { readOnly, onShortcut, items: visible, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onSearchShortcut: focusSearch, onContextItem, focusRequest };
+  const viewProps = { readOnly, onShortcut, items: visible, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onContextItem, focusRequest };
 
   // From 1024 px New sits at the top of the sidebar (design screens.md); the sidebar leaves an empty slot for it.
   const sidebarNew = layout === "sidebar" ? document.getElementById(SIDEBAR_NEW_ID) : null;

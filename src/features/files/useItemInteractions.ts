@@ -17,7 +17,6 @@ export interface InteractionOptions {
   focusIndex: (index: number) => void;
   /** Maps an arrow key to the next index. Lists move by one; the grid also moves by a row. */
   nextIndex: (current: number, key: string) => number | null;
-  onSearchShortcut: () => void;
   /** Called for a right-click, Shift+F10 or the Menu key on an item; return false when it has no menu. */
   onContextItem: (item: Item) => boolean;
   /** F2/N, M, S, I, Del or Backspace on an item: the screen runs it on the selection, or on this item when nothing is selected (FR-26). */
@@ -31,7 +30,7 @@ export interface InteractionOptions {
  * taps toggle; outside it a tap opens a folder or the details of a file.
  */
 export function useItemInteractions(options: InteractionOptions) {
-  const { items, layout, onOpenFolder, onActivateFile, focusIndex, nextIndex, onSearchShortcut, onContextItem, onShortcut } = options;
+  const { items, layout, onOpenFolder, onActivateFile, focusIndex, nextIndex, onContextItem, onShortcut } = options;
   const [focused, setFocused] = useState(0);
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; fired: boolean } | null>(null);
   const order = useMemo(() => items.map((item) => item.key), [items]);
@@ -85,12 +84,9 @@ export function useItemInteractions(options: InteractionOptions) {
         state.selectAll(order);
       } else if (event.key === "Escape") {
         state.clear();
-      } else if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
-        // ⌘/Ctrl+K: the screen's app-wide listener moves focus to the search; only keep the browser's own use of the key away.
+      } else if (((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") || (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey)) {
+        // ⌘/Ctrl+K and "/": the screen's app-wide listener moves focus to the search; only keep the browser's own use of the key away.
         event.preventDefault();
-      } else if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        onSearchShortcut();
       } else if (event.key === "Home" || event.key === "End") {
         event.preventDefault();
         const target = event.key === "Home" ? 0 : items.length - 1;
@@ -108,7 +104,7 @@ export function useItemInteractions(options: InteractionOptions) {
         }
       }
     },
-    [focusIndex, items, nextIndex, onActivateFile, onOpenFolder, onSearchShortcut, onShortcut, order, selection],
+    [focusIndex, items, nextIndex, onActivateFile, onOpenFolder, onShortcut, order, selection],
   );
 
   const pointerDown = useCallback(

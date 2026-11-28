@@ -122,3 +122,18 @@ test("AC-26.1 after Undo in the toast, the list keeps the focus, so Delete works
   await page.keyboard.press("Delete");
   await expect.poll(() => keysUnder(`${folder}/`), { timeout: 20_000 }).toEqual([`${folder}/b.txt`]);
 });
+
+test("AC-26.4 / focuses the search from the page as well as from the list", async ({ page }) => {
+  // Nothing in the list has focus: the page itself, as after a click on empty space.
+  await page.locator("main").focus();
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await row(page, "a.txt").focus();
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+});
