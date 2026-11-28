@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { Toast } from "@/components/Toast";
 import { useLayout } from "@/components/layout";
@@ -8,6 +9,14 @@ import { useFilesChrome } from "@/features/files/chrome";
 import { onOperationStart } from "@/features/operations";
 import { useToasts } from "./toast";
 
+/** The open full-screen viewer, if any. A modal dialog puts the page under it, toasts included, so they go inside it. */
+const topModal = () => document.querySelector<HTMLElement>('dialog[data-component="Preview"][open]');
+const subscribeModals = (listener: () => void) => {
+  const observer = new MutationObserver(listener);
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+  return () => { observer.disconnect(); };
+};
+
 /**
  * Where toasts appear: above the bottom nav below 768 px, bottom left of the content from 768 px,
  * clear of the rail or sidebar (the connection switcher sits at its bottom). A toast with no action
@@ -16,6 +25,7 @@ import { useToasts } from "./toast";
  */
 export function ToastHost({ sidebarCollapsed = false }: { sidebarCollapsed?: boolean }) {
   const { toasts, dismiss } = useToasts();
+  const inViewer = useSyncExternalStore(subscribeModals, () => topModal() !== null);
   const layout = useLayout();
   // The screen, not the viewer or the open file: `?preview=` changes do not count.
   const [location] = useLocation();
@@ -29,16 +39,18 @@ export function ToastHost({ sidebarCollapsed = false }: { sidebarCollapsed?: boo
     for (const toast of useToasts.getState().toasts) if (!toast.onAction) dismiss(toast.id);
   }, [screen, dismiss]);
   const offset =
-    layout === "sidebar" && !sidebarCollapsed
+    inViewer ? "@md:left-4" : layout === "sidebar" && !sidebarCollapsed
       ? "@md:left-[calc(var(--cf-size-sidebar-width)+var(--cf-space-4))]"
       : "@md:left-[calc(var(--cf-size-rail-width)+var(--cf-space-4))]";
-  return (
+  const host = (
     <div
       role="region"
       aria-label={t("toast.region")}
       data-component="ToastHost"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[calc(var(--cf-size-bnav-height)+var(--cf-space-4))] z-(--cf-z-toast)",
+        "pointer-events-none fixed inset-x-4 z-(--cf-z-toast)",
+        // The viewer covers the bottom nav.
+        inViewer ? "bottom-4" : "bottom-[calc(var(--cf-size-bnav-height)+var(--cf-space-4))]",
         "flex flex-col gap-2 @md:inset-x-auto @md:bottom-4 @md:w-(--cf-size-details-width)",
         offset,
       )}
@@ -69,4 +81,7 @@ export function ToastHost({ sidebarCollapsed = false }: { sidebarCollapsed?: boo
       ))}
     </div>
   );
+  // In the viewer the toasts sit inside it, on its bottom left, so the person sees what an action in it did (AC-80.5).
+  const modal = useSyncExternalStore(subscribeModals, topModal);
+  return modal ? createPortal(host, modal) : host;
 }

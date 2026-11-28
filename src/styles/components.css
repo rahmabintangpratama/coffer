@@ -52,6 +52,12 @@ dialog.cf-modal[data-placement="start"][open] .cf-panel {
   color-scheme: dark;
 }
 
+/* A toast in the viewer would share its background; it sits on the media surface instead. */
+[data-surface="media"] [data-surface="inverse"] {
+  --cf-color-inverse-bg: var(--cf-color-media-surface);
+  --cf-color-inverse-hover: var(--cf-color-media-track);
+}
+
 /* A menu opened inside the viewer is an elevated layer again: give it back the theme's focus ring. */
 [data-surface="media"] [data-surface="elevated"] {
   --cf-color-border-focus: var(--cf-teal-600);

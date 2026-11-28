@@ -90,3 +90,10 @@ test("AC-53.3 a landscape PDF page fits the viewer whole", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Fit whole page" }).click();
   await expect.poll(async () => inside(await canvas.boundingBox(), stage)).toBe(true);
 });
+
+test("AC-80.5 starring in the viewer says so in the viewer", async ({ page }) => {
+  await open(page, "c.txt");
+  await dialog(page).getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to starred" }).click();
+  await expect(dialog(page).locator('[data-component="Toast"]').filter({ hasText: "Added 1 item to starred" })).toBeVisible();
+});
