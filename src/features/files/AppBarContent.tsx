@@ -4,6 +4,7 @@ import { useLayout } from "@/components/layout";
 import { SEARCH_PILL_ID, SearchPill } from "@/components/SearchPill";
 import { SelectionBar } from "@/components/SelectionBar";
 import { t, type CopyKey } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { useFilesChrome } from "./chrome";
 import { type ModifiedFilter, modifiedFilters, type TypeFilter, typeFilters } from "./model";
 import { useSelection } from "./selection";
@@ -30,8 +31,9 @@ const modifiedLabel: Record<ModifiedFilter, CopyKey> = {
  * the brand comes first. Filter chips sit under it. While items are selected the selection
  * bar takes the whole bar; the chips row keeps its height so the list does not move.
  */
-export default function FilesAppBar({ brand, trailing }: { brand: ReactNode; trailing?: ReactNode }) {
+export default function FilesAppBar({ brand, badge, trailing }: { brand: ReactNode; badge?: ReactNode; trailing?: ReactNode }) {
   const layout = useLayout();
+  const compact = layout === "compact";
   const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, searchFocusHandled, searchFocused, submitSearch } = useFilesChrome();
   // `/` and Ctrl/Cmd+K ask for the pill; it may only now be back on screen after the selection was cleared.
   const clear = useSelection((state) => state.clear);
@@ -81,18 +83,18 @@ export default function FilesAppBar({ brand, trailing }: { brand: ReactNode; tra
           />
         ) : (
           <>
-            {layout !== "compact" && brand}
+            {!compact && brand}
             <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} />
+            {!compact && badge}
             {trailing}
           </>
         )}
       </div>
-      <FilterChips
-        label={t("filter.label")}
-        closeLabel={t("act.close")}
-        chips={chips}
-        className={selecting ? "invisible px-3 @md:px-6" : "px-3 @md:px-6"}
-      />
+      <div className={cn("flex items-center", selecting && "invisible")}>
+        <FilterChips label={t("filter.label")} closeLabel={t("act.close")} chips={chips} className="min-w-0 flex-1 px-3 @md:px-6" />
+        {/* A phone's search pill needs the width: the badge sits at the end of the chips row instead. */}
+        {compact && <div className="flex shrink-0 pr-3 empty:hidden">{badge}</div>}
+      </div>
     </div>
   );
 }

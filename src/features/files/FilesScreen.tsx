@@ -202,7 +202,9 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const setSelection = useFilesChrome((state) => state.setSelection);
   const sidebarCollapsed = useFilesChrome((state) => state.sidebarCollapsed);
   // The app bar shows this folder's search and chips for as long as the screen is mounted.
-  const searchPlaceholder = relative === "" ? t("search.placeholderRoot", { bucket }) : t("search.placeholderFolder", { folder: folderLabel, bucket });
+  // A phone's pill has no room for both scopes: it names the folder, and the Enter hint sits above the matches.
+  const searchPlaceholder = layout === "compact" ? t("search.placeholderShort", { folder: folderLabel })
+    : relative === "" ? t("search.placeholderRoot", { bucket }) : t("search.placeholderFolder", { folder: folderLabel, bucket });
   useEffect(() => {
     activate(searchPlaceholder);
     return deactivate;
@@ -560,7 +562,12 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
           </section>
         ) : (
           <>
-            {visible.length > 0 && searchAll && <div className="flex justify-end">{searchAll}</div>}
+            {visible.length > 0 && searchAll && (
+              <div className="flex flex-wrap items-center justify-end gap-x-3">
+                {layout === "compact" && <p className="me-auto text-sm text-fg-muted">{t("search.enterHint", { bucket })}</p>}
+                {searchAll}
+              </div>
+            )}
             {body}
           </>
         )}

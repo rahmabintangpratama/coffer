@@ -58,7 +58,7 @@ export function AppBar() {
       {onFiles ? (
         screenMounted ? (
           <Suspense fallback={filesFallback}>
-            <FilesAppBar brand={brand} trailing={<><ReadOnlyChip />{avatar}</>} />
+            <FilesAppBar brand={brand} badge={<ReadOnlyChip />} trailing={avatar} />
           </Suspense>
         ) : (
           filesFallback

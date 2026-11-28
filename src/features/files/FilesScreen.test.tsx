@@ -285,6 +285,24 @@ describe("FR-111 a read-only connection (S41, S42)", () => {
 });
 
 describe("FR-23 search scope", () => {
+  it("AC-23.11 a phone has the short placeholder, with the Enter hint above the folder's matches", async () => {
+    listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
+    renderScreen("compact");
+    await screen.findByRole("row", { name: /top\.txt/ });
+    const pill = screen.getByRole("searchbox", { name: "Search in photos" });
+    expect(screen.queryByText("Press Enter for all of photos")).toBeNull();
+    await userEvent.type(pill, "top");
+    expect(screen.getByText("Press Enter for all of photos")).toBeInTheDocument();
+  });
+
+  it("AC-23.11 from 768 px the placeholder names both scopes and there is no separate hint", async () => {
+    listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
+    renderScreen("rail");
+    await screen.findByRole("row", { name: /top\.txt/ });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" }), "top");
+    expect(screen.queryByText("Press Enter for all of photos")).toBeNull();
+  });
+
   const object = (key: string) => ({ key, size: 1, etag: "e" });
   const bucketHolds = (...keys: string[]) => {
     scans.mockImplementation(async function* () {

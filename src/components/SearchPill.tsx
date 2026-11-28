@@ -38,7 +38,9 @@ export function SearchPill({ value, onChange, onSubmit, placeholder, clearLabel,
           else onChange("");
         }}
         className={cn(
-          "h-12 w-full rounded-full border border-line bg-surface pr-11 pl-10 text-md text-fg placeholder:text-fg-muted @md:h-11 @md:text-base",
+          "h-12 w-full rounded-full border border-line bg-surface pl-10 text-md text-fg placeholder:text-fg-muted @md:h-11 @md:text-base",
+          // Room for the clear button only while it is there: the empty pill gives it to the placeholder.
+          value === "" ? "pr-4" : "pr-11",
           "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden",
         )}
       />

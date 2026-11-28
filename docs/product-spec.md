@@ -268,6 +268,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-23.8 Given the bucket's object count is known and below 5,000 (from a full listing this session: a search, a Storage count, or a root folder without subfolders listed to its end), When there is text in the pill, Then Search all runs by itself: with the full listing cached, every key press filters it at once, with no debounce and no folder list in between; without a cached listing, after typing rests for 400 ms. It does not start under an open viewer or over a selection. `Back to this folder` holds until the pill is cleared or a search is asked for again ([C-66](open-questions.md#owner-confirmed-decisions)).
 - AC-23.9 Given a finished full listing, When another search runs, Then it answers from the session's memory with no request. After 5 minutes the next search shows the cached names and reads the bucket again behind them. Any write or delete Coffer makes to the bucket, `Refresh` and a lock drop the listing at once.
 - AC-23.10 Given search results, Then they are the file list's rows (context menu, ⋮, selection, star mark, the same sort and filter chips) with the folder under the name and `Open containing folder` in the menu; actions work in the item's own folder; items in the trash offer no Move to trash; closing a viewer opened from a result returns to the results at the same scroll position ([C-65](open-questions.md#owner-confirmed-decisions)).
+- AC-23.11 Given the pill, Then from 768 px its placeholder and name state both scopes; below 768 px they read `Search in {folder}` (the bucket's name at the top), and `Press Enter for all of {bucket}` shows above the folder's matches and in the no-results copy.
 
 **States:** idle, results, no results, partial scope.
 **Edge cases:** the design copy says "Search in {bucket}", which names neither scope; the additions file replaces it ([C-10](open-questions.md#owner-confirmed-decisions), [C-64](open-questions.md#owner-confirmed-decisions)). The bucket-wide search leaves out hidden names and `.coffer-trash/` unless hidden files are shown. A provider-side change made outside Coffer shows after `Refresh` or the next unlock. Results are a list in both views.
@@ -662,7 +663,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 #### FR-111 Read-only experience (MVP)
 **Story:** As a read-only user, I want to know why actions are off.
 **Acceptance**
-- AC-111.1 Given a read-only connection, Then the app bar shows the Read-only chip with the title "This key is read-only" and a banner shows the reason and `Use another key`.
+- AC-111.1 Given a read-only connection, Then the app bar shows the Read-only chip (on Files below 768 px at the end of the filter chips row, AC-23.11) with the title "This key is read-only" and a banner shows the reason and `Use another key`.
 - AC-111.2 Given the same, Then New and the FAB are hidden or disabled, and Rename, Make a copy, Move and Move to trash are disabled in menus with the reason line.
 - AC-111.3 Given the same, Then selection bars drop Move and Trash; Star, Download, Preview, Copy link and Details keep working.
 

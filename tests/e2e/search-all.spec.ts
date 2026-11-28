@@ -4,7 +4,7 @@ import { expect, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
-import { axeViolations, enterApp, goToRoute, layoutFor } from "./helpers";
+import { axeViolations, enterApp, enterReadOnlyApp, goToRoute, layoutFor } from "./helpers";
 
 // AC-23.3 and AC-23.6 to AC-23.10: the pill filters this folder and says so; Enter or "Search all of {bucket}" searches all of it.
 const s3 = createClient(admin);
@@ -12,7 +12,8 @@ test.afterAll(() => { s3.destroy(); });
 const PASS = "correct horse battery staple";
 const rows = (page: Page) => page.locator('[data-component="FileRow"], [data-component="FileTile"], [data-component="FolderTile"]');
 const resultRows = (page: Page) => page.locator('[data-component="BucketSearch"] [data-component="FileRow"]');
-const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: `Search the top of ${bucket}. Press Enter for all of it` });
+/** The pill's name at the top of the bucket: short on a phone, both scopes from 768 px (AC-23.11). */
+const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: new RegExp(`^(Search in ${bucket}|Search the top of ${bucket}\\. Press Enter for all of it)$`) });
 
 /** An entry of the open row menu: a menu from 768 px, a bottom sheet's button below. */
 const menuEntry = (page: Page, compact: boolean, name: RegExp | string) =>
@@ -64,8 +65,38 @@ test("AC-23.7 the pill says its scope, typing filters this folder, and Enter fin
   // The location opens the folder.
   await resultRows(page).getByRole("link", { name: `In ${bucket}/docs/deep` }).click();
   await expect(rows(page).filter({ hasText: "summary.PDF" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("searchbox", { name: `Search in deep. Press Enter for all of ${bucket}` })).toHaveValue("");
+  await expect(page.getByRole("searchbox", { name: /^Search in deep/ })).toHaveValue("");
 });
+
+/** The placeholder's width against the room the pill leaves for it: below zero a word is cut. */
+const placeholderRoom = (page: Page) =>
+  page.getByRole("searchbox").evaluate(async (input: HTMLInputElement) => {
+    await document.fonts.ready;
+    const style = getComputedStyle(input);
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return -1;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText(input.placeholder).width;
+  });
+
+for (const access of ["read and write", "read-only"] as const) {
+  test(`AC-23.11 on a phone the ${access} placeholder fits the pill and the Enter hint sits above the matches`, async ({ page }, testInfo) => {
+    test.skip(layoutFor(testInfo) !== "compact", "from 768 px the pill names both scopes");
+    const bucket = await seeded(["docs/inner.txt"]);
+    if (access === "read-only") await enterReadOnlyApp(page, "/files/docs", bucket);
+    else {
+      await enterApp(page, "/files", { bucket, passphrase: PASS });
+      await goToRoute(page, "/files/docs");
+    }
+    await expect(rows(page).filter({ hasText: "inner.txt" })).toBeVisible({ timeout: 15_000 });
+    const pill = page.getByRole("searchbox", { name: "Search in docs" });
+    await expect(pill).toBeVisible();
+    if (access === "read-only") await expect(page.getByRole("banner").getByText("Read-only")).toBeVisible();
+    expect(await placeholderRoom(page)).toBeGreaterThanOrEqual(0);
+    await pill.fill("inner");
+    await expect(page.getByText(`Press Enter for all of ${bucket}`, { exact: true })).toBeVisible();
+  });
+}
 
 test("AC-23.10 result rows have the list's menu, selection and star, and an action there reads the bucket again", async ({ page }, testInfo) => {
   const compact = layoutFor(testInfo) === "compact";

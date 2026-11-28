@@ -62,7 +62,7 @@ describe("the app bar is route-aware (components.md: SearchPill, FilterChips, Se
     listPage.mockResolvedValue(files(["a.txt"]));
     renderApp(true);
     const bar = screen.getByRole("banner");
-    expect(await within(bar).findByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" })).toBeInTheDocument();
+    expect(await within(bar).findByRole("searchbox", { name: "Search in photos" })).toBeInTheDocument();
     expect(within(bar).getByRole("group", { name: "Filters" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Type" })).toHaveAttribute("aria-pressed", "false");
     // AC-22.3: on a phone the pill is the bar, with no menu button and no brand.
@@ -88,7 +88,7 @@ describe("the app bar is route-aware (components.md: SearchPill, FilterChips, Se
     expect(toolbar).toHaveTextContent("1 selected");
     expect(within(bar).queryByRole("searchbox")).toBeNull();
     expect(within(toolbar).getByRole("button", { name: "Download" })).toBeEnabled();
-    expect(bar.querySelector('[data-component="FilterChips"]')).toHaveClass("invisible");
+    expect(bar.querySelector('[data-component="FilterChips"]')?.parentElement).toHaveClass("invisible");
     await userEvent.click(within(toolbar).getByRole("button", { name: "Clear selection" }));
     expect(await within(bar).findByRole("searchbox")).toBeInTheDocument();
   });

@@ -338,7 +338,9 @@
       "bodyFolder": "Only names in {folder} were searched, not the folders inside it. Press Enter to search all of {bucket}, or try a shorter word or remove a filter.",
       "bodyRoot": "Only names at the top of {bucket} were searched, not the folders inside it. Press Enter to search all of it, or try a shorter word or remove a filter."
     },
+    "enterHint": "Press Enter for all of {bucket}",
     "placeholderFolder": "Search in {folder}. Press Enter for all of {bucket}",
+    "placeholderShort": "Search in {folder}",
     "scope": {
       "partial": "Results cover the {count} items loaded so far."
     },
