@@ -86,6 +86,21 @@ Answered by the project owner. The **From** column gives the question that was o
 - **Recommended:** Add Ctrl+K on Windows and Linux desktop browsers to the manual compatibility matrix. Until then `tests/e2e/shortcuts.spec.ts` runs the Ctrl+K check as `fixme` off macOS; `/` remains the documented search key on every platform.
 - **Affects:** FR-26, AC-26.4, `features/files/FilesScreen.tsx`
 
+### OQ-43: The mobile drawer repeats the bottom navigation
+- **Owner:** Design, Product
+- **Status:** Open (owner QA on the production deploy, 2026-11-28).
+- **Question:** Below 768 px the menu button opens `NavDrawer` with the six destinations, and the bottom navigation already shows Home, Starred, Files and More (Trash, Storage, Settings). The design asks for both (`components.md` NavDrawer, `screens.md` S40). Should the drawer go, or hold something else?
+- **Recommended:** Keep the menu button and make the drawer the account and device panel: the active connection with the switcher, Add connection, Lock, Settings and What's stored, without the destinations the bottom navigation has. The avatar at the end of the app bar would then open the same panel, so one of the two controls can go. This changes `components.md` and S40, so it waits for Design.
+- **Affects:** `src/app/NavDrawer.tsx`, `src/app/AppBar.tsx`, `design/components.md` NavDrawer, `design/screens.md` S40
+
+### OQ-42: Should search cover the whole bucket by default?
+- **Owner:** Product
+- **Status:** Open (owner QA, 2026-11-28). Behavior unchanged.
+- **Question:** The search pill filters the names already listed in the current folder, client-side and free (C-10); Search all of {bucket} lists every key on request (AC-23.6). Drive searches everything by default. Should Coffer?
+- **Trade-off:** S3 has no server-side search. A whole-bucket search lists every key: one request per 1,000 objects on every search (or on the first, with a cache that goes stale), billed by most providers (R2 class A, S3 LIST at about $0.005 per 1,000 requests), slow on large buckets, and capped at 100,000 keys. A folder search costs nothing and is instant.
+- **Recommended:** Keep the folder search as the default. Offer Search all of {bucket} in the no-results state and above the results (as now), and consider remembering the choice per bucket for small buckets (under a few thousand keys, known from the last Storage count).
+- **Affects:** FR-23, C-10, AC-23.6, `src/features/files/searchAll.ts`
+
 ### OQ-41: Forget this device on a shared origin
 - **Owner:** Product, Security
 - **Status:** Closed by [C-61](#owner-confirmed-decisions) (found while documenting subpath hosting, ADR-010).
