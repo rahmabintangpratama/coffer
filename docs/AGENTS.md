@@ -10,6 +10,7 @@ Product and engineering documentation. Rules here are for writing and updating i
 - `implementation-plan.md`: MVP milestones with FR coverage, tests and demoable exit checks.
 - `open-questions.md`: open questions (`OQ-x`), owner decisions (`C-x`), agent decisions (`D-x`), design conflicts (`DC-x`).
 - `adr/ADR-NNN-slug.md`: one decision each.
+- `upstream/`: drafts of bug reports for other projects. Posting one is the owner's call.
 
 ## Header block
 

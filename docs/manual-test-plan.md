@@ -2,7 +2,7 @@
 
 - **Purpose:** step-by-step checks that only the owner can do (real provider accounts, real devices, screen readers), each with an expected result and a place to record pass or fail.
 - **Status:** Draft (filled in during M10 phase B).
-- **Last updated:** 2026-11-22
+- **Last updated:** 2026-11-29
 - **Source files in `design/`:** none (derived from [technical-spec.md](technical-spec.md) sections 15.5, 15.6 and 15.7 and `design/providers.json`).
 - **Related:** [release-checklist.md](release-checklist.md), [deploy/cloudflare-pages.md](deploy/cloudflare-pages.md), [technical-spec.md](technical-spec.md), [implementation-plan.md](implementation-plan.md) (M10)
 
@@ -298,6 +298,16 @@ Record the exact wording of the browser's prompt and the Chrome/Edge version.
 | D3-1 | In Firefox, connect with `http://localhost:9000`, bucket `lan-test`. | Record what happens. The expected outcome is that no Local Network prompt appears and the test passes (or fails with a clear message). | | |
 | D3-2 | In Safari (macOS), same. | Same: no prompt expected. Record what happens, including any Safari warning about mixed content. | | |
 | D3-3 | In Firefox and Safari, try the LAN address `http://192.168.x.x:9000`. | The form refuses plain http, as in D2-6. | | |
+
+### D4. Repeated reloads in Safari (macOS and iOS)
+
+Playwright's WebKit build sometimes never shows a page served with the `Cross-Origin-Opener-Policy` header Coffer sends ([C-67](open-questions.md#owner-confirmed-decisions)). This checks that real Safari does not do the same. Use the deployed HTTPS URL, not a local server, and write the Safari, macOS and iOS versions.
+
+| # | Do | Expected | Result | Notes |
+|---|---|---|---|---|
+| D4-1 | In Safari (macOS), open the deployed URL and reload it (Cmd+R) 20 to 30 times, each time after the page has appeared. | Every load shows the app within a few seconds. No blank page and no loading bar that never finishes. Write how many reloads you did and how many hung. | | |
+| D4-2 | In Safari (macOS), open the URL in a new private window, and repeat 20 to 30 times (close the window each time). | Same. | | |
+| D4-3 | In Safari on an iPhone (iOS), open the deployed URL and reload it 20 to 30 times. | Same. | | |
 
 Section D summary: Chrome / Edge / Firefox / Safari: Pass or Fail. Notes:
 
