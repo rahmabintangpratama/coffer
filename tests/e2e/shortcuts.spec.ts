@@ -110,3 +110,15 @@ test("AC-30.4 Escape clears the selection even with focus on a toast", async ({ 
   await page.keyboard.press("Escape");
   await expect(row(page, "a.txt")).toHaveAttribute("aria-selected", "false");
 });
+
+test("AC-26.1 after Undo in the toast, the list keeps the focus, so Delete works again", async ({ page }) => {
+  await row(page, "a.txt").click();
+  await page.keyboard.press("Delete");
+  const confirm = page.getByRole("dialog", { name: /trash/i });
+  if (await confirm.isVisible().catch(() => false)) await confirm.getByRole("button", { name: /Move to trash/ }).click();
+  await page.locator('[data-component="Toast"]').filter({ hasText: "Moved 1 item to trash" }).getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "a.txt")).toBeVisible({ timeout: 20_000 });
+  await expect(row(page, "a.txt")).toBeFocused();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => keysUnder(`${folder}/`), { timeout: 20_000 }).toEqual([`${folder}/b.txt`]);
+});

@@ -116,6 +116,17 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     },
     [previewFiles, visible],
   );
+  // After a toast's action (Undo puts the item back a moment later), the selected row takes focus once it is listed.
+  // Adjusted while rendering, so it happens as soon as the row is in the list.
+  const listFocusRequest = useFilesChrome((state) => state.listFocusRequest);
+  const [listFocusHandled, setListFocusHandled] = useState(listFocusRequest);
+  if (listFocusHandled !== listFocusRequest) {
+    const index = visible.findIndex((item) => selection.keys.has(item.key));
+    if (index >= 0 || selection.keys.size === 0) {
+      setListFocusHandled(listFocusRequest);
+      if (visible.length > 0) setFocusRequest((current) => ({ index: Math.max(index, 0), nonce: (current?.nonce ?? 0) + 1 }));
+    }
+  }
   const activate = useFilesChrome((state) => state.activate);
   const deactivate = useFilesChrome((state) => state.deactivate);
   const setSelection = useFilesChrome((state) => state.setSelection);

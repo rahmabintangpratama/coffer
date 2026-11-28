@@ -24,6 +24,12 @@ interface FilesChromeState {
   /** Bumped to ask the app bar to focus its search pill once the pill is on screen (it is not while items are selected). */
   searchFocusRequest: number;
   requestSearchFocus: () => void;
+  /**
+   * Bumped to ask the list to take focus back on its selected row (or the first) once that row is there: after a
+   * toast's action, focus would otherwise be on the page and the list's keys (Delete, F2) would do nothing.
+   */
+  listFocusRequest: number;
+  requestListFocus: () => void;
   activate: (searchPlaceholder: string) => void;
   deactivate: () => void;
   setFilters: (filters: Filters) => void;
@@ -40,6 +46,8 @@ export const useFilesChrome = create<FilesChromeState>((set) => ({
   lastFolder: {},
   searchFocusRequest: 0,
   requestSearchFocus: () => { set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })); },
+  listFocusRequest: 0,
+  requestListFocus: () => { set((state) => ({ listFocusRequest: state.listFocusRequest + 1 })); },
   rememberFolder: (connectionId, path) => { set((state) => ({ lastFolder: { ...state.lastFolder, [connectionId]: path } })); },
   activate: (searchPlaceholder) => { set({ active: true, searchPlaceholder }); },
   // Leaving a folder drops its search and filters, as the screen's state always did.

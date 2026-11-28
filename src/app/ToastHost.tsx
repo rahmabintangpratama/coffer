@@ -4,6 +4,7 @@ import { Toast } from "@/components/Toast";
 import { useLayout } from "@/components/layout";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useFilesChrome } from "@/features/files/chrome";
 import { onOperationStart } from "@/features/operations";
 import { useToasts } from "./toast";
 
@@ -53,11 +54,15 @@ export function ToastHost({ sidebarCollapsed = false }: { sidebarCollapsed?: boo
                   onAction: () => {
                     dismiss(toast.id);
                     toast.onAction?.();
+                    // The button goes with the toast; the list takes focus back so its keys keep working.
+                    useFilesChrome.getState().requestListFocus();
                   },
                 }
               : {})}
             onDismiss={() => {
+              const hadFocus = document.activeElement?.closest('[data-component="Toast"]') !== null;
               dismiss(toast.id);
+              if (hadFocus) useFilesChrome.getState().requestListFocus();
             }}
           />
         </div>
