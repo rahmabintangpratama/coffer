@@ -318,6 +318,8 @@ test.describe("axe on every screen and state", () => {
     await expect(page.locator('dialog[data-component="Preview"]').getByText("numbers")).toBeVisible({ timeout: 15_000 });
     await check(page, "Read-only, viewer", failures);
     await page.keyboard.press("Escape");
+    // Closing goes back in the history, which finishes later: a route set before it has is undone by it.
+    await expect(page).not.toHaveURL(/preview=/);
     await goToRoute(page, "/trash");
     await expect(page.getByRole("heading", { level: 1, name: "Trash" })).toBeVisible();
     await check(page, "Read-only, Trash", failures);
