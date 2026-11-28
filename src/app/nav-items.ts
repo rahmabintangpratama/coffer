@@ -18,7 +18,7 @@ const trash: Destination = { id: "trash", to: routes.trash, labelKey: "nav.trash
 const storage: Destination = { id: "storage", to: routes.storage, labelKey: "nav.storage", icon: HardDrive };
 const settings: Destination = { id: "settings", to: routes.settings, labelKey: "nav.settings", icon: Settings };
 
-/** Rail, sidebar and drawer. */
+/** Rail and sidebar. */
 export const mainDestinations: readonly Destination[] = [home, files, starred, trash, storage, settings];
 /** Bottom navigation below 768 px: Home, Starred, Files, then More. */
 export const bottomDestinations: readonly Destination[] = [home, starred, files];

@@ -8,7 +8,6 @@ import { AppBar } from "./AppBar";
 import { BottomNav } from "./BottomNav";
 import { MoreSheet } from "./MoreSheet";
 import { mainDestinations } from "./nav-items";
-import { NavDrawer } from "./NavDrawer";
 import { NavRail } from "./NavRail";
 import { isActiveRoute } from "./routes";
 import { Sidebar } from "./Sidebar";
@@ -17,17 +16,15 @@ import { useLayoutMode } from "./useCompactLayout";
 
 /**
  * The three shells from design/screens.md, chosen by the width of .cf-root:
- * top bar, bottom nav and drawer below 768 px; rail from 768 px; sidebar from
+ * top bar, bottom nav and More sheet below 768 px; rail from 768 px; sidebar from
  * 1024 px. .cf-app sits directly inside .cf-root, which is the container.
  */
 export function Shell({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const layout = useLayoutMode(root);
   const compact = layout === "compact";
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -49,15 +46,12 @@ export function Shell({ children }: { children: ReactNode }) {
     main.current?.focus();
   }, [pathname]);
 
-  // The drawer and the More sheet only exist below 768 px. Closing them when the
-  // layout widens is done while rendering (a state adjustment), not in an effect.
+  // The More sheet only exists below 768 px. Closing it when the layout widens is
+  // done while rendering (a state adjustment), not in an effect.
   const [wasCompact, setWasCompact] = useState(compact);
   if (wasCompact !== compact) {
     setWasCompact(compact);
-    if (!compact) {
-      setDrawerOpen(false);
-      setMoreOpen(false);
-    }
+    if (!compact) setMoreOpen(false);
   }
 
   return (
@@ -88,13 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
           }}
         />
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppBar
-            menuRef={menuButton}
-            menuOpen={drawerOpen}
-            onMenu={() => {
-              setDrawerOpen(true);
-            }}
-          />
+          <AppBar />
           <main
             ref={main}
             id="main"
@@ -114,13 +102,6 @@ export function Shell({ children }: { children: ReactNode }) {
             }}
           />
         </div>
-        <NavDrawer
-          returnFocusRef={menuButton}
-          open={drawerOpen}
-          onClose={() => {
-            setDrawerOpen(false);
-          }}
-        />
         <MoreSheet
           returnFocusRef={moreButton}
           open={moreOpen}

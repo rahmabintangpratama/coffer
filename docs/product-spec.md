@@ -246,14 +246,14 @@ The UI never hides these. Each one is surfaced where it affects the person.
 **Acceptance**
 - AC-22.1 Given width below 768, Then the top app bar, bottom nav (Home, Starred, Files, More) and FAB show; More opens the sheet with Trash, Storage, Settings.
 - AC-22.2 Given 768 to 1023, Then the 80 px navigation rail and app bar show; from 1024, the 256 px collapsible sidebar.
-- AC-22.3 Given the menu button on mobile, When tapped, Then the drawer opens, traps focus and closes on Esc, scrim tap or swipe left.
+- AC-22.3 Given width below 768, Then there is no menu button and no drawer: the bottom nav, the More sheet and the connection switcher in the app bar reach every destination ([C-63](open-questions.md#owner-confirmed-decisions)).
 - AC-22.4 Given a nested folder, When the breadcrumb shows, Then at 375 it reads `Root › … › current ▾` and the ▾ menu offers the folder actions.
 - AC-22.5 Given any folder, Then its path is in the URL hash and a reload returns to it; no key names are sent to the host (NFR-8).
 - AC-22.6 Given a layout breakpoint, Then layout switches by container width, not viewport width.
 - AC-22.7 Given a folder was open earlier in the session, When `Files` is chosen from another screen, Then that folder opens again for the active connection; chosen on Files, it goes to the top. The memory is per connection, for the session only, and cleared on lock (M11).
 
-**States:** current, hover, focus, drawer open.
-**Screens:** `S10_FilesList`, `S18_BreadcrumbMenu`, `S38_MoreSheet`, `S40_NavDrawer`
+**States:** current, hover, focus, More sheet open.
+**Screens:** `S10_FilesList`, `S18_BreadcrumbMenu`, `S38_MoreSheet` (`S40_NavDrawer` is retired by C-63)
 
 #### FR-23 Search and filters (MVP)
 **Story:** As a user, I want to find a file by name in the folder I'm in.

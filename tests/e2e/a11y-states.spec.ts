@@ -265,10 +265,6 @@ test.describe("axe on every screen and state", () => {
     await page.keyboard.press("Escape");
 
     if (compact) {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      await expect(page.getByRole("dialog", { name: "Main navigation" })).toBeVisible();
-      await check(page, "Navigation drawer", failures);
-      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "More" }).click();
       await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
       await check(page, "More sheet", failures);

@@ -26,9 +26,6 @@ test.describe("Content Security Policy", () => {
     await page.getByRole("radio", { name: "Dark" }).check();
     await page.getByRole("radio", { name: "System" }).check();
     if (layout === "compact") {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      await expect(page.getByRole("dialog", { name: "Main navigation" })).toBeVisible();
-      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "More" }).click();
       await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
       await page.keyboard.press("Escape");

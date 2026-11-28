@@ -11,10 +11,8 @@ test.describe("navigation shell", () => {
     const bottom = page.locator('[data-component="BottomNav"]');
     const rail = page.locator('[data-component="NavRail"]');
     const sidebar = page.locator('[data-component="Sidebar"]');
-    const menu = page.getByRole("button", { name: "Open menu" });
 
     await expect(bottom).toBeVisible({ visible: layout === "compact" });
-    await expect(menu).toBeVisible({ visible: layout === "compact" });
     await expect(rail).toBeVisible({ visible: layout === "rail" });
     await expect(sidebar).toBeVisible({ visible: layout === "sidebar" });
   });
@@ -121,58 +119,13 @@ test.describe("navigation shell", () => {
   });
 
   test.describe("below 768 px", () => {
-    test.skip(({ viewport }) => (viewport?.width ?? 0) >= 768, "drawer and More sheet exist only below 768 px");
+    test.skip(({ viewport }) => (viewport?.width ?? 0) >= 768, "the More sheet exists only below 768 px");
 
-    test("the drawer opens, traps focus, closes on Escape and returns focus", async ({ page }) => {
-      const menu = page.getByRole("button", { name: "Open menu" });
-      await menu.click();
-      const drawer = page.getByRole("dialog", { name: "Main navigation" });
-      await expect(drawer).toBeVisible();
-      await expect(drawer).toHaveAttribute("data-surface", "elevated");
-      const inside = await page.evaluate(() => document.activeElement?.closest("dialog") !== null);
-      expect(inside).toBe(true);
-      await page.keyboard.press("Escape");
-      await expect(drawer).toBeHidden();
-      await expect(menu).toBeFocused();
-    });
-
-    test("the drawer is at most 320 px wide and lists every destination", async ({ page }) => {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      const drawer = page.getByRole("dialog", { name: "Main navigation" });
-      const box = await drawer.locator(".cf-panel").boundingBox();
-      expect(Math.round(box?.width ?? 0)).toBeLessThanOrEqual(320);
-      for (const name of destinations) {
-        await expect(drawer.getByRole("link", { name })).toBeVisible();
-      }
-    });
-
-    test("the drawer closes on a tap on the scrim", async ({ page }) => {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      const drawer = page.getByRole("dialog", { name: "Main navigation" });
-      await expect(drawer).toBeVisible();
-      const viewport = page.viewportSize();
-      await page.mouse.click((viewport?.width ?? 375) - 8, 300);
-      await expect(drawer).toBeHidden();
-    });
-
-    test("the drawer closes on a swipe to the left", async ({ page }) => {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      const drawer = page.getByRole("dialog", { name: "Main navigation" });
-      await expect(drawer).toBeVisible();
-      await page.mouse.move(250, 400);
-      await page.mouse.down();
-      await page.mouse.move(180, 405, { steps: 5 });
-      await page.mouse.move(100, 405, { steps: 5 });
-      await page.mouse.up();
-      await expect(drawer).toBeHidden();
-    });
-
-    test("choosing a destination in the drawer navigates and closes it", async ({ page }) => {
-      await page.getByRole("button", { name: "Open menu" }).click();
-      const drawer = page.getByRole("dialog", { name: "Main navigation" });
-      await drawer.getByRole("link", { name: "Storage" }).click();
-      await expect(drawer).toBeHidden();
-      await expect(page.getByRole("heading", { level: 1, name: "Storage" })).toBeVisible();
+    test("AC-22.3 there is no menu button and no drawer; the bar, More and the switcher cover every destination", async ({ page }) => {
+      await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
+      await expect(page.locator('[data-component="NavDrawer"]')).toHaveCount(0);
+      await expect(page.getByRole("banner").getByRole("button", { name: /^Switch connection:/ })).toBeVisible();
+      await expect(page.locator('[data-component="BottomNav"]').getByRole("link")).toHaveText(["Home", "Starred", "Files"]);
     });
 
     test("the More sheet lists Trash, Storage and Settings, closes on Escape and returns focus", async ({ page }) => {

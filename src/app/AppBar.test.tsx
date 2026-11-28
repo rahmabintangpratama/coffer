@@ -32,7 +32,7 @@ function renderApp(withFiles: boolean) {
     <QueryClientProvider client={client}>
       <LayoutContext value="compact">
         <Router hook={useHashLocation}>
-          <AppBar menuRef={{ current: null }} menuOpen={false} onMenu={vi.fn()} />
+          <AppBar />
           {withFiles && <FilesScreen connection={connection} settings={settings} onSettings={vi.fn()} notify={vi.fn()} onUseAnotherKey={vi.fn()} />}
         </Router>
       </LayoutContext>
@@ -65,8 +65,8 @@ describe("the app bar is route-aware (components.md: SearchPill, FilterChips, Se
     expect(await within(bar).findByRole("searchbox", { name: "Search in photos" })).toBeInTheDocument();
     expect(within(bar).getByRole("group", { name: "Filters" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Type" })).toHaveAttribute("aria-pressed", "false");
-    // On a phone the pill is the bar: the menu button and the pill, not the brand.
-    expect(within(bar).getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+    // AC-22.3: on a phone the pill is the bar, with no menu button and no brand.
+    expect(within(bar).queryByRole("button", { name: "Open menu" })).toBeNull();
     expect(within(bar).queryByText("Coffer")).toBeNull();
   });
 

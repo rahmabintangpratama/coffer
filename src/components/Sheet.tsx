@@ -8,7 +8,7 @@ export interface SheetProps {
   closeLabel: string;
   /** bottom: bottom sheet with a drag handle. start: left drawer. end: right panel. */
   side?: "bottom" | "start" | "end";
-  /** Component name from design/components.md (for example MoreSheet or NavDrawer). */
+  /** Component name from design/components.md (for example MoreSheet). */
   component: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
   panelProps?: HTMLAttributes<HTMLDivElement>;

@@ -15,15 +15,10 @@ test.describe("accessibility (axe, WCAG 2.2 A and AA)", () => {
       });
     }
 
-    test(`open drawer and More sheet in ${colorScheme}`, async ({ page }, testInfo) => {
-      test.skip(layoutFor(testInfo) !== "compact", "drawer and More sheet exist only below 768 px");
+    test(`open More sheet in ${colorScheme}`, async ({ page }, testInfo) => {
+      test.skip(layoutFor(testInfo) !== "compact", "the More sheet exists only below 768 px");
       await page.emulateMedia({ colorScheme });
       await enterApp(page, "/");
-
-      await page.getByRole("button", { name: "Open menu" }).click();
-      await expect(page.getByRole("dialog", { name: "Main navigation" })).toBeVisible();
-      expect(await violations(page)).toEqual([]);
-      await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: "More" }).click();
       await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();

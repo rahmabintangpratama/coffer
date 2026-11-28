@@ -1,7 +1,5 @@
-import { Menu } from "lucide-react";
-import { lazy, type RefObject, Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { useLocation } from "wouter";
-import { Button } from "@/components/Button";
 import { CofferMark } from "@/components/CofferMark";
 import { useFilesChrome } from "@/features/files/chrome";
 import { t } from "@/lib/i18n";
@@ -17,34 +15,13 @@ const FilesAppBar = lazy(() => import("@/features/files/AppBarContent"));
  * chips, and the selection bar replaces it while items are selected (design:
  * components.md). The connection avatar arrives with M8.
  */
-export function AppBar({
-  onMenu,
-  menuOpen,
-  menuRef,
-}: {
-  onMenu: () => void;
-  menuOpen: boolean;
-  menuRef: RefObject<HTMLButtonElement | null>;
-}) {
+export function AppBar() {
   // The address decides the bar: the search and chips leave it the moment the route changes, not when the next screen has finished
   // loading. The Files screen says when it is mounted; until then the Files bar is only reserved space, so its search placeholder
   // never shows an empty folder name.
   const [location] = useLocation();
   const screenMounted = useFilesChrome((state) => state.active);
   const onFiles = isActiveRoute(routes.files, location);
-  const menuButton = (
-    <Button
-      ref={menuRef}
-      variant="ghost"
-      iconOnly
-      aria-label={t("nav.menu")}
-      aria-haspopup="dialog"
-      aria-expanded={menuOpen}
-      icon={<Menu aria-hidden="true" className="size-6" />}
-      onClick={onMenu}
-      className="@md:hidden"
-    />
-  );
   const brand = (
     <span className="flex shrink-0 items-center gap-2">
       <CofferMark size={8} />
@@ -56,7 +33,6 @@ export function AppBar({
   const avatar = <ConnectionSwitch variant="avatar" part="button" className="@md:hidden" />;
   const plain = (
     <div className="flex h-(--cf-size-appbar-height) items-center gap-2 px-3 @md:px-6">
-      {menuButton}
       {brand}
       <span className="ms-auto flex items-center gap-2">
         <ReadOnlyChip />
@@ -82,7 +58,7 @@ export function AppBar({
       {onFiles ? (
         screenMounted ? (
           <Suspense fallback={filesFallback}>
-            <FilesAppBar menuButton={menuButton} brand={brand} trailing={<><ReadOnlyChip />{avatar}</>} />
+            <FilesAppBar brand={brand} trailing={<><ReadOnlyChip />{avatar}</>} />
           </Suspense>
         ) : (
           filesFallback

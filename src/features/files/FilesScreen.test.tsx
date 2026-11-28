@@ -34,7 +34,7 @@ function renderScreen(layout: "compact" | "rail" = "compact", over: Partial<Para
       <LayoutContext value={layout}>
         {/* The search pill, chips and selection bar live in the app bar; its Files content is rendered here without the shell. */}
         <header>
-          <FilesAppBar menuButton={null} brand={null} />
+          <FilesAppBar brand={null} />
         </header>
         <FilesScreen connection={connection} settings={settings} onSettings={vi.fn()} notify={vi.fn()} onUseAnotherKey={vi.fn()} {...over} />
       </LayoutContext>
