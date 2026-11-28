@@ -52,6 +52,13 @@ describe("copy groups", () => {
     return import("./messages");
   };
 
+  it("M12 QA counts requests in the singular and the plural", async () => {
+    await loadCopyGroups("stor");
+    expect(t("stor.idle.estimate", { requests: 1, count: 12 })).toBe("About 1 request, based on the last count of 12 objects.");
+    expect(t("stor.idle.estimate", { requests: 2500, count: 2500000 })).toBe("About 2,500 requests, based on the last count of 2500000 objects.");
+    expect(t("stor.run.requests", { requests: 1 })).toBe("1 request so far.");
+  });
+
   it("has the shell groups ready and the feature groups not loaded", async () => {
     const messages = await fresh();
     expect(messages.isCopyGroupLoaded("nav")).toBe(true);

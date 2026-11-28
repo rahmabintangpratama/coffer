@@ -372,11 +372,11 @@
   },
   "stor": {
     "idle": {
-      "estimate": "About {requests} requests, based on the last count of {count} objects.",
+      "estimate": "{requests, plural, one {About # request} other {About # requests}}, based on the last count of {count} objects.",
       "rule": "Coffer needs about one request per 1,000 objects."
     },
     "run": {
-      "requests": "{requests} requests so far."
+      "requests": "{requests, plural, one {# request so far.} other {# requests so far.}}"
     },
     "still": "Still counting",
     "cancelled": {

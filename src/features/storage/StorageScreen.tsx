@@ -37,7 +37,7 @@ export function StorageScreen({ connection }: { connection: ConnectionSummary })
       {phase === "running" && (
         <div className="mt-6 rounded-md border border-line bg-surface p-4" aria-busy="true">
           <h2 className="text-lg font-semibold">{t("stor.run.title")}</h2>
-          <p role="status" className="mt-1">{t("stor.run.body", { count })} {t("stor.run.requests", { requests: usage.requests.toLocaleString() })}</p>
+          <p role="status" className="mt-1">{t("stor.run.body", { count })} {t("stor.run.requests", { requests: usage.requests })}</p>
           {usage.objects >= STILL_COUNTING_AT && (
             <p className="mt-2 text-sm text-fg-muted"><strong className="font-semibold text-fg">{t("stor.still")}.</strong> {t("stor.stillBody")}</p>
           )}
@@ -80,7 +80,7 @@ export function StorageScreen({ connection }: { connection: ConnectionSummary })
 
       {phase !== "idle" && phase !== "running" && (
         <div className="mt-6">
-          {usage.objects > 0 && <p className="mb-2 text-sm text-fg-muted">{t("stor.idle.estimate", { requests: estimateRequests(usage.objects).toLocaleString(), count })}</p>}
+          {usage.objects > 0 && <p className="mb-2 text-sm text-fg-muted">{t("stor.idle.estimate", { requests: estimateRequests(usage.objects), count })}</p>}
           <Button onClick={start}>{t("stor.recalc")}</Button>
         </div>
       )}
