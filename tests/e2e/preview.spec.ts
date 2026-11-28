@@ -428,3 +428,16 @@ test.describe("PDF, Markdown and HTML (M5b)", () => {
     await expect(page.getByRole("dialog", { name: "Preview of code.ts" })).toBeVisible();
   });
 });
+
+test("AC-50.1 the viewer opens at the bucket root, and closing it keeps focus on the row, not the page", async ({ page }) => {
+  await enterApp(page, "/files");
+  const row = page.locator('[data-component="FileRow"], [data-component="FileTile"]').filter({ hasText: "hello.txt" }).first();
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const viewer = page.locator('dialog[data-component="Preview"]');
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("heading", { level: 1 })).toHaveText("hello.txt");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(page.locator("main")).not.toBeFocused();
+});

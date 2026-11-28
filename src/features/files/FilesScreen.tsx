@@ -28,7 +28,7 @@ import { NewFolderDialog } from "./NewFolderDialog";
 import { NewMenu } from "./NewMenu";
 import { filterItems, hasFilters, type Item, noFilters, pathFromPrefix, prefixFromPath, sortItems, withoutHidden } from "./model";
 import { ViewControls } from "./Toolbar";
-import { closePreview, openPreview, readHashRoute, stepPreview } from "./previewRoute";
+import { closePreview, openPreview, readHashRoute, stepPreview, useHashRoute } from "./previewRoute";
 import { useFilesChrome } from "./chrome";
 import { ShortcutSheet } from "./ShortcutSheet";
 import type { ItemShortcut } from "./shortcuts";
@@ -53,7 +53,7 @@ export interface FilesScreenProps {
 }
 
 export function FilesScreen(props: FilesScreenProps) {
-  useLocation(); // subscribe to hash changes
+  useHashRoute(); // the router sees the path only; the preview query is read here
   const root = props.connection.prefix ?? "";
   const relative = prefixFromPath(readHashRoute().path);
   return <Folder key={`${props.connection.id}|${relative}`} {...props} relative={relative} root={root} />;

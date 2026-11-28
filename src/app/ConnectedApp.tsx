@@ -1,7 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect } from "react";
 import { Route, Router, Switch } from "wouter";
-import { useHashLocation } from "wouter/use-hash-location";
 import { InterruptedBanner, loadInterrupted } from "@/features/operations";
 import { configureTransfers } from "@/features/transfers";
 import type { ConnectionSummary } from "@/lib/types";
@@ -16,6 +15,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { useSettings } from "./settings";
 import { Shell } from "./Shell";
 import { useAutoLock } from "./useAutoLock";
+import { useAppLocation } from "./hash-location";
 
 // Browsing is its own chunk too: the listing code, the virtualizer and the menus load when Files opens.
 const FilesRoute = lazy(() => import("./screens/FilesRoute"));
@@ -61,7 +61,7 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
   const screenFallback = <div aria-busy="true" className="min-h-40" />;
   return (
     <QueryClientProvider client={queryClient}>
-      <Router hook={useHashLocation}>
+      <Router hook={useAppLocation}>
         <Shell>
           <OperationsBanner connection={connection} notify={(message, action) => { push({ message, ...(action ? { actionLabel: action.label, onAction: action.run } : {}) }); }} />
           <Switch>

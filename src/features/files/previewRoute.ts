@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * The open preview is part of the address: `#/files/<folder>?preview=<key>`, in the
  * fragment so the key is never sent to the host (NFR-8; src/AGENTS.md: preview is a
@@ -64,4 +66,16 @@ export function closePreview(): void {
     { once: true },
   );
   window.history.back();
+}
+
+const subscribeHash = (listener: () => void) => {
+  window.addEventListener("hashchange", listener);
+  return () => { window.removeEventListener("hashchange", listener); };
+};
+const currentHash = () => window.location.hash;
+
+/** Re-renders on every change of the fragment, the preview query included (the router sees the path only). */
+export function useHashRoute(): HashRoute {
+  useSyncExternalStore(subscribeHash, currentHash);
+  return readHashRoute();
 }
