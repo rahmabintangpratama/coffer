@@ -579,7 +579,8 @@
   "star": {
     "missing": "Not found in {bucket}. It was moved or deleted outside Coffer.",
     "location": "In {folder}",
-    "listLabel": "Starred items"
+    "listLabel": "Starred items",
+    "mark": ", starred"
   },
   "kb": {
     "moveFocus": "Move between items",

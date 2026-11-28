@@ -130,6 +130,7 @@ export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort[
               selected={keys.has(item.key)}
               layout={layout}
               menu={actionsFor(item, handlers, props.readOnly)}
+              starred={handlers.isStarred(item)}
               top={virtual.start - margin}
               height={height}
               rowProps={itemProps(item, virtual.index)}

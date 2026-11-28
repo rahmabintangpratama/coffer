@@ -584,6 +584,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-80.3 Given the Starred view is empty, Then `star.empty.*` shows.
 - AC-80.4 Given a starred key no longer exists, Then it shows as missing with a remove action instead of failing.
 - AC-80.5 Given the viewer is open, When a file is starred or unstarred there, Then the toast shows inside the viewer.
+- AC-80.6 Given a starred item, Then its row and its grid card show a star after the name, and a screen reader hears "starred".
 
 **Screens:** `S29_Starred`, `T14_Storage_Starred`
 

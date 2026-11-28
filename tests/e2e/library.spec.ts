@@ -117,3 +117,17 @@ test("AC-81.1 and AC-81.2 files opened in the viewer show in Recent on Home and 
   await page.keyboard.press("Escape");
   await expect(row(page, "a.txt")).toBeVisible();
 });
+
+test("AC-80.6 a starred item shows a star in the list and in the grid, and loses it when removed", async ({ page }, testInfo) => {
+  const layout = layoutFor(testInfo);
+  await chooseFromMenu(page, layout, "a.txt", "Add to starred");
+  const mark = row(page, "a.txt").locator('[data-component="StarMark"]');
+  await expect(mark).toBeVisible();
+  await expect(row(page, "a.txt")).toContainText("a.txt, starred");
+  await expect(row(page, "b.txt").locator('[data-component="StarMark"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Grid layout" }).click();
+  await expect(row(page, "a.txt").locator('[data-component="StarMark"]')).toBeVisible();
+  await page.getByRole("button", { name: "List layout" }).click();
+  await chooseFromMenu(page, layout, "a.txt", "Remove from starred");
+  await expect(row(page, "a.txt").locator('[data-component="StarMark"]')).toHaveCount(0);
+});

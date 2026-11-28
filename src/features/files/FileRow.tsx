@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Star } from "lucide-react";
 import type { HTMLAttributes } from "react";
 import { ActionMenu, type MenuGroup } from "@/components/ActionMenu";
 import type { LayoutMode } from "@/components/layout";
@@ -23,6 +23,8 @@ export interface FileRowProps {
   selected: boolean;
   layout: LayoutMode;
   menu: MenuGroup[];
+  /** Starred in this browser (FR-80): a star after the name. */
+  starred?: boolean;
   /** Position and height from the virtualizer. */
   top: number;
   height: number;
@@ -34,7 +36,7 @@ export interface FileRowProps {
  * File size and ⋮ from 768 px. The name is a text node, truncated in the middle of
  * the extension by two spans so the extension always shows (AC-20.6).
  */
-export function FileRow({ item, index, selected, layout, menu, top, height, rowProps }: FileRowProps) {
+export function FileRow({ item, index, selected, layout, menu, starred = false, top, height, rowProps }: FileRowProps) {
   const compact = layout === "compact";
   const modified = item.kind === "file" ? formatModified(item.lastModified) : "";
   const size = item.kind === "file" ? formatBytes(item.size) : "";
@@ -69,7 +71,7 @@ export function FileRow({ item, index, selected, layout, menu, top, height, rowP
         )}
       </div>
       <div role="gridcell" className="min-w-0">
-        <Name name={item.name} />
+        <Name name={item.name} starred={starred} />
         {compact && <p className={cn("truncate text-sm", metaColor)}>{meta}</p>}
       </div>
       {!compact && (
@@ -98,7 +100,7 @@ export function FileRow({ item, index, selected, layout, menu, top, height, rowP
  * last characters (the extension) never do. Bidi isolation keeps RTL and mixed
  * names in order.
  */
-export function Name({ name, className }: { name: string; className?: string }) {
+export function Name({ name, className, starred = false }: { name: string; className?: string; starred?: boolean }) {
   const dot = name.lastIndexOf(".");
   const split = dot > 0 && name.length - dot <= 8 ? dot : Math.max(0, name.length - 6);
   const stem = name.slice(0, split);
@@ -107,6 +109,17 @@ export function Name({ name, className }: { name: string; className?: string }) 
     <p className={cn("flex min-w-0 text-base", className)} title={isolate(name)}>
       <bdi className="min-w-0 truncate">{stem}</bdi>
       <bdi className="shrink-0 whitespace-pre">{tail}</bdi>
+      {starred && <StarMark />}
     </p>
+  );
+}
+
+/** The mark of a starred item (FR-80): an icon, and the word for a screen reader, never the colour alone. */
+export function StarMark() {
+  return (
+    <span data-component="StarMark" className="ml-1.5 inline-flex shrink-0 items-center">
+      <Star aria-hidden="true" className="size-4 fill-current text-accent" />
+      <span className="sr-only">{t("star.mark")}</span>
+    </span>
   );
 }

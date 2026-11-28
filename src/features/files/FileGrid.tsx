@@ -187,13 +187,13 @@ function Tile({ item, selected, index, itemProps, handlers, readOnly, connection
       {item.kind === "folder" ? (
         <>
           <FileIcon kind="folder" />
-          <Name name={item.name} className="flex-1" />
+          <Name name={item.name} className="flex-1" starred={handlers.isStarred(item)} />
         </>
       ) : (
         <>
           <Thumbnail connection={connection} file={item} />
           <div className="px-3 py-2">
-            <Name name={item.name} />
+            <Name name={item.name} starred={handlers.isStarred(item)} />
           </div>
         </>
       )}
