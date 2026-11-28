@@ -14,6 +14,10 @@ const rows = (page: Page) => page.locator('[data-component="FileRow"], [data-com
 const resultRows = (page: Page) => page.locator('[data-component="BucketSearch"] [data-component="FileRow"]');
 const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: `Search the top of ${bucket}. Press Enter for all of it` });
 
+/** An entry of the open row menu: a menu from 768 px, a bottom sheet's button below. */
+const menuEntry = (page: Page, compact: boolean, name: RegExp | string) =>
+  compact ? page.getByRole("dialog").getByRole("button", { name }) : page.getByRole("menuitem", { name });
+
 /** The listing requests made from now on: a bucket search is the only thing here that lists without a delimiter. */
 function countScans(page: Page): () => number {
   let scans = 0;
@@ -76,7 +80,7 @@ test("AC-23.10 result rows have the list's menu, selection and star, and an acti
   await expect(row).toBeVisible({ timeout: 15_000 });
 
   await row.getByRole("button", { name: "More actions for report.pdf" }).click();
-  await page.getByRole("menuitem", { name: /Add to starred/ }).click();
+  await menuEntry(page, compact, /Add to starred/).click();
   await expect(row.locator('[data-component="StarMark"]')).toBeVisible();
 
   if (!compact) {
@@ -90,7 +94,7 @@ test("AC-23.10 result rows have the list's menu, selection and star, and an acti
 
   // The rename happens in the result's own folder, not the one on screen, and the results follow it.
   await row.getByRole("button", { name: "More actions for report.pdf" }).click();
-  await page.getByRole("menuitem", { name: /^Rename/ }).click();
+  await menuEntry(page, compact, /^Rename/).click();
   await page.getByLabel("Name", { exact: true }).fill("report-final.pdf");
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(resultRows(page).filter({ hasText: "report-final.pdf" })).toBeVisible({ timeout: 15_000 });
@@ -126,7 +130,8 @@ test("AC-23.10 closing a viewer opened from results returns to them at the same 
   await expect(pill).toHaveValue("match-");
 });
 
-test("AC-23.6 with hidden files on, a search includes the trash and offers no second trashing there", async ({ page }) => {
+test("AC-23.6 with hidden files on, a search includes the trash and offers no second trashing there", async ({ page }, testInfo) => {
+  const compact = layoutFor(testInfo) === "compact";
   const bucket = await seeded();
   await enterApp(page, "/files", { bucket, passphrase: PASS });
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
@@ -139,6 +144,6 @@ test("AC-23.6 with hidden files on, a search includes the trash and offers no se
   const row = resultRows(page).filter({ hasText: "old.pdf" });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByRole("button", { name: "More actions for old.pdf" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open containing folder" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /Move to trash/ })).toHaveCount(0);
+  await expect(menuEntry(page, compact, "Open containing folder")).toBeVisible();
+  await expect(menuEntry(page, compact, /Move to trash/)).toHaveCount(0);
 });
