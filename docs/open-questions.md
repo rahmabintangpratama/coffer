@@ -86,6 +86,14 @@ Answered by the project owner. The **From** column gives the question that was o
 - **Recommended:** Add Ctrl+K on Windows and Linux desktop browsers to the manual compatibility matrix. Until then `tests/e2e/shortcuts.spec.ts` runs the Ctrl+K check as `fixme` off macOS; `/` remains the documented search key on every platform.
 - **Affects:** FR-26, AC-26.4, `features/files/FilesScreen.tsx`
 
+### OQ-44: Actions on Search all results, and returning to them from the viewer
+- **Owner:** Eng, Product
+- **Status:** Open (owner QA, 2026-11-28). Deferred from the QA round.
+- **Question:** Search all of {bucket} lists names only. QA asked for the row menu and context menu on its results, and for the viewer opened from a result to close back to the results instead of the file's folder.
+- **Why not in this round:** the results keep keys, not listing rows (no size or date), and the list's dialogs (Rename, Move, Make a copy) are bound to the folder on screen, so a result in another folder would be renamed or moved relative to the wrong folder. The search itself is component state; opening a result navigates to its folder, which ends the search, so there is nothing to go back to.
+- **Recommended:** put the search in the address (`#/files?search=all&q=…`), so Back and closing the viewer return to it; give each result a row model filled by one HEAD on demand; run the actions through operation hooks that take the item's own folder. About one day, with e2e for each action and for Back.
+- **Affects:** AC-23.6, `src/features/files/BucketSearch.tsx`, `src/features/operations/useOperationDialogs.tsx`, `src/features/files/previewRoute.ts`
+
 ### OQ-43: The mobile drawer repeats the bottom navigation
 - **Owner:** Design, Product
 - **Status:** Open (owner QA on the production deploy, 2026-11-28).
