@@ -1,16 +1,18 @@
 import { expect, test } from "./test";
 import { collectErrors, cspViolations, destinations, enterApp, goToRoute, layoutFor, navigateTo, recordCspViolations } from "./helpers";
 
-// The e2e server applies dist/_headers, so this runs under the real policy.
+// The e2e server applies dist/_headers, so this runs under the real policy. WebKit's server leaves out the opener
+// policy (origins.ts, C-67); `vite preview` (the bisect run) does not.
 test.describe("Content Security Policy", () => {
-  test("the document is served with the CSP and the other security headers", async ({ page }) => {
+  test("the document is served with the CSP and the other security headers", async ({ page, browserName }) => {
     const response = await page.goto("/");
     const headers = response?.headers() ?? {};
     expect(headers["content-security-policy"]).toContain("default-src 'none'");
     expect(headers["content-security-policy"]).toContain("script-src 'self'");
     expect(headers["referrer-policy"]).toBe("no-referrer");
     expect(headers["x-content-type-options"]).toBe("nosniff");
-    expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+    const omitted = browserName === "webkit" && process.env.COFFER_E2E_SERVER !== "preview";
+    expect(headers["cross-origin-opener-policy"]).toBe(omitted ? undefined : "same-origin");
   });
 
   test("using the whole shell causes no CSP violation and no console error", async ({ page }, testInfo) => {

@@ -71,6 +71,20 @@ describe("dist server", () => {
   });
 });
 
+describe("omitted headers (C-67)", () => {
+  it("leaves out only the named header, in any letter case", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "coffer-dist-omit-"));
+    writeFileSync(join(dir, "_headers"), "/*\n  Cross-Origin-Opener-Policy: same-origin\n  X-Test: yes\n");
+    writeFileSync(join(dir, "index.html"), "hi");
+    const server = await startServer(dir, 0, { omit: ["Cross-Origin-Opener-Policy"] });
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    expect(response.headers.get("cross-origin-opener-policy")).toBeNull();
+    expect(response.headers.get("x-test")).toBe("yes");
+    server.closeAllConnections();
+    server.close();
+  });
+});
+
 describe("request log", () => {
   it("records each connection, request and answer, and a request that never gets one", async () => {
     const dir = mkdtempSync(join(tmpdir(), "coffer-dist-log-"));

@@ -43,11 +43,15 @@ const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmani
  * `gzip` answers like the host does: text is sent gzip-compressed to a browser that accepts it. The Lighthouse run turns it on so
  * its transfer sizes are what a visitor downloads; the e2e run leaves it off.
  */
-export function startServer(dir: string, port: number, options: { gzip?: boolean; base?: string; headers?: boolean; log?: Log } = {}): Promise<Server> {
+export function startServer(dir: string, port: number, options: { gzip?: boolean; base?: string; headers?: boolean; omit?: readonly string[]; log?: Log } = {}): Promise<Server> {
   const base = options.base ?? "/";
   const root = resolve(dir);
   // `headers: false` stands for a host that sends none (GitHub Pages).
   const rules = options.headers === false ? {} : parseHeaders(readFileSync(join(root, "_headers"), "utf8"));
+
+  // `omit` leaves single headers out; only the WebKit e2e server uses it (tests/e2e/origins.ts, C-67).
+  const omitted = new Set((options.omit ?? []).map((name) => name.toLowerCase()));
+  const headersOf = (pathname: string) => Object.fromEntries(Object.entries(headersFor(rules, pathname)).filter(([name]) => !omitted.has(name)));
 
   const server = createServer((request, response) => {
     void (async () => {
@@ -55,7 +59,7 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
       try {
         // A malformed escape such as "/%" throws here; it must answer 404, not crash the server.
         const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
-        headers = headersFor(rules, pathname);
+        headers = headersOf(pathname);
         if (!pathname.startsWith(base)) throw new Error("outside the base");
         const below = pathname.slice(base.length - 1);
         const relative = below === "/" ? "index.html" : normalize(below).replace(/^[/\\]+/, "");
@@ -78,7 +82,7 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
   });
 
   // Node closes an idle keep-alive connection after 5 s, and a browser that reuses it in that instant sends a request into a
-  // closed socket. Longer than any test, so that cannot happen. It is not the unanswered `GET /` seen on WebKit (OQ-45).
+  // closed socket. Longer than any test, so that cannot happen. It is not the unanswered `GET /` seen on WebKit (C-67).
   server.keepAliveTimeout = 120_000;
   server.headersTimeout = 125_000;
   if (options.log) logServer(server, options.log);
@@ -101,8 +105,9 @@ function main(): void {
   const port = Number(option("--port", "4173"));
   const base = normalizeBase(option("--base", process.env.COFFER_BASE ?? "/"));
   const logFile = option("--log", "");
-  void startServer(dir, port, { gzip: args.includes("--gzip"), base, headers: !args.includes("--no-headers"), ...(logFile === "" ? {} : { log: fileLog(logFile) }) }).then(() => {
-    console.log(`Serving ${dir} with its _headers on http://127.0.0.1:${port}${base}`);
+  const omit = option("--omit-header", "");
+  void startServer(dir, port, { gzip: args.includes("--gzip"), base, headers: !args.includes("--no-headers"), omit: omit === "" ? [] : [omit], ...(logFile === "" ? {} : { log: fileLog(logFile) }) }).then(() => {
+    console.log(`Serving ${dir} with its _headers${omit === "" ? "" : ` except ${omit}`} on http://127.0.0.1:${port}${base}`);
   });
 }
 

@@ -161,10 +161,10 @@ test.describe("the settings do what they say", () => {
 });
 
 test.describe("About (AC-100.3)", () => {
-  test("shows the version, the origin, the MIT text and the IBM Plex credit", async ({ page }) => {
+  test("shows the version, the origin, the MIT text and the IBM Plex credit", async ({ page, baseURL }) => {
     await enterApp(page, "/settings/about");
     await expect(page.getByText(/^Coffer \d+\.\d+\.\d+/)).toBeVisible();
-    await expect(page.getByText("http://127.0.0.1:4173")).toBeVisible();
+    await expect(page.getByText(new URL(baseURL ?? "").origin)).toBeVisible();
     // M11: a link to the source, and the license text closed until asked for.
     const source = page.getByRole("link", { name: "github.com/rahmabintangpratama/coffer" });
     await expect(source).toHaveAttribute("href", "https://github.com/rahmabintangpratama/coffer");

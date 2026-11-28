@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { APP_ORIGIN, WEBKIT_OMITTED_HEADER, WEBKIT_ORIGIN } from "./tests/e2e/origins.ts";
 
 // Layout is verified at the three design widths in Chromium and WebKit, and at the two ends (375 and 1440) in Firefox.
 // Chromium covers Chrome and Edge; WebKit covers Safari (iOS Safari 16.4+ is mandatory); Firefox covers the rest of C-29.
@@ -13,13 +14,14 @@ const engines = [
   { name: "firefox", device: devices["Desktop Firefox"], widths: ["375", "1440"] },
 ] as const;
 
-const port = 4173;
-
 // The e2e server, which logs what it receives. COFFER_E2E_SERVER=preview serves the same build with `vite preview`
-// instead, to tell a fault of our server from one of the browser (.github/workflows/e2e-bisect.yml).
-const server = process.env.COFFER_E2E_SERVER === "preview"
-  ? `pnpm exec vite preview --config scripts/serve/vite-preview.config.ts`
-  : `node scripts/serve/dist-server.ts --port ${port} --log server-logs/dist-server.log`;
+// instead, every project with every header, to tell a fault of our server from one of the browser
+// (.github/workflows/e2e-bisect.yml).
+const preview = process.env.COFFER_E2E_SERVER === "preview";
+const distServer = (origin: string, log: string) => `node scripts/serve/dist-server.ts --port ${new URL(origin).port} --log server-logs/${log}.log`;
+const server = preview ? `pnpm exec vite preview --config scripts/serve/vite-preview.config.ts` : distServer(APP_ORIGIN, "dist-server");
+// A server left running is reused outside CI.
+const reuseExistingServer = !process.env.CI;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -35,7 +37,7 @@ export default defineConfig({
   // Blob reports are merged across the matrix jobs into one HTML report and one summary.
   reporter: process.env.CI ? [["github"], ["blob"]] : "list",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: APP_ORIGIN,
     // Kept for every failed attempt, so the first failure of a flaky test has a trace even though its retry passes.
     trace: "retain-on-failure",
   },
@@ -44,15 +46,26 @@ export default defineConfig({
       .filter((viewport) => (engine.widths as readonly string[]).includes(viewport.name))
       .map((viewport) => ({
         name: `${engine.name}-${viewport.name}`,
-        use: { ...engine.device, viewport: { width: viewport.width, height: viewport.height } },
+        use: {
+          ...engine.device,
+          viewport: { width: viewport.width, height: viewport.height },
+          // WebKit has its own server, without the opener policy (C-67).
+          ...(engine.name === "webkit" && !preview ? { baseURL: WEBKIT_ORIGIN } : {}),
+        },
       })),
   ),
-  webServer: {
-    // Serves dist with its _headers, so every e2e test runs under the real CSP.
-    // The cap is lowered so the "Load all" cap message can be shown with a few thousand objects.
-    command: `VITE_COFFER_LOAD_ALL_CAP=3000 VITE_COFFER_AUTOLOCK_TEST_MS=4000 pnpm build && ${server}`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  // Started in this order, so the build of the first is there for the second.
+  webServer: [
+    {
+      // Serves dist with its _headers, so every e2e test runs under the real CSP.
+      // The cap is lowered so the "Load all" cap message can be shown with a few thousand objects.
+      command: `VITE_COFFER_LOAD_ALL_CAP=3000 VITE_COFFER_AUTOLOCK_TEST_MS=4000 pnpm build && ${server}`,
+      url: APP_ORIGIN,
+      reuseExistingServer,
+      timeout: 120_000,
+    },
+    ...(preview
+      ? []
+      : [{ command: `${distServer(WEBKIT_ORIGIN, "dist-server-webkit")} --omit-header ${WEBKIT_OMITTED_HEADER}`, url: WEBKIT_ORIGIN, reuseExistingServer }]),
+  ],
 });

@@ -6,17 +6,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { provisionTestUsers } from "../integration/provision";
 import { putMany } from "../integration/seed";
+import { APP_ORIGIN, WEBKIT_ORIGIN } from "./origins";
 
-/** The origin the e2e server (scripts/serve/dist-server.ts) listens on. Buckets allow it in their CORS rule. */
-export const APP_ORIGIN = "http://127.0.0.1:4173";
-/** A bucket whose CORS rule allows the app origin, with one object in it. */
+export { APP_ORIGIN };
+/** A bucket whose CORS rule allows the app origins, with one object in it. */
 export const E2E_BUCKET = "coffer-e2e-app";
 
-export function corsFor(origin: string) {
+export function corsFor(origins: readonly string[]) {
   return {
     CORSRules: [
       {
-        AllowedOrigins: [origin],
+        AllowedOrigins: [...origins],
         AllowedMethods: ["GET", "PUT", "POST", "DELETE", "HEAD"],
         AllowedHeaders: ["*"],
         ExposeHeaders: ["ETag", "Date", "x-amz-bucket-region"],
@@ -26,8 +26,9 @@ export function corsFor(origin: string) {
   };
 }
 
-export async function allowOrigin(client: S3Client, bucket: string, origin: string = APP_ORIGIN): Promise<void> {
-  await client.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: corsFor(origin) }));
+export async function allowOrigin(client: S3Client, bucket: string, origin?: string): Promise<void> {
+  const origins = origin === undefined ? [APP_ORIGIN, WEBKIT_ORIGIN] : [origin];
+  await client.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: corsFor(origins) }));
 }
 
 /** A new bucket with no CORS rule. */

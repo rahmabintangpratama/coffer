@@ -2,7 +2,7 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
 import { createClient } from "../integration/client";
 import { admin, testUsers } from "../integration/config";
-import { APP_ORIGIN, bareBucket, E2E_BUCKET } from "./fixture";
+import { bareBucket, E2E_BUCKET } from "./fixture";
 import { allowBucketList, axeViolations, connectCustom, enterApp, enterReadOnlyApp, goToRoute, layoutFor, type Layout } from "./helpers";
 import { expect, PROVOKED_NETWORK_FAILURE, test } from "./test";
 import { scratchPrefix } from "./scratch";
@@ -83,7 +83,7 @@ test.describe("axe on every screen and state", () => {
 
       await page.reload();
       // A provider that has CORS on a missing bucket answers NoSuchBucket; the fixture has no rule there and would answer as CORS.
-      const cors = { "access-control-allow-origin": APP_ORIGIN, "access-control-allow-headers": "*", "access-control-allow-methods": "GET, PUT, POST, DELETE, HEAD", "access-control-expose-headers": "ETag, Date, x-amz-bucket-region" };
+      const cors = { "access-control-allow-origin": new URL(page.url()).origin, "access-control-allow-headers": "*", "access-control-allow-methods": "GET, PUT, POST, DELETE, HEAD", "access-control-expose-headers": "ETag, Date, x-amz-bucket-region" };
       await page.route((url) => url.pathname.startsWith("/coffer-no-such-bucket-a11y"), async (route) => {
         if (route.request().method() === "OPTIONS") {
           await route.fulfill({ status: 204, headers: cors });

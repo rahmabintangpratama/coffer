@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test";
 import { expect, expectConsole, PROVOKED_NETWORK_FAILURE, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin, testUsers } from "../integration/config";
-import { allowOrigin, APP_ORIGIN, bareBucket, E2E_BUCKET } from "./fixture";
+import { allowOrigin, bareBucket, E2E_BUCKET } from "./fixture";
 import { allowBucketList, axeViolations, collectErrors, connectCustom, fillCustomForm, layoutFor, openBucket } from "./helpers";
 
 // FR-1 to FR-7, FR-110 end to end, against the S3 fixture and the production build under its real CSP.
@@ -33,19 +33,20 @@ test.describe("connecting a bucket", () => {
     expect(errors).toEqual([]);
   });
 
-  test("AC-6.1, AC-6.3: a bucket without CORS shows the exact origin, and Check again passes after the rule is added", async ({ page }) => {
+  test("AC-6.1, AC-6.3: a bucket without CORS shows the exact origin, and Check again passes after the rule is added", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL ?? "").origin;
     // The missing CORS rule is blocked and logged by the browser.
     expectConsole(PROVOKED_NETWORK_FAILURE);
     const bucket = await bareBucket(sdk);
     await page.goto("/");
     await connectCustom(page, { bucket });
     await expect(page.getByRole("heading", { level: 1, name: "Your bucket needs a CORS rule" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("code", { hasText: APP_ORIGIN })).toBeVisible();
+    await expect(page.locator("code", { hasText: origin })).toBeVisible();
     await expect(page.getByRole("tab", { name: "JSON" })).toHaveAttribute("aria-selected", "true");
     const json = await page.getByRole("tabpanel").locator("pre").innerText();
-    expect(JSON.parse(json)).toEqual([expect.objectContaining({ AllowedOrigins: [APP_ORIGIN] })]);
+    expect(JSON.parse(json)).toEqual([expect.objectContaining({ AllowedOrigins: [origin] })]);
     await page.getByRole("tab", { name: "XML" }).click();
-    await expect(page.getByRole("tabpanel")).toContainText(`<AllowedOrigin>${APP_ORIGIN}</AllowedOrigin>`);
+    await expect(page.getByRole("tabpanel")).toContainText(`<AllowedOrigin>${origin}</AllowedOrigin>`);
     await expect(page.getByText(/Don’t use \* as an allowed origin/)).toBeVisible();
     expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 

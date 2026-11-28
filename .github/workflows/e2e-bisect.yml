@@ -1,5 +1,6 @@
 # Run by hand: the WebKit e2e jobs against a chosen static server, to bisect an unanswered page load between the
-# server and the browser (docs/open-questions.md, tracked flaky tests).
+# server and the browser (docs/open-questions.md, tracked flaky tests). `preview` is `vite preview` with every
+# header; `dist` is what CI runs, which serves WebKit without the opener policy (C-67).
 name: E2E bisect
 
 on:
