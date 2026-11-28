@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeBase } from "./base.ts";
+import { isolationProblems } from "./isolation.ts";
 import { type HeaderConfig, readConfig, TARGETS } from "./render.ts";
 
 /**
  * `pnpm deploy:build` writes every host configuration from deploy/headers.json; `pnpm deploy:check` fails when a
- * committed file differs. For a subpath build, `--base /coffer/ --out <dir>` writes the variants there instead.
+ * committed file differs, or when the source or a file lacks the opener policy (isolation.ts). For a subpath build, `--base /coffer/ --out <dir>` writes the variants there instead.
  */
 export function drift(root: string, config: HeaderConfig): string[] {
   return Object.entries(TARGETS).flatMap(([path, render]) => {
@@ -26,8 +27,12 @@ function main(): void {
   if (args.includes("--check")) {
     const stale = drift(repo, config);
     for (const path of stale) console.error(`${path} differs from deploy/headers.json: run pnpm deploy:build.`);
-    if (stale.length === 0) console.log("Host configurations match deploy/headers.json.");
-    process.exit(stale.length === 0 ? 0 : 1);
+    const read = (path: string) => (existsSync(join(repo, path)) ? readFileSync(join(repo, path), "utf8") : undefined);
+    const unsafe = isolationProblems(config, read);
+    for (const problem of unsafe) console.error(problem);
+    const passed = stale.length === 0 && unsafe.length === 0;
+    if (passed) console.log("Host configurations match deploy/headers.json.");
+    process.exit(passed ? 0 : 1);
   }
   const base = normalizeBase(option("--base"));
   const out = option("--out");

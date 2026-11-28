@@ -399,7 +399,7 @@ Trust boundaries and threats are in [`design/SECURITY-DESIGN.md`](../design/SECU
 
 ### 11.2 Response headers
 
-`deploy/headers.json` is the one source; `pnpm deploy:build` renders it for each host, and `pnpm deploy:check` fails on a difference ([ADR-010](adr/ADR-010-deploy-portability.md)). This is `public/_headers`, read by Cloudflare Pages and Netlify (from the design proposal, with cache rules added; `/icons/*` and `/favicon.svg` are cached like `/assets/*`):
+`deploy/headers.json` is the one source; `pnpm deploy:build` renders it for each host, and `pnpm deploy:check` fails on a difference, or when the source or a host configuration lacks or weakens `Cross-Origin-Opener-Policy: same-origin` ([ADR-010](adr/ADR-010-deploy-portability.md); the only exception is the WebKit e2e server, [C-67](open-questions.md#owner-confirmed-decisions)). This is `public/_headers`, read by Cloudflare Pages and Netlify (from the design proposal, with cache rules added; `/icons/*` and `/favicon.svg` are cached like `/assets/*`):
 
 ```
 /*
