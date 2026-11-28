@@ -6,6 +6,7 @@ import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeBase } from "../deploy/base.ts";
 import { parseHeaders, type ParsedHeaders } from "../headers/check.ts";
+import { fileLog, type Log, logServer } from "./request-log.ts";
 
 // Serves a build directory and applies its _headers file the way Cloudflare
 // Pages does, so end-to-end tests run under the real CSP. Test tooling only.
@@ -42,7 +43,7 @@ const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmani
  * `gzip` answers like the host does: text is sent gzip-compressed to a browser that accepts it. The Lighthouse run turns it on so
  * its transfer sizes are what a visitor downloads; the e2e run leaves it off.
  */
-export function startServer(dir: string, port: number, options: { gzip?: boolean; base?: string; headers?: boolean } = {}): Promise<Server> {
+export function startServer(dir: string, port: number, options: { gzip?: boolean; base?: string; headers?: boolean; log?: Log } = {}): Promise<Server> {
   const base = options.base ?? "/";
   const root = resolve(dir);
   // `headers: false` stands for a host that sends none (GitHub Pages).
@@ -80,6 +81,7 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
   // socket; on webkit CI that showed as a `GET /` with no answer for 30 s (docs/open-questions.md, tracked flaky tests).
   server.keepAliveTimeout = 120_000;
   server.headersTimeout = 125_000;
+  if (options.log) logServer(server, options.log);
 
   return new Promise((resolveStart) => {
     server.listen(port, "127.0.0.1", () => {
@@ -98,7 +100,8 @@ function main(): void {
   const dir = option("--dir", join(repo, "dist"));
   const port = Number(option("--port", "4173"));
   const base = normalizeBase(option("--base", process.env.COFFER_BASE ?? "/"));
-  void startServer(dir, port, { gzip: args.includes("--gzip"), base, headers: !args.includes("--no-headers") }).then(() => {
+  const logFile = option("--log", "");
+  void startServer(dir, port, { gzip: args.includes("--gzip"), base, headers: !args.includes("--no-headers"), ...(logFile === "" ? {} : { log: fileLog(logFile) }) }).then(() => {
     console.log(`Serving ${dir} with its _headers on http://127.0.0.1:${port}${base}`);
   });
 }

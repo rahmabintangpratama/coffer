@@ -30,3 +30,6 @@ pnpm-debug.log*
 # Per-module bundle sizes written by pnpm size:analyze
 bundle-stats.json
 lighthouse-report/
+
+# What the e2e static server received (scripts/serve/request-log.ts)
+server-logs/

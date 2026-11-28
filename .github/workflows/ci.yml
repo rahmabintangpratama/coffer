@@ -161,6 +161,15 @@ jobs:
           path: blob-report/
           retention-days: 7
 
+      # What the static server received, to read next to a trace when a page load goes unanswered.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: server-log-${{ matrix.project }}
+          path: server-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
       # The real-browser contrast results (tests/e2e/contrast.spec.ts runs in the 1440 projects); `pnpm contrast:report` turns them into docs/contrast-report.md.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && endsWith(matrix.project, '-1440')

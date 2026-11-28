@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseHeaders } from "../headers/check.ts";
 import { headersFor, startServer } from "./dist-server.ts";
 
@@ -68,5 +68,32 @@ describe("dist server", () => {
     });
     expect(status).toBe(404);
     expect((await fetch(`${base}/`)).status).toBe(200);
+  });
+});
+
+describe("request log", () => {
+  it("records each connection, request and answer, and a request that never gets one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "coffer-dist-log-"));
+    writeFileSync(join(dir, "_headers"), "/*\n  X-Test: yes\n");
+    writeFileSync(join(dir, "index.html"), "hi");
+    const lines: string[] = [];
+    const server = await startServer(dir, 0, { log: (line) => { lines.push(line); } });
+    const port = (server.address() as AddressInfo).port;
+    await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    // A request line that is not HTTP is a client error, and is logged as one.
+    await new Promise<void>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => { socket.write("nonsense\r\n\r\n"); });
+      socket.on("data", () => undefined);
+      socket.on("close", () => { resolve(); });
+    });
+    server.closeAllConnections();
+    server.close();
+    // The server learns of a closed connection a moment after the client does.
+    await vi.waitFor(() => { expect(lines.join("\n")).toMatch(/c2 closed/); });
+    const text = lines.join("\n");
+    expect(text).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z c1 open from 127\.0\.0\.1:\d+$/m);
+    expect(text).toMatch(/c1 r1 GET \/$/m);
+    expect(text).toMatch(/c1 r1 sent 200 in \d+ ms$/m);
+    expect(text).toMatch(/c2 client error HPE_INVALID_METHOD/);
   });
 });
