@@ -494,6 +494,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-50.4 Given the viewer is open, When ⓘ is pressed, Then the details of the file on screen (FR-27) open inside the viewer (a side panel from 1024 px, a bottom sheet below), and Previous and Next update them.
 - AC-50.5 Given the viewer is open, When it is closed by its Back button, Escape or the browser's Back, Then the folder it was opened from shows with its selection, and focus is on the row of the file last shown.
 - AC-50.6 Given Details is open in the viewer from 768 px, Then it sits beside the file, which shrinks to the width left, and Previous and Next stay in view.
+- AC-50.7 Given a key that can write, Then the viewer's More menu has Rename, Move and Move to trash, using the list's dialogs. When the file on screen leaves the folder, the viewer shows the file that took its place, or closes after the last one.
 
 **States:** loading, ready, error, no preview. **Screens:** `S31_PreviewImage`, `T11_Previews`, `T11b_Previews`
 

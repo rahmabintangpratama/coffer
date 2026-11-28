@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Info, Link2, Share2, SkipBack, SkipForward, Star, StarOff } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, FolderInput, Info, Link2, Pencil, Share2, SkipBack, SkipForward, Star, StarOff, Trash2 } from "lucide-react";
 import { type KeyboardEvent, lazy, type ReactNode, Suspense, useState } from "react";
 import { ActionMenu } from "@/components/ActionMenu";
 import { Button } from "@/components/Button";
@@ -46,6 +46,10 @@ export interface PreviewProps {
   /** FR-80: Add to or Remove from starred, in the More menu. */
   isStarred: (file: FileItem) => boolean;
   onToggleStar: (file: FileItem) => void;
+  /** Rename, Move and Move to trash, through the list's own dialogs; left out on a read-only key. */
+  onRename?: (file: FileItem) => void;
+  onMove?: (file: FileItem) => void;
+  onTrash?: (file: FileItem) => void;
 }
 
 function Body({ connection, file, onSwipe, onDownload }: { connection: ConnectionSummary; file: FileItem; onSwipe: (direction: 1 | -1) => void; onDownload: () => void }) {
@@ -76,7 +80,7 @@ function Body({ connection, file, onSwipe, onDownload }: { connection: Connectio
  * and by the menu; the position is announced. It is a dialog named "Preview of
  * {name}"; closing returns focus to the row.
  */
-export function Preview({ connection, files, index, onClose, onClosed, onStep, onDownload, renderDetails, onCopyKey, onShare, isStarred, onToggleStar }: PreviewProps) {
+export function Preview({ connection, files, index, onClose, onClosed, onStep, onDownload, renderDetails, onCopyKey, onShare, isStarred, onToggleStar, onRename, onMove, onTrash }: PreviewProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const file = files[index];
   if (!file) return null;
@@ -122,6 +126,18 @@ export function Preview({ connection, files, index, onClose, onClosed, onStep, o
                 { id: "copyKey", label: t("act.copyKey"), icon: <Link2 aria-hidden="true" className="size-5" />, onSelect: () => { onCopyKey(file); } },
               ],
             },
+            ...(onRename && onMove && onTrash
+              ? [
+                  {
+                    id: "organize",
+                    actions: [
+                      { id: "rename", label: t("act.rename"), icon: <Pencil aria-hidden="true" className="size-5" />, onSelect: () => { onRename(file); } },
+                      { id: "move", label: t("act.move"), icon: <FolderInput aria-hidden="true" className="size-5" />, onSelect: () => { onMove(file); } },
+                      { id: "trash", label: t("act.trash"), icon: <Trash2 aria-hidden="true" className="size-5" />, tone: "danger" as const, onSelect: () => { onTrash(file); } },
+                    ],
+                  },
+                ]
+              : []),
           ]}
         />
       </header>

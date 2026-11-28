@@ -107,6 +107,17 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const previewFiles = useMemo(() => visible.filter((item): item is FileItem => item.kind === "file"), [visible]);
   const previewIndex = previewKey === null ? -1 : previewFiles.findIndex((file) => file.key === previewKey);
   const closeViewer = useCallback(() => { closePreview(); }, []);
+  // A file renamed, moved or trashed from the viewer leaves the list: the viewer shows the file that took its place,
+  // or closes after the last one.
+  const shownIndex = useRef(-1);
+  useEffect(() => {
+    if (previewKey === null) { shownIndex.current = -1; return; }
+    if (previewIndex >= 0) { shownIndex.current = previewIndex; return; }
+    if (shownIndex.current < 0 || listing.isPending) return;
+    const next = previewFiles[Math.min(shownIndex.current, previewFiles.length - 1)];
+    if (next) stepPreview(next.key);
+    else closePreview();
+  }, [previewKey, previewIndex, previewFiles, listing.isPending]);
   // Once the viewer has closed, the row of the file it was showing takes focus, even if the list scrolled while moving between files.
   const viewerClosed = useCallback(
     (previewed: number) => {
@@ -497,6 +508,9 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
             onShare={(file) => { handlers.share(file); }}
             isStarred={(file) => starredKeys.has(file.key)}
             onToggleStar={(file) => { handlers.star([file], !starredKeys.has(file.key)); }}
+            {...(readOnly || !handlers.trash
+              ? {}
+              : { onRename: handlers.rename, onMove: (file: FileItem) => { handlers.move([file]); }, onTrash: (file: FileItem) => { handlers.trash?.([file]); } })}
           />
         </Suspense>
       )}

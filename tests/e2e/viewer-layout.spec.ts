@@ -97,3 +97,26 @@ test("AC-80.5 starring in the viewer says so in the viewer", async ({ page }) =>
   await page.getByRole("menuitem", { name: "Add to starred" }).click();
   await expect(dialog(page).locator('[data-component="Toast"]').filter({ hasText: "Added 1 item to starred" })).toBeVisible();
 });
+
+test("AC-50.7 the viewer's More menu renames, moves and trashes; after a trash it shows the next file", async ({ page }) => {
+  const menu = async (item: string) => {
+    await dialog(page).getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  await open(page, "b-landscape.pdf");
+  await menu("Move to trash");
+  const confirm = page.getByRole("dialog", { name: /trash/i });
+  if (await confirm.isVisible().catch(() => false)) await confirm.getByRole("button", { name: /Move to trash/ }).click();
+  await expect(dialog(page).getByRole("heading", { level: 1 })).toHaveText("c.txt", { timeout: 20_000 });
+
+  await menu("Rename");
+  const rename = page.getByRole("dialog", { name: "Rename" });
+  await rename.getByLabel("Name").fill("d.txt");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Renamed to d.txt" })).toBeVisible({ timeout: 20_000 });
+
+  await expect(dialog(page)).toBeVisible();
+  await menu("Move");
+  await expect(page.getByRole("dialog", { name: /^Move/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
