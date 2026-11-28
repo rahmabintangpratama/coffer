@@ -77,8 +77,8 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
     })();
   });
 
-  // Node closes an idle keep-alive connection after 5 s. A browser that reuses it in that instant sends a request into a closed
-  // socket; on webkit CI that showed as a `GET /` with no answer for 30 s (docs/open-questions.md, tracked flaky tests).
+  // Node closes an idle keep-alive connection after 5 s, and a browser that reuses it in that instant sends a request into a
+  // closed socket. Longer than any test, so that cannot happen. It is not the unanswered `GET /` seen on WebKit (OQ-45).
   server.keepAliveTimeout = 120_000;
   server.headersTimeout = 125_000;
   if (options.log) logServer(server, options.log);
