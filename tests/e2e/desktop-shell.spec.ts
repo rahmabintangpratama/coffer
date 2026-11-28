@@ -106,3 +106,15 @@ test("NFR-6 the sidebar stays in view while the list scrolls, and the scroll sur
   await expect(page.locator('dialog[data-component="Preview"]')).toHaveCount(0);
   await expect.poll(near).toBeLessThan(50);
 });
+
+test("NFR-6 the sidebar destinations stay in place from page to page, with or without New", async ({ page }) => {
+  await enterApp(page, "/files");
+  const home = page.locator('[data-component="Sidebar"]').getByRole("link", { name: "Home" });
+  await expect(page.locator('[data-component="Sidebar"]').getByRole("button", { name: "New", exact: true })).toBeVisible({ timeout: 15_000 });
+  const onFiles = (await home.boundingBox())?.y;
+  for (const route of ["/settings", "/trash", "/"]) {
+    await goToRoute(page, route);
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await expect.poll(async () => (await home.boundingBox())?.y, route).toBe(onFiles);
+  }
+});

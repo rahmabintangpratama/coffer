@@ -22,7 +22,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         collapsed ? "w-(--cf-size-rail-width)" : "w-(--cf-size-sidebar-width)",
       )}
     >
-      <div id={SIDEBAR_NEW_ID} className="mb-2 flex empty:hidden" />
+      {/* Files fills it with New; elsewhere it keeps its height, so the destinations do not move from page to page. */}
+      <div id={SIDEBAR_NEW_ID} className="mb-2 flex min-h-(--cf-size-control-md)" />
       <div className="flex flex-1 flex-col gap-1">
         {mainDestinations.map((destination) => (
           <NavLink
