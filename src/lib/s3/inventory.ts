@@ -13,7 +13,10 @@ export interface BucketListing {
   capped: boolean;
 }
 
-const listings = new Map<string, { bucket: string; listing: BucketListing }>();
+/** A listing older than this still answers a search, and is read again behind the results (AC-23.9). */
+export const LISTING_TTL_MS = 5 * 60_000;
+
+const listings = new Map<string, { bucket: string; listing: BucketListing; readAt: number }>();
 const counts = new Map<string, number>();
 const changes = new Map<string, number>();
 
@@ -23,11 +26,16 @@ export const scopeOf = (connection: ConnectionSummary): string =>
 
 export const cachedListing = (scope: string): BucketListing | undefined => listings.get(scope)?.listing;
 
+export function listingIsStale(scope: string): boolean {
+  const entry = listings.get(scope);
+  return entry !== undefined && Date.now() - entry.readAt > LISTING_TTL_MS;
+}
+
 /** How often Coffer has changed this bucket. A listing read across a change is not kept. */
 export const changesTo = (bucket: string): number => changes.get(bucket) ?? 0;
 
 export function keepListing(scope: string, bucket: string, listing: BucketListing, since: number): void {
-  if (changesTo(bucket) === since) listings.set(scope, { bucket, listing });
+  if (changesTo(bucket) === since) listings.set(scope, { bucket, listing, readAt: Date.now() });
 }
 
 /** Coffer wrote to or deleted from the bucket. The object counts stay: they are only used as a size estimate. */

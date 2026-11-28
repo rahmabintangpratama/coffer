@@ -5,7 +5,7 @@ import { axe } from "jest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutContext } from "@/components/layout";
 import { AppError } from "@/lib/s3/errors";
-import { bucketChanged, clearInventory, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { bucketChanged, clearInventory, LISTING_TTL_MS, noteCount, scopeOf } from "@/lib/s3/inventory";
 import type { ListPage } from "@/lib/s3/list";
 import type { ConnectionSummary } from "@/lib/types";
 import FilesAppBar from "./AppBarContent";
@@ -298,7 +298,7 @@ describe("FR-23 search scope", () => {
     listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
     renderScreen();
     await screen.findByRole("row", { name: /top\.txt/ });
-    return screen.getByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" });
+    return screen.getByRole("searchbox");
   };
 
   it("AC-23.7 typing filters the folder and reads nothing; Enter searches all of the bucket", async () => {
@@ -342,6 +342,75 @@ describe("FR-23 search scope", () => {
     await userEvent.type(await open(), "report");
     await rest();
     expect(scans).not.toHaveBeenCalled();
+  });
+
+  it("AC-23.8 with the listing cached, every keystroke filters the results at once and the folder never comes back between", async () => {
+    bucketHolds("docs/report.txt", "docs/readme.txt");
+    const pill = await open();
+    await userEvent.type(pill, "re{Enter}");
+    await screen.findByRole("row", { name: /readme\.txt/ });
+    // Every node put into the page from here on: a folder list drawn for a single commit would be among them.
+    const drawn: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          for (const grid of [node, ...node.querySelectorAll('[role="grid"]')]) {
+            if (grid.getAttribute("role") === "grid") drawn.push(grid.getAttribute("aria-label") ?? "");
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await userEvent.type(pill, "port");
+    // No wait: the results follow the key press.
+    expect(screen.getByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /readme\.txt/ })).toBeNull();
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
+    expect(screen.getByRole("row", { name: /readme\.txt/ })).toBeInTheDocument();
+    observer.disconnect();
+    expect(drawn.filter((label) => label !== "Matches in all of photos")).toEqual([]);
+    expect(scans).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-23.8 Back to this folder holds while typing goes on, until the pill is cleared", async () => {
+    bucketHolds("docs/report.txt");
+    const pill = await open();
+    await userEvent.type(pill, "rep{Enter}");
+    await screen.findByRole("row", { name: /report\.txt/ });
+    await userEvent.click(screen.getByRole("button", { name: "Back to this folder" }));
+    await userEvent.type(pill, "ort");
+    await rest();
+    expect(results()).toBeNull();
+    await userEvent.clear(pill);
+    await userEvent.type(pill, "rep");
+    expect(results()).not.toBeNull();
+  });
+
+  it("AC-23.9 a listing older than five minutes still answers at once and is read again behind it", async () => {
+    bucketHolds("docs/report.txt");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const pill = await open();
+    await userEvent.type(pill, "report{Enter}");
+    await screen.findByRole("row", { name: /report\.txt/ });
+    await userEvent.clear(pill);
+
+    let answer: () => void = () => undefined;
+    scans.mockImplementation(async function* () {
+      await new Promise<void>((resolve) => { answer = resolve; });
+      yield [object("docs/report.txt"), object("docs/report-new.txt")];
+    });
+    clock.mockReturnValue(1_000_000 + LISTING_TTL_MS + 1);
+    await userEvent.type(pill, "report");
+    // The cached names show while the new listing is on its way.
+    expect(screen.getByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
+    await waitFor(() => { expect(scans).toHaveBeenCalledTimes(2); });
+    // Typing on does not restart it.
+    await userEvent.type(pill, "{Backspace}t");
+    expect(scans).toHaveBeenCalledTimes(2);
+    answer();
+    expect(await screen.findByRole("row", { name: /report-new\.txt/ })).toBeInTheDocument();
+    clock.mockRestore();
   });
 
   it("AC-23.9 the next search reuses the listing until Coffer changes the bucket", async () => {

@@ -37,7 +37,7 @@ import type { ItemShortcut } from "./shortcuts";
 // The viewer is its own chunk, loaded the first time a file is opened.
 const Preview = lazy(() => import("@/features/preview").then((module) => ({ default: module.Preview })));
 import { useListing } from "./useListing";
-import { bucketChanged, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { bucketChanged, cachedListing, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
 import { BucketSearchHeader } from "./BucketSearchHeader";
 import { AUTO_SEARCH_BELOW, SEARCH_DEBOUNCE_MS } from "./config";
 import { matchingItems } from "./searchAll";
@@ -105,32 +105,44 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   }, [listing.items, settings.showHiddenFiles, settings.sort, filters]);
 
   // Typing filters this folder; Enter, or a pause in a bucket known to be small, searches all of it (AC-23.7, AC-23.8).
-  // The search is for the text it was asked with: new text ends it, which cancels a scan under way.
+  // With the listing of a small bucket already in memory there is nothing to wait for: every key press filters it.
+  // Otherwise the search is for the text it was asked with: new text ends it, which cancels a scan under way.
   const query = filters.query.trim();
+  const scope = scopeOf(connection);
+  // "Back to this folder" holds until the pill is cleared or a search is asked for again.
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed && query === "") setDismissed(false);
+  const listed = query === "" ? undefined : cachedListing(scope);
+  const warm = !dismissed && listed !== undefined && !listed.capped && listed.objects.length < AUTO_SEARCH_BELOW;
   const [asked, setAsked] = useState<{ query: string; attempt: number } | null>(null);
-  if (asked !== null && asked.query !== query) setAsked(null);
+  // Adjusted while rendering: no frame shows the folder between two key presses of a search answered from memory.
+  if (asked?.query !== query) {
+    if (warm) setAsked({ query, attempt: asked?.attempt ?? 0 });
+    else if (asked !== null) setAsked(null);
+  }
   const everywhere = asked !== null && asked.query === query && query !== "";
   // Bumped when Coffer changed something, so the results are read again.
   const [revision, setRevision] = useState(0);
   const scan = useBucketScan(connection, everywhere, `${revision.toString()}|${(asked?.attempt ?? 0).toString()}`);
   // Asked again after a stopped or failed scan, it reads again.
   const stopped = scan.phase === "cancelled" || scan.phase === "error";
-  const searchEverywhere = useCallback(() => {
-    if (query !== "") setAsked((current) => (current?.query === query && !stopped ? current : { query, attempt: (current?.attempt ?? 0) + 1 }));
-  }, [query, stopped]);
+  const searchEverywhere = () => {
+    if (query === "") return;
+    setDismissed(false);
+    setAsked((current) => (current?.query === query && !stopped ? current : { query, attempt: (current?.attempt ?? 0) + 1 }));
+  };
   const searchSubmits = useFilesChrome((state) => state.searchSubmits);
   const [submitsHandled, setSubmitsHandled] = useState(searchSubmits);
   if (submitsHandled !== searchSubmits) {
     setSubmitsHandled(searchSubmits);
     searchEverywhere();
   }
-  const scope = scopeOf(connection);
   // A bucket with no folders, listed to the end, has been counted.
   const flat = relative === "" && listing.mode === "complete" && listing.items.every((item) => item.kind === "file");
   const flatCount = listing.items.length;
   useEffect(() => { if (flat && knownCount(scope) === undefined) noteCount(scope, flatCount); }, [flat, flatCount, scope]);
   useEffect(() => {
-    if (query === "") return;
+    if (query === "" || dismissed) return;
     const timer = setTimeout(() => {
       const count = knownCount(scope);
       // Never under an open viewer or over a selection: the rows they are about would change.
@@ -138,7 +150,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
       setAsked((current) => (current?.query === query ? current : { query, attempt: 0 }));
     }, SEARCH_DEBOUNCE_MS);
     return () => { clearTimeout(timer); };
-  }, [query, scope]);
+  }, [query, scope, dismissed]);
   const results = useMemo(
     () => (everywhere ? sortItems(filterItems(matchingItems(scan.objects, root, query, settings.showHiddenFiles), filters), settings.sort) : []),
     [everywhere, scan.objects, root, query, settings.showHiddenFiles, settings.sort, filters],
@@ -530,7 +542,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
         )}
         {everywhere ? (
           <section data-component="BucketSearch" aria-labelledby="bucket-search-title" className="flex flex-col gap-3">
-            <BucketSearchHeader bucket={bucket} query={query} scan={scan} matches={results.length} showHidden={settings.showHiddenFiles} onCancel={scan.cancel} onBack={() => { setAsked(null); }} />
+            <BucketSearchHeader bucket={bucket} query={query} scan={scan} matches={results.length} showHidden={settings.showHiddenFiles} onCancel={scan.cancel} onBack={() => { setAsked(null); setDismissed(true); }} />
             {results.length > 0 && (
               <ContextMenuArea component="ContextMenu" groups={contextItem ? actionsFor(contextItem, handlers, readOnly) : []}>
                 <FileList

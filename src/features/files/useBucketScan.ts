@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cachedListing, changesTo, keepListing, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { type BucketListing, cachedListing, changesTo, keepListing, listingIsStale, noteCount, scopeOf } from "@/lib/s3/inventory";
 import type { ObjectInfo } from "@/lib/s3/list-all";
 import type { ConnectionSummary } from "@/lib/types";
 import { SCAN_CAP } from "./searchAll";
@@ -13,17 +13,21 @@ export interface BucketScan {
 
 const fresh: BucketScan = { phase: "running", objects: [] };
 const finished = (scan: BucketScan) => scan.phase === "done" || scan.phase === "capped";
+const scanOf = (listing: BucketListing): BucketScan => ({ phase: listing.capped ? "capped" : "done", objects: listing.objects });
 
 /**
  * The full listing a bucket search reads (AC-23.6): every key under the root with no delimiter, page by page, up to
- * SCAN_CAP. A finished listing is kept for the session, so the next search makes no request until Coffer changes the
- * bucket. Turning `active` off cancels the scan. A new `run` reads again; a listing already shown stays until the new
+ * SCAN_CAP. A finished listing is kept for the session and answers in the same render, with no request until Coffer
+ * changes the bucket; an old one (LISTING_TTL_MS) also starts a new read behind it. Turning `active` off cancels the scan. A new `run` reads again; a listing already shown stays until the new
  * one is complete, so the results (and an open viewer) do not empty on the way.
  */
 export function useBucketScan(connection: ConnectionSummary, active: boolean, run: string): BucketScan & { cancel: () => void } {
   const scope = scopeOf(connection);
   const [scan, setScan] = useState<BucketScan>(fresh);
   const controller = useRef<AbortController | null>(null);
+  const cached = active ? cachedListing(scope) : undefined;
+  // True from the first search after the listing grew old until the new one is kept, so typing on does not restart the read.
+  const stale = active && listingIsStale(scope);
 
   useEffect(() => {
     if (!active) return;
@@ -31,7 +35,7 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
     controller.current = abort;
     const bucket = connection.bucket ?? "";
     void (async () => {
-      const cached = cachedListing(scope);
+      const kept = cachedListing(scope);
       const since = changesTo(bucket);
       let objects: ObjectInfo[] = [];
       // Read through a call: the signal changes while the scan awaits, which type narrowing cannot see.
@@ -39,9 +43,10 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       // Waiting a turn keeps every state change out of the effect itself.
       await Promise.resolve();
       if (ended()) return;
-      if (cached) {
-        setScan({ phase: cached.capped ? "capped" : "done", objects: cached.objects });
-        return;
+      if (kept) {
+        // Held in state too, so it stays on screen if the cache is dropped before a new listing is complete.
+        setScan(scanOf(kept));
+        if (!stale) return;
       }
       const show = (next: BucketScan) => { setScan((current) => (finished(current) && !finished(next) ? current : next)); };
       show(fresh);
@@ -53,6 +58,8 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       try {
         const { clientFor, listUnder } = await import("@/lib/s3");
         for await (const page of listUnder(clientFor(connection), { bucket, prefix: connection.prefix ?? "", signal: abort.signal })) {
+          // A page that was already on its way when the scan was cancelled changes nothing.
+          if (ended()) return;
           objects = objects.concat(page);
           if (objects.length >= SCAN_CAP) {
             keep(true);
@@ -67,11 +74,11 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       }
     })();
     return () => { abort.abort(); };
-  }, [active, run, scope, connection]);
+  }, [active, run, stale, scope, connection]);
 
   const cancel = () => {
     controller.current?.abort();
     setScan((current) => (current.phase === "running" ? { ...current, phase: "cancelled" } : current));
   };
-  return { ...scan, cancel };
+  return { ...(cached ? scanOf(cached) : scan), cancel };
 }
