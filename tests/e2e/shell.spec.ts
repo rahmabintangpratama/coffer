@@ -226,3 +226,11 @@ test.describe("M11 the Files link", () => {
     await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("#/files");
   });
 });
+
+test("WCAG 2.4.6 the main landmark is named after the page it holds", async ({ page }) => {
+  await enterApp(page, "/files");
+  for (const [route, name] of [["/files", "Files"], ["/settings", "Settings"], ["/trash", "Trash"], ["/starred", "Starred"], ["/", "Home"]] as const) {
+    await goToRoute(page, route);
+    await expect(page.getByRole("main")).toHaveAccessibleName(name);
+  }
+});

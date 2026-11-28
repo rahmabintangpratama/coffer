@@ -99,7 +99,8 @@ export function Shell({ children }: { children: ReactNode }) {
             ref={main}
             id="main"
             tabIndex={-1}
-            aria-label={t("main.label")}
+            // Named after the page it holds; "Files" on every page told a screen reader the wrong place.
+            aria-label={destination ? t(destination.labelKey) : t("main.label")}
             // The transfer panel is fixed over the bottom (full width on a phone, a card at the right from 768 px); its height is kept as padding so nothing hides under it.
             className="flex-1 p-4 pb-[calc(var(--cf-space-4)+var(--cf-tray-height,0px))] outline-none @md:p-6 @md:pb-[calc(var(--cf-space-6)+var(--cf-tray-height,0px))]"
           >
