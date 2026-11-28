@@ -30,6 +30,9 @@ interface FilesChromeState {
    */
   listFocusRequest: number;
   requestListFocus: () => void;
+  /** Bumped by Enter in the pill: Files searches all of the bucket (AC-23.7). */
+  searchSubmits: number;
+  submitSearch: () => void;
   activate: (searchPlaceholder: string) => void;
   deactivate: () => void;
   setFilters: (filters: Filters) => void;
@@ -48,6 +51,8 @@ export const useFilesChrome = create<FilesChromeState>((set) => ({
   requestSearchFocus: () => { set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })); },
   listFocusRequest: 0,
   requestListFocus: () => { set((state) => ({ listFocusRequest: state.listFocusRequest + 1 })); },
+  searchSubmits: 0,
+  submitSearch: () => { set((state) => ({ searchSubmits: state.searchSubmits + 1 })); },
   rememberFolder: (connectionId, path) => { set((state) => ({ lastFolder: { ...state.lastFolder, [connectionId]: path } })); },
   activate: (searchPlaceholder) => { set({ active: true, searchPlaceholder }); },
   // Leaving a folder drops its search and filters, as the screen's state always did.

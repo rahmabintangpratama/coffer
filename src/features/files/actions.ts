@@ -1,4 +1,4 @@
-import { Copy, Download, Eye, FolderInput, FolderOpen, Info, Link2, Pencil, Share2, Star, StarOff, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, FolderInput, FolderOpen, FolderSearch, Info, Link2, Pencil, Share2, Star, StarOff, Trash2 } from "lucide-react";
 import { createElement } from "react";
 import type { MenuGroup } from "@/components/ActionMenu";
 import { t } from "@/lib/i18n";
@@ -18,8 +18,11 @@ export interface ActionHandlers {
   rename: (item: Item) => void;
   makeCopy: (item: Item) => void;
   move: (items: Item[]) => void;
-  /** Left out inside the trash (AC-36.5). */
   trash?: (items: Item[]) => void;
+  /** False for an item already in the trash, which is not trashed again (AC-36.5). */
+  canTrash?: (item: Item) => boolean;
+  /** Search results only: open the folder that holds the item. */
+  openLocation?: (item: Item) => void;
   /** FR-80: stars are local, so they stay on a read-only connection. */
   isStarred: (item: Item) => boolean;
   star: (items: Item[], add: boolean) => void;
@@ -51,7 +54,10 @@ export function actionsFor(item: Item, handlers: ActionHandlers, readOnly = fals
     icon: icon(Share2),
     ...(disabledReason === undefined ? { onSelect: () => { handlers.share(item); } } : { disabled: true, reason: disabledReason, onSelect: () => undefined }),
   });
-  const remove: MenuGroup[] = handlers.trash
+  const location = handlers.openLocation
+    ? [{ id: "openLocation", label: t("search.everywhere.openFolder"), icon: icon(FolderSearch), onSelect: () => { handlers.openLocation?.(item); } }]
+    : [];
+  const remove: MenuGroup[] = handlers.trash && (handlers.canTrash?.(item) ?? true)
     ? [{ id: "remove", actions: [{ id: "trash", label: t("act.trash"), icon: icon(Trash2), shortcut: hints.trash, ...write(false), onSelect: () => { handlers.trash?.([item]); } }] }]
     : [];
   const starred = handlers.isStarred(item);
@@ -64,7 +70,7 @@ export function actionsFor(item: Item, handlers: ActionHandlers, readOnly = fals
   };
   if (item.kind === "folder") {
     return [
-      { id: "open", actions: [{ id: "open", label: t("kb.open"), icon: icon(FolderOpen), shortcut: hints.open, onSelect: () => { handlers.open(item); } }] },
+      { id: "open", actions: [{ id: "open", label: t("kb.open"), icon: icon(FolderOpen), shortcut: hints.open, onSelect: () => { handlers.open(item); } }, ...location] },
       { id: "share", actions: [share(t("share.reason.folder")), starAction] },
       organize,
       ...remove,
@@ -77,6 +83,7 @@ export function actionsFor(item: Item, handlers: ActionHandlers, readOnly = fals
         { id: "preview", label: t("act.preview"), icon: icon(Eye), shortcut: hints.preview, onSelect: () => { handlers.preview(item); } },
         { id: "download", label: t("act.download"), icon: icon(Download), onSelect: () => { handlers.download([item]); } },
         share(),
+        ...location,
       ],
     },
     organize,

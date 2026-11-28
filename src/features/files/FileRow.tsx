@@ -25,6 +25,8 @@ export interface FileRowProps {
   menu: MenuGroup[];
   /** Starred in this browser (FR-80): a star after the name. */
   starred?: boolean;
+  /** A search result says where it is: shown under the name, and a link to that folder. */
+  location?: { label: string; href: string } | undefined;
   /** Position and height from the virtualizer. */
   top: number;
   height: number;
@@ -36,7 +38,7 @@ export interface FileRowProps {
  * File size and ⋮ from 768 px. The name is a text node, truncated in the middle of
  * the extension by two spans so the extension always shows (AC-20.6).
  */
-export function FileRow({ item, index, selected, layout, menu, starred = false, top, height, rowProps }: FileRowProps) {
+export function FileRow({ item, index, selected, layout, menu, starred = false, location, top, height, rowProps }: FileRowProps) {
   const compact = layout === "compact";
   const modified = item.kind === "file" ? formatModified(item.lastModified) : "";
   const size = item.kind === "file" ? formatBytes(item.size) : "";
@@ -72,7 +74,14 @@ export function FileRow({ item, index, selected, layout, menu, starred = false, 
       </div>
       <div role="gridcell" className="min-w-0">
         <Name name={item.name} starred={starred} />
-        {compact && <p className={cn("truncate text-sm", metaColor)}>{meta}</p>}
+        {location ? (
+          // Out of the tab order, as the list is one tab stop (AC-20.5): the row menu opens the folder from the keyboard.
+          <p className={cn("flex min-w-0 text-sm", metaColor)}>
+            <a href={location.href} tabIndex={-1} {...stopRowEvents} className="truncate hover:underline">{location.label}</a>
+          </p>
+        ) : (
+          compact && <p className={cn("truncate text-sm", metaColor)}>{meta}</p>
+        )}
       </div>
       {!compact && (
         <>

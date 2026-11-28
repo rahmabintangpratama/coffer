@@ -10,7 +10,7 @@ export const SEARCH_PILL_ID = "coffer-search";
  * Pill search field (design: SearchPill). Esc clears, then blurs. The label is the
  * placeholder, as the design asks; the clear button's name comes in as a prop.
  */
-export function SearchPill({ value, onChange, placeholder, clearLabel, className }: { value: string; onChange: (value: string) => void; placeholder: string; clearLabel: string; className?: string }) {
+export function SearchPill({ value, onChange, onSubmit, placeholder, clearLabel, className }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; placeholder: string; clearLabel: string; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div data-component="SearchPill" className={cn("relative w-full @md:max-w-180", className)}>
@@ -19,6 +19,7 @@ export function SearchPill({ value, onChange, placeholder, clearLabel, className
         ref={input}
         id={SEARCH_PILL_ID}
         type="search"
+        enterKeyHint="search"
         value={value}
         aria-label={placeholder}
         placeholder={placeholder}
@@ -26,6 +27,12 @@ export function SearchPill({ value, onChange, placeholder, clearLabel, className
         spellCheck={false}
         onChange={(event) => { onChange(event.target.value); }}
         onKeyDown={(event) => {
+          // Enter that ends an input method's composition is not a search.
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onSubmit?.();
+            return;
+          }
           if (event.key !== "Escape") return;
           if (value === "") input.current?.blur();
           else onChange("");

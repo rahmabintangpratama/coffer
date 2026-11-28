@@ -37,11 +37,12 @@ const rowHeight = (layout: string, density: Density): number =>
  * browser's own scrolling keep working. role=grid with one tab stop and arrow
  * keys (AC-20.5).
  */
-export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort["by"]) => void }) {
+export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort["by"]) => void; label?: string; locationOf?: (item: Item) => { label: string; href: string } }) {
   const { items, density, folderLabel, handlers, sort, onSort } = props;
   const layout = useLayout();
   const compact = layout === "compact";
-  const height = rowHeight(layout, density);
+  // A search result has a second line, which the compact density has no room for.
+  const height = props.locationOf ? Math.max(rowHeight(layout, density), 48) : rowHeight(layout, density);
   const container = useRef<HTMLDivElement>(null);
   const [margin, setMargin] = useState(0);
   const keys = useSelection((state) => state.keys);
@@ -103,7 +104,7 @@ export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort[
     <div
       ref={container}
       role="grid"
-      aria-label={t("files.list.label", { folder: folderLabel })}
+      aria-label={props.label ?? t("files.list.label", { folder: folderLabel })}
       aria-rowcount={items.length + 1}
       aria-multiselectable="true"
       data-component="FileList"
@@ -131,6 +132,7 @@ export function FileList(props: ItemViewProps & { sort: Sort; onSort: (by: Sort[
               layout={layout}
               menu={actionsFor(item, handlers, props.readOnly)}
               starred={handlers.isStarred(item)}
+              location={props.locationOf?.(item)}
               top={virtual.start - margin}
               height={height}
               rowProps={itemProps(item, virtual.index)}

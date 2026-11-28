@@ -4,71 +4,141 @@ import { expect, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
-import { axeViolations, enterApp, goToRoute } from "./helpers";
+import { axeViolations, enterApp, goToRoute, layoutFor } from "./helpers";
 
-// M11, AC-23.3 and AC-23.6: the pill filters this folder and says so; "Search all of {bucket}" scans the bucket.
+// AC-23.3 and AC-23.6 to AC-23.10: the pill filters this folder and says so; Enter or "Search all of {bucket}" searches all of it.
 const s3 = createClient(admin);
 test.afterAll(() => { s3.destroy(); });
 const PASS = "correct horse battery staple";
 const rows = (page: Page) => page.locator('[data-component="FileRow"], [data-component="FileTile"], [data-component="FolderTile"]');
+const resultRows = (page: Page) => page.locator('[data-component="BucketSearch"] [data-component="FileRow"]');
+const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: `Search the top of ${bucket}. Press Enter for all of it` });
 
-async function seeded(): Promise<string> {
+/** The listing requests made from now on: a bucket search is the only thing here that lists without a delimiter. */
+function countScans(page: Page): () => number {
+  let scans = 0;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "GET" && url.searchParams.get("list-type") === "2" && !url.searchParams.has("delimiter")) scans += 1;
+  });
+  return () => scans;
+}
+
+async function seeded(extra: readonly string[] = []): Promise<string> {
   const bucket = await createBucket(s3, "e2e-search");
   await allowOrigin(s3, bucket);
-  for (const key of ["top.txt", "docs/report.pdf", "docs/deep/summary.PDF", "notes/plan.md", ".coffer-trash/20261128T000000Z-abc123/old.pdf"]) {
+  for (const key of ["top.txt", "docs/report.pdf", "docs/deep/summary.PDF", "notes/plan.md", ".coffer-trash/20261128T000000Z-abc123/old.pdf", ...extra]) {
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: "x" }));
   }
   return bucket;
 }
 
-test("AC-23.6 a search at the top names what it searched, then finds matches in every folder with their location", async ({ page }) => {
+test("AC-23.7 the pill says its scope, typing filters this folder, and Enter finds matches in every folder", async ({ page }) => {
   const bucket = await seeded();
   await enterApp(page, "/files", { bucket, passphrase: PASS });
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  const pill = page.getByRole("searchbox", { name: `Search in ${bucket}` });
+  const scans = countScans(page);
+  const pill = topPill(page, bucket);
   await pill.fill("pdf");
   await expect(page.getByText(`Only names at the top of ${bucket} were searched, not the folders inside it.`, { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
+  await pill.press("Enter");
   const results = page.locator('[data-component="BucketSearch"]');
   await expect(results.getByRole("status")).toContainText(`Searched all 5 names in ${bucket}.`, { timeout: 15_000 });
   await expect(results.getByRole("status")).toContainText("2 matches");
-  const items = results.locator('[data-component="SearchResult"]');
-  await expect(items).toHaveCount(2); // the trash copy is left out
-  await expect(items.filter({ hasText: "summary.PDF" }).getByRole("link", { name: `In ${bucket}/docs/deep` })).toBeVisible();
+  await expect(resultRows(page)).toHaveCount(2); // the trash copy is left out
+  await expect(resultRows(page).filter({ hasText: "summary.PDF" }).getByRole("link", { name: `In ${bucket}/docs/deep` })).toBeVisible();
   // axe crashes Firefox's content process on long pages in CI (D-50); Chromium and WebKit check it.
   expect(await axeViolations(page)).toEqual([]);
 
-  // Typing narrows what was scanned, with no new listing.
-  let lists = 0;
-  page.on("request", (request) => { if (request.url().includes("list-type=2")) lists += 1; });
+  // AC-23.8 and AC-23.9: the bucket is now known to be small, so new text searches it by itself, from the kept listing.
+  expect(scans()).toBe(1);
   await pill.fill("summ");
-  await expect(items).toHaveCount(1);
-  expect(lists).toBe(0);
+  await expect(resultRows(page)).toHaveCount(1);
+  expect(scans()).toBe(1);
 
   // The location opens the folder.
-  await items.first().getByRole("link", { name: `In ${bucket}/docs/deep` }).click();
+  await resultRows(page).getByRole("link", { name: `In ${bucket}/docs/deep` }).click();
   await expect(rows(page).filter({ hasText: "summary.PDF" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("searchbox", { name: "Search names in deep" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: `Search in deep. Press Enter for all of ${bucket}` })).toHaveValue("");
 });
 
-test("AC-23.6 a file match opens in the viewer; hidden files on include the trash", async ({ page }) => {
+test("AC-23.10 result rows have the list's menu, selection and star, and an action there reads the bucket again", async ({ page }, testInfo) => {
+  const compact = layoutFor(testInfo) === "compact";
   const bucket = await seeded();
   await enterApp(page, "/files", { bucket, passphrase: PASS });
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("searchbox", { name: `Search in ${bucket}` }).fill("report");
-  await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
-  const results = page.locator('[data-component="BucketSearch"]');
-  await results.getByRole("link", { name: "report.pdf" }).click();
-  await expect(page.getByRole("dialog", { name: "Preview of report.pdf" })).toBeVisible({ timeout: 15_000 });
-  await page.keyboard.press("Escape");
-  await expect(rows(page).filter({ hasText: "report.pdf" })).toBeVisible();
+  const scans = countScans(page);
+  const pill = topPill(page, bucket);
+  await pill.fill("report");
+  await pill.press("Enter");
+  const row = resultRows(page).filter({ hasText: "report" });
+  await expect(row).toBeVisible({ timeout: 15_000 });
 
+  await row.getByRole("button", { name: "More actions for report.pdf" }).click();
+  await page.getByRole("menuitem", { name: /Add to starred/ }).click();
+  await expect(row.locator('[data-component="StarMark"]')).toBeVisible();
+
+  if (!compact) {
+    await row.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Open containing folder" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await row.click();
+    await expect(page.getByRole("toolbar", { name: "Selection actions" })).toContainText("1 selected");
+    await page.getByRole("button", { name: "Clear selection" }).click();
+  }
+
+  // The rename happens in the result's own folder, not the one on screen, and the results follow it.
+  await row.getByRole("button", { name: "More actions for report.pdf" }).click();
+  await page.getByRole("menuitem", { name: /^Rename/ }).click();
+  await page.getByLabel("Name", { exact: true }).fill("report-final.pdf");
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(resultRows(page).filter({ hasText: "report-final.pdf" })).toBeVisible({ timeout: 15_000 });
+  await expect(resultRows(page).getByRole("link", { name: `In ${bucket}/docs` })).toBeVisible();
+  expect(scans()).toBeGreaterThan(1);
+});
+
+test("AC-23.10 closing a viewer opened from results returns to them at the same scroll position", async ({ page }, testInfo) => {
+  const many = Array.from({ length: 40 }, (_, index) => `many/match-${index.toString().padStart(2, "0")}.txt`);
+  const bucket = await seeded(many);
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
+  const pill = topPill(page, bucket);
+  await pill.fill("match-");
+  await pill.press("Enter");
+  await expect(resultRows(page).first()).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => { window.scrollTo(0, 600); });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
+  // A row in the middle of the screen, so opening it scrolls nothing by itself.
+  const middle = (page.viewportSize()?.height ?? 800) / 2;
+  const name = await resultRows(page).evaluateAll((found, y) => found.find((element) => element.getBoundingClientRect().top >= y)?.querySelector("[title]")?.textContent ?? "", middle);
+  const row = resultRows(page).filter({ hasText: name });
+  if (layoutFor(testInfo) === "compact") await row.click();
+  else await row.dblclick();
+  await expect(page.getByRole("dialog", { name: `Preview of ${name}` })).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('[data-component="BucketSearch"]')).toBeVisible();
+  await expect(row).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(600);
+  // The opening click selected the row on a desktop, and the selection bar stands where the search pill was.
+  if (layoutFor(testInfo) !== "compact") await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(pill).toHaveValue("match-");
+});
+
+test("AC-23.6 with hidden files on, a search includes the trash and offers no second trashing there", async ({ page }) => {
+  const bucket = await seeded();
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
   await goToRoute(page, "/settings/behavior");
   await page.getByRole("switch", { name: /hidden files/i }).or(page.getByRole("checkbox", { name: /hidden files/i })).click();
   await goToRoute(page, "/files");
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("searchbox", { name: `Search in ${bucket}` }).fill("old");
+  await topPill(page, bucket).fill("old");
   await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
-  await expect(page.locator('[data-component="SearchResult"]').filter({ hasText: "old.pdf" })).toBeVisible({ timeout: 15_000 });
+  const row = resultRows(page).filter({ hasText: "old.pdf" });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.getByRole("button", { name: "More actions for old.pdf" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open containing folder" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Move to trash/ })).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { create } from "zustand";
+import { noteCount, scopeOf } from "@/lib/s3/inventory";
 import { vault } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { addPage, emptyUsage, type Usage } from "./usage";
@@ -50,6 +51,8 @@ export function useUsageScan(connection: ConnectionSummary) {
         }
         // An empty bucket answers one empty page, which the lister does not yield.
         if (usage.requests === 0) usage = { ...usage, requests: 1 };
+        // A bucket search is automatic for a bucket this count shows to be small (AC-23.8).
+        noteCount(scopeOf(connection), usage.objects);
         save(id, { phase: "done", usage, finishedAt: new Date() });
       } catch {
         save(id, { phase: abort.signal.aborted ? "cancelled" : "error", usage, finishedAt: new Date() });

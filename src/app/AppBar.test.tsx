@@ -62,7 +62,7 @@ describe("the app bar is route-aware (components.md: SearchPill, FilterChips, Se
     listPage.mockResolvedValue(files(["a.txt"]));
     renderApp(true);
     const bar = screen.getByRole("banner");
-    expect(await within(bar).findByRole("searchbox", { name: "Search in photos" })).toBeInTheDocument();
+    expect(await within(bar).findByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" })).toBeInTheDocument();
     expect(within(bar).getByRole("group", { name: "Filters" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Type" })).toHaveAttribute("aria-pressed", "false");
     // AC-22.3: on a phone the pill is the bar, with no menu button and no brand.

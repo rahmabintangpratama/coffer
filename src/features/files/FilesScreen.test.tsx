@@ -1,19 +1,29 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutContext } from "@/components/layout";
 import { AppError } from "@/lib/s3/errors";
+import { bucketChanged, clearInventory, noteCount, scopeOf } from "@/lib/s3/inventory";
 import type { ListPage } from "@/lib/s3/list";
 import type { ConnectionSummary } from "@/lib/types";
 import FilesAppBar from "./AppBarContent";
+import { SEARCH_DEBOUNCE_MS } from "./config";
 import { FilesScreen } from "./FilesScreen";
 import { useSelection } from "./selection";
 
 const listPage = vi.fn<(client: unknown, options: { prefix: string; token?: string }) => Promise<ListPage>>();
 vi.mock("./client", () => ({ getClient: () => Promise.resolve({}) }));
-vi.mock("@/lib/s3", () => ({ listPage: (client: unknown, options: { prefix: string; token?: string }) => listPage(client, options), headObject: vi.fn(), presignDownload: vi.fn() }));
+/** The keys a bucket search reads; each call is one full scan. */
+const scans = vi.fn<(signal: AbortSignal) => AsyncGenerator<{ key: string; size: number; etag: string }[]>>();
+vi.mock("@/lib/s3", () => ({
+  listPage: (client: unknown, options: { prefix: string; token?: string }) => listPage(client, options),
+  clientFor: () => ({}),
+  listUnder: (_client: unknown, options: { signal: AbortSignal }) => scans(options.signal),
+  headObject: vi.fn(),
+  presignDownload: vi.fn(),
+}));
 
 const connection: ConnectionSummary = {
   id: "c1", name: "n", providerId: "custom", fields: {}, endpoint: "https://s3.example.test", region: "us-east-1",
@@ -50,6 +60,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   listPage.mockReset();
+  scans.mockReset();
+  clearInventory();
   useSelection.getState().clear();
 });
 
@@ -268,5 +280,82 @@ describe("FR-111 a read-only connection (S41, S42)", () => {
     const toolbar = await screen.findByRole("toolbar", { name: "Selection actions" });
     expect(within(toolbar).getByRole("button", { name: "Move" })).toBeEnabled();
     expect(within(toolbar).getByRole("button", { name: "Move to trash" })).toBeEnabled();
+  });
+});
+
+describe("FR-23 search scope", () => {
+  const object = (key: string) => ({ key, size: 1, etag: "e" });
+  const bucketHolds = (...keys: string[]) => {
+    scans.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield keys.map(object);
+    });
+  };
+  const results = () => screen.queryByRole("grid", { name: "Matches in all of photos" });
+  const rest = () => new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 100));
+  const open = async () => {
+    listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
+    renderScreen();
+    await screen.findByRole("row", { name: /top\.txt/ });
+    return screen.getByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" });
+  };
+
+  it("AC-23.7 typing filters the folder and reads nothing; Enter searches all of the bucket", async () => {
+    bucketHolds("top.txt", "docs/report.txt");
+    const pill = await open();
+    await userEvent.type(pill, "report");
+    await rest();
+    expect(scans).not.toHaveBeenCalled();
+    expect(results()).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("row", { name: /report\.txt/ })).toHaveTextContent("In photos/docs");
+    expect(scans).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-23.7 new input cancels the scan under way and goes back to the folder", async () => {
+    const signals: AbortSignal[] = [];
+    scans.mockImplementation(async function* (signal) {
+      signals.push(signal);
+      await new Promise((resolve) => { signal.addEventListener("abort", resolve); });
+      yield [object("docs/late.txt")];
+    });
+    const pill = await open();
+    await userEvent.type(pill, "to{Enter}");
+    await waitFor(() => { expect(signals).toHaveLength(1); });
+    await userEvent.type(pill, "p");
+    expect(signals[0]?.aborted).toBe(true);
+    expect(results()).toBeNull();
+    expect(screen.getByRole("row", { name: /top\.txt/ })).toBeInTheDocument();
+  });
+
+  it("AC-23.8 a bucket known to hold fewer than 5,000 objects is searched after typing rests", async () => {
+    bucketHolds("docs/report.txt");
+    noteCount(scopeOf(connection), 4999);
+    await userEvent.type(await open(), "report");
+    expect(await screen.findByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
+    expect(scans).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-23.8 a bucket of 5,000 objects waits for Enter", async () => {
+    noteCount(scopeOf(connection), 5000);
+    await userEvent.type(await open(), "report");
+    await rest();
+    expect(scans).not.toHaveBeenCalled();
+  });
+
+  it("AC-23.9 the next search reuses the listing until Coffer changes the bucket", async () => {
+    bucketHolds("docs/report.txt", "docs/notes.txt");
+    const pill = await open();
+    await userEvent.type(pill, "report{Enter}");
+    await screen.findByRole("row", { name: /report\.txt/ });
+    await userEvent.clear(pill);
+    await userEvent.type(pill, "notes{Enter}");
+    await screen.findByRole("row", { name: /notes\.txt/ });
+    expect(scans).toHaveBeenCalledTimes(1);
+    bucketChanged("photos");
+    await userEvent.clear(pill);
+    await userEvent.type(pill, "report{Enter}");
+    await screen.findByRole("row", { name: /report\.txt/ });
+    await waitFor(() => { expect(scans).toHaveBeenCalledTimes(2); });
   });
 });

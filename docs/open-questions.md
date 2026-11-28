@@ -77,6 +77,8 @@ Answered by the project owner. The **From** column gives the question that was o
 | C-61 | OQ-41 | **Forget this device removes only what Coffer owns**, on any origin: its named database, storage keys and caches with the `coffer:` prefix, and only the service worker registration whose scope is Coffer's base. No origin-wide clear. Every key Coffer writes already had the prefix, so nothing needed to be migrated. | FR-10, AC-10.6 |
 | C-62 | OQ-41 | **Shared-origin warning and GitHub Pages.** Under a base path, or under a path of a `*.github.io` host, Welcome and Unlock show a persistent warning with a link to the deploy guides (copy: `ob.shared.*` in the additions file, C-15). GitHub Pages is supported only on an origin of Coffer's own: a custom domain, or a `<user>.github.io` repository that hosts only Coffer; a project-site path is not recommended. | FR-1, ADR-010 |
 | C-63 | OQ-43 | **No mobile drawer.** Below 768 px the menu button and `NavDrawer` are removed: the bottom navigation, the More sheet and the app-bar connection switcher cover everything. Tablet and desktop navigation are unchanged. | FR-22, AC-22.3; supersedes S40 and the drawer part of DC-17 |
+| C-64 | OQ-42 | **Search scope.** Typing filters the current folder at once. Enter searches all of the bucket. When the object count is known and below 5,000, that search also runs by itself after the typing debounce. The placeholder and empty-state copy state both scopes. New input cancels a bucket search under way; the full listing is cached for the session and invalidated by Coffer's own changes. | FR-23, AC-23.7 to AC-23.9; extends C-10 |
+| C-65 | OQ-44 | **Search results are file rows.** Search-all results use the file list's row (context menu, ⋮, selection, star mark), and closing a viewer opened from them returns to the results with the scroll position kept. | FR-23, AC-23.10 |
 
 ## Open questions
 
@@ -86,22 +88,6 @@ Answered by the project owner. The **From** column gives the question that was o
 - **Question:** In Files, ⌘/Ctrl+K focuses the search pill (AC-26.4). On macOS it works in Chromium and WebKit. On the Linux runners, in Chromium, WebKit and Firefox, the test's own listener saw `k` with `ctrlKey` and `defaultPrevented` true (so Coffer's handler ran), yet the focused element stayed the row, also when focus moved on the next frame ([run 46114371634](https://github.com/rahmabintangpratama/coffer/actions/runs/46114371634), [run 46115449926](https://github.com/rahmabintangpratama/coffer/actions/runs/46115449926)). `/` moves focus with the same function. Is this the headless Linux environment, or do real Linux and Windows browsers behave the same?
 - **Recommended:** Add Ctrl+K on Windows and Linux desktop browsers to the manual compatibility matrix. Until then `tests/e2e/shortcuts.spec.ts` runs the Ctrl+K check as `fixme` off macOS; `/` remains the documented search key on every platform.
 - **Affects:** FR-26, AC-26.4, `features/files/FilesScreen.tsx`
-
-### OQ-44: Actions on Search all results, and returning to them from the viewer
-- **Owner:** Eng, Product
-- **Status:** Open (owner QA, 2026-11-28). Deferred from the QA round.
-- **Question:** Search all of {bucket} lists names only. QA asked for the row menu and context menu on its results, and for the viewer opened from a result to close back to the results instead of the file's folder.
-- **Why not in this round:** the results keep keys, not listing rows (no size or date), and the list's dialogs (Rename, Move, Make a copy) are bound to the folder on screen, so a result in another folder would be renamed or moved relative to the wrong folder. The search itself is component state; opening a result navigates to its folder, which ends the search, so there is nothing to go back to.
-- **Recommended:** put the search in the address (`#/files?search=all&q=…`), so Back and closing the viewer return to it; give each result a row model filled by one HEAD on demand; run the actions through operation hooks that take the item's own folder. About one day, with e2e for each action and for Back.
-- **Affects:** AC-23.6, `src/features/files/BucketSearch.tsx`, `src/features/operations/useOperationDialogs.tsx`, `src/features/files/previewRoute.ts`
-
-### OQ-42: Should search cover the whole bucket by default?
-- **Owner:** Product
-- **Status:** Open (owner QA, 2026-11-28). Behavior unchanged.
-- **Question:** The search pill filters the names already listed in the current folder, client-side and free (C-10); Search all of {bucket} lists every key on request (AC-23.6). Drive searches everything by default. Should Coffer?
-- **Trade-off:** S3 has no server-side search. A whole-bucket search lists every key: one request per 1,000 objects on every search (or on the first, with a cache that goes stale), billed by most providers (R2 class A, S3 LIST at about $0.005 per 1,000 requests), slow on large buckets, and capped at 100,000 keys. A folder search costs nothing and is instant.
-- **Recommended:** Keep the folder search as the default. Offer Search all of {bucket} in the no-results state and above the results (as now), and consider remembering the choice per bucket for small buckets (under a few thousand keys, known from the last Storage count).
-- **Affects:** FR-23, C-10, AC-23.6, `src/features/files/searchAll.ts`
 
 ### OQ-41: Forget this device on a shared origin
 - **Owner:** Product, Security

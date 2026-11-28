@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { t } from "@/lib/i18n";
 import type { AppError } from "@/lib/s3/errors";
 import type { ConnectionSummary, FileItem, FolderItem, Settings } from "@/lib/types";
-import { useOperationDialogs, useTrashAction } from "@/features/operations";
+import { folderOf, useOperationDialogs, useTrashAction } from "@/features/operations";
 import { ReadOnlyNotice, writeGate } from "@/features/readonly";
 import { useRecordOpen, useStarActions, useStarredKeys } from "@/features/library";
 import { useShareAction } from "@/features/share";
@@ -36,9 +36,12 @@ import type { ItemShortcut } from "./shortcuts";
 
 // The viewer is its own chunk, loaded the first time a file is opened.
 const Preview = lazy(() => import("@/features/preview").then((module) => ({ default: module.Preview })));
-// "Search all of {bucket}" is its own chunk too, loaded when asked for (AC-23.6).
-const BucketSearch = lazy(() => import("./BucketSearch"));
 import { useListing } from "./useListing";
+import { bucketChanged, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { BucketSearchHeader } from "./BucketSearchHeader";
+import { AUTO_SEARCH_BELOW, SEARCH_DEBOUNCE_MS } from "./config";
+import { matchingItems } from "./searchAll";
+import { useBucketScan } from "./useBucketScan";
 import { usePullToRefresh } from "./usePullToRefresh";
 import { useSelection } from "./selection";
 
@@ -101,10 +104,54 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     return sortItems(filterItems(base, filters), settings.sort);
   }, [listing.items, settings.showHiddenFiles, settings.sort, filters]);
 
-  const selected = useMemo(() => visible.filter((item) => selection.keys.has(item.key)), [visible, selection.keys]);
+  // Typing filters this folder; Enter, or a pause in a bucket known to be small, searches all of it (AC-23.7, AC-23.8).
+  // The search is for the text it was asked with: new text ends it, which cancels a scan under way.
+  const query = filters.query.trim();
+  const [asked, setAsked] = useState<{ query: string; attempt: number } | null>(null);
+  if (asked !== null && asked.query !== query) setAsked(null);
+  const everywhere = asked !== null && asked.query === query && query !== "";
+  // Bumped when Coffer changed something, so the results are read again.
+  const [revision, setRevision] = useState(0);
+  const scan = useBucketScan(connection, everywhere, `${revision.toString()}|${(asked?.attempt ?? 0).toString()}`);
+  // Asked again after a stopped or failed scan, it reads again.
+  const stopped = scan.phase === "cancelled" || scan.phase === "error";
+  const searchEverywhere = useCallback(() => {
+    if (query !== "") setAsked((current) => (current?.query === query && !stopped ? current : { query, attempt: (current?.attempt ?? 0) + 1 }));
+  }, [query, stopped]);
+  const searchSubmits = useFilesChrome((state) => state.searchSubmits);
+  const [submitsHandled, setSubmitsHandled] = useState(searchSubmits);
+  if (submitsHandled !== searchSubmits) {
+    setSubmitsHandled(searchSubmits);
+    searchEverywhere();
+  }
+  const scope = scopeOf(connection);
+  // A bucket with no folders, listed to the end, has been counted.
+  const flat = relative === "" && listing.mode === "complete" && listing.items.every((item) => item.kind === "file");
+  const flatCount = listing.items.length;
+  useEffect(() => { if (flat && knownCount(scope) === undefined) noteCount(scope, flatCount); }, [flat, flatCount, scope]);
+  useEffect(() => {
+    if (query === "") return;
+    const timer = setTimeout(() => {
+      const count = knownCount(scope);
+      // Never under an open viewer or over a selection: the rows they are about would change.
+      if (count === undefined || count >= AUTO_SEARCH_BELOW || readHashRoute().preview !== null || useSelection.getState().keys.size > 0) return;
+      setAsked((current) => (current?.query === query ? current : { query, attempt: 0 }));
+    }, SEARCH_DEBOUNCE_MS);
+    return () => { clearTimeout(timer); };
+  }, [query, scope]);
+  const results = useMemo(
+    () => (everywhere ? sortItems(filterItems(matchingItems(scan.objects, root, query, settings.showHiddenFiles), filters), settings.sort) : []),
+    [everywhere, scan.objects, root, query, settings.showHiddenFiles, settings.sort, filters],
+  );
+  // The items on screen: this folder's, or the search results. Selection, menus and the viewer work on these.
+  const shown = everywhere ? results : visible;
+  // Going between the folder and the results drops the selection, which named rows that are gone.
+  useEffect(() => { useSelection.getState().clear(); }, [everywhere]);
+
+  const selected = useMemo(() => shown.filter((item) => selection.keys.has(item.key)), [shown, selection.keys]);
   // The preview shows the files of this folder in the order of the list (FR-50); its key is in the address.
   const previewKey = readHashRoute().preview;
-  const previewFiles = useMemo(() => visible.filter((item): item is FileItem => item.kind === "file"), [visible]);
+  const previewFiles = useMemo(() => shown.filter((item): item is FileItem => item.kind === "file"), [shown]);
   const previewIndex = previewKey === null ? -1 : previewFiles.findIndex((file) => file.key === previewKey);
   const closeViewer = useCallback(() => { closePreview(); }, []);
   // A file renamed, moved or trashed from the viewer leaves the list: the viewer shows the file that took its place,
@@ -113,29 +160,29 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   useEffect(() => {
     if (previewKey === null) { shownIndex.current = -1; return; }
     if (previewIndex >= 0) { shownIndex.current = previewIndex; return; }
-    if (shownIndex.current < 0 || listing.isPending) return;
+    if (shownIndex.current < 0 || (!everywhere && listing.isPending)) return;
     const next = previewFiles[Math.min(shownIndex.current, previewFiles.length - 1)];
     if (next) stepPreview(next.key);
     else closePreview();
-  }, [previewKey, previewIndex, previewFiles, listing.isPending]);
+  }, [previewKey, previewIndex, previewFiles, listing.isPending, everywhere]);
   // Once the viewer has closed, the row of the file it was showing takes focus, even if the list scrolled while moving between files.
   const viewerClosed = useCallback(
     (previewed: number) => {
       const key = previewFiles[previewed]?.key;
-      const index = visible.findIndex((item) => item.key === key);
+      const index = shown.findIndex((item) => item.key === key);
       if (index >= 0) setFocusRequest((current) => ({ index, nonce: (current?.nonce ?? 0) + 1 }));
     },
-    [previewFiles, visible],
+    [previewFiles, shown],
   );
   // After a toast's action (Undo puts the item back a moment later), the selected row takes focus once it is listed.
   // Adjusted while rendering, so it happens as soon as the row is in the list.
   const listFocusRequest = useFilesChrome((state) => state.listFocusRequest);
   const [listFocusHandled, setListFocusHandled] = useState(listFocusRequest);
   if (listFocusHandled !== listFocusRequest) {
-    const index = visible.findIndex((item) => selection.keys.has(item.key));
+    const index = shown.findIndex((item) => selection.keys.has(item.key));
     if (index >= 0 || selection.keys.size === 0) {
       setListFocusHandled(listFocusRequest);
-      if (visible.length > 0) setFocusRequest((current) => ({ index: Math.max(index, 0), nonce: (current?.nonce ?? 0) + 1 }));
+      if (shown.length > 0) setFocusRequest((current) => ({ index: Math.max(index, 0), nonce: (current?.nonce ?? 0) + 1 }));
     }
   }
   const activate = useFilesChrome((state) => state.activate);
@@ -143,39 +190,39 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const setSelection = useFilesChrome((state) => state.setSelection);
   const sidebarCollapsed = useFilesChrome((state) => state.sidebarCollapsed);
   // The app bar shows this folder's search and chips for as long as the screen is mounted.
-  const searchPlaceholder = relative === "" ? t("search.placeholderRoot", { bucket }) : t("search.placeholderFolder", { folder: folderLabel });
+  const searchPlaceholder = relative === "" ? t("search.placeholderRoot", { bucket }) : t("search.placeholderFolder", { folder: folderLabel, bucket });
   useEffect(() => {
     activate(searchPlaceholder);
     return deactivate;
   }, [activate, deactivate, searchPlaceholder]);
-  // The bucket-wide search runs for the pill's text; it closes when the text is cleared.
-  const [everywhereAsked, setEverywhere] = useState(false);
-  const searching = filters.query.trim() !== "";
-  // Clearing the pill closes it; typing again starts from this folder's results.
-  if (!searching && everywhereAsked) setEverywhere(false);
-  const everywhere = everywhereAsked && searching;
-  const searchAll = searching && !everywhere ? (
-    <Button variant="link" onClick={() => { setEverywhere(true); }}>{t("search.all", { bucket })}</Button>
+  const searchAll = query !== "" && !everywhere ? (
+    <Button variant="link" onClick={searchEverywhere}>{t("search.all", { bucket })}</Button>
   ) : null;
   const detailsFile = useMemo<FileItem | null>(() => {
-    const found = listing.items.find((item) => item.key === detailsKey);
+    const found = (everywhere ? results : listing.items).find((item) => item.key === detailsKey);
     return found?.kind === "file" ? found : null;
-  }, [listing.items, detailsKey]);
+  }, [everywhere, results, listing.items, detailsKey]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
+    // Refresh also reads the bucket again for a search.
+    bucketChanged(bucket);
+    setRevision((current) => current + 1);
     try {
       await listing.refresh();
     } finally {
       setRefreshing(false);
     }
-  }, [listing]);
+  }, [listing, bucket]);
   usePullToRefresh(() => void refresh(), layout === "compact");
   useKeptScroll(root + relative, settings.view);
 
   // After uploads or a new folder the folder reloads from page 1.
   const reload = useCallback(() => {
     void queryClient.resetQueries({ queryKey: ["list", connection.id, bucket, root + relative] });
+    // A search result's action changes another folder, whose kept listing is dropped.
+    queryClient.removeQueries({ queryKey: ["list", connection.id], type: "inactive" });
+    setRevision((current) => current + 1);
     // A rename, move or trash may have carried or removed a star (AC-80.2).
     void queryClient.invalidateQueries({ queryKey: ["starred", connection.id] });
     // A trash, restore or Undo changes what Trash lists (AC-70.5).
@@ -194,8 +241,17 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   useEffect(() => {
     if (previewed) recordOpen(previewed);
   }, [previewed, recordOpen]);
-  // Nothing in the trash is trashed again (AC-36.5): inside it Files offers no Move to trash.
-  const inTrash = (root + relative).startsWith(`${root}.coffer-trash/`);
+  // Nothing in the trash is trashed again (AC-36.5): neither inside it nor from a search that found it there.
+  const canTrash = useCallback((item: { key: string }) => !item.key.startsWith(`${root}.coffer-trash/`), [root]);
+  const inTrash = !canTrash({ key: root + relative });
+  const openPath = useCallback(
+    (key: string) => {
+      // Opening a folder leaves the search, also when it is the folder already on screen.
+      useFilesChrome.getState().setFilters(noFilters);
+      navigate(pathFromPrefix(key.slice(root.length)));
+    },
+    [navigate, root.length],
+  );
 
   const handlers: ActionHandlers = useMemo(
     () => ({
@@ -203,11 +259,11 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
       download: (items) => {
         const state = useSelection.getState();
         const first = items[0];
-        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? visible.filter((item) => state.keys.has(item.key)) : items;
+        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? shown.filter((item) => state.keys.has(item.key)) : items;
         void downloadItems(connection, chosen, notify);
       },
       open: (item) => {
-        if (item.kind === "folder") navigate(pathFromPrefix(item.key.slice(root.length)));
+        if (item.kind === "folder") openPath(item.key);
         else openPreview(item.key);
       },
       preview: (item) => { if (item.kind === "file") openPreview(item.key); },
@@ -222,16 +278,18 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
       move: (items) => {
         const state = useSelection.getState();
         const first = items[0];
-        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? visible.filter((item) => state.keys.has(item.key)) : items;
+        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? shown.filter((item) => state.keys.has(item.key)) : items;
         move(chosen.map((item) => ({ key: item.key, name: item.name, kind: item.kind })));
       },
       isStarred: (item) => starredKeys.has(item.key),
       star: (items, add) => {
         const state = useSelection.getState();
         const first = items[0];
-        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? visible.filter((item) => state.keys.has(item.key)) : items;
+        const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? shown.filter((item) => state.keys.has(item.key)) : items;
         (add ? addStars : removeStars)(chosen.map((item) => ({ key: item.key, kind: item.kind })));
       },
+      ...(everywhere ? { openLocation: (item: Item) => { openPath(folderOf(item.key)); } } : {}),
+      canTrash,
       ...(inTrash
         ? {}
         : {
@@ -239,12 +297,13 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
             trash: (items: Item[]) => {
               const state = useSelection.getState();
               const first = items[0];
-              const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? visible.filter((item) => state.keys.has(item.key)) : items;
-              trash(chosen.map((item) => ({ key: item.key, name: item.name, kind: item.kind })));
+              const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? shown.filter((item) => state.keys.has(item.key)) : items;
+              const movable = chosen.filter(canTrash);
+              if (movable.length > 0) trash(movable.map((item) => ({ key: item.key, name: item.name, kind: item.kind })));
             },
           }),
     }),
-    [connection, visible, notify, rename, makeCopy, move, trash, share, inTrash, starredKeys, addStars, removeStars, navigate, root.length],
+    [connection, shown, notify, rename, makeCopy, move, trash, share, inTrash, canTrash, openPath, everywhere, starredKeys, addStars, removeStars],
   );
 
   // The selection bar is drawn by the app bar; it is told what is selected and which actions apply (AC-30.3).
@@ -262,15 +321,12 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
         ? []
         : [
             { id: "move", label: t("act.move"), icon: <FolderInput aria-hidden="true" className="size-5" />, onSelect: () => { handlers.move(selected); } },
-            ...(handlers.trash ? [{ id: "trash", label: t("act.trash"), icon: <Trash2 aria-hidden="true" className="size-5" />, onSelect: () => { handlers.trash?.(selected); } }] : []),
+            ...(handlers.trash && selected.every(canTrash) ? [{ id: "trash", label: t("act.trash"), icon: <Trash2 aria-hidden="true" className="size-5" />, onSelect: () => { handlers.trash?.(selected); } }] : []),
           ]),
     ]);
-  }, [selected, handlers, setSelection, readOnly, starredKeys]);
+  }, [selected, handlers, setSelection, readOnly, starredKeys, canTrash]);
 
-  const openFolder = useCallback(
-    (folder: FolderItem) => { navigate(pathFromPrefix(folder.key.slice(root.length))); },
-    [navigate, root.length],
-  );
+  const openFolder = useCallback((folder: FolderItem) => { openPath(folder.key); }, [openPath]);
   // The pill is in the app bar, away from the list that owns the "/" shortcut, so it is found by its id.
   // While items are selected the selection bar replaces the app bar and the pill is not there: clear the selection,
   // and the app bar focuses the pill once it is back.
@@ -384,7 +440,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     return () => { window.removeEventListener("keydown", onKey, true); };
   }, [focusSearch]);
 
-  const viewProps = { readOnly, onShortcut, items: visible, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onContextItem, focusRequest };
+  const viewProps = { readOnly, onShortcut, items: shown, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onContextItem, focusRequest };
 
   // From 1024 px New sits at the top of the sidebar (design screens.md); the sidebar leaves an empty slot for it.
   const sidebarNew = layout === "sidebar" ? document.getElementById(SIDEBAR_NEW_ID) : null;
@@ -417,9 +473,9 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     body = (
       <div role="status" data-component="EmptyState" className="py-12 text-center">
         <h2 className="text-lg font-semibold">{t("search.none.title", { q: filters.query })}</h2>
-        <p className="mt-2 text-fg-muted">{relative === "" ? t("search.none.bodyRoot", { bucket }) : t("search.none.bodyFolder", { folder: folderLabel })}</p>
+        <p className="mt-2 text-fg-muted">{relative === "" ? t("search.none.bodyRoot", { bucket }) : t("search.none.bodyFolder", { folder: folderLabel, bucket })}</p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {searchAll && <Button variant="primary" onClick={() => { setEverywhere(true); }}>{t("search.all", { bucket })}</Button>}
+          {searchAll && <Button variant="primary" onClick={searchEverywhere}>{t("search.all", { bucket })}</Button>}
           <Button onClick={() => { setFilters(noFilters); }}>{t("search.clearFilters")}</Button>
         </div>
       </div>
@@ -460,7 +516,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
             {writable && (sidebarNew ? createPortal(newMenu, sidebarNew) : newMenu)}
           </div>
         </div>
-        {!listing.isPending && !listing.error && (
+        {!everywhere && !listing.isPending && !listing.error && (
           <ListBanners
             mode={listing.mode}
             count={listing.items.length}
@@ -473,9 +529,23 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
           />
         )}
         {everywhere ? (
-          <Suspense fallback={<Skeleton className="h-12" />}>
-            <BucketSearch connection={connection} root={root} query={filters.query} showHidden={settings.showHiddenFiles} onBack={() => { setEverywhere(false); }} />
-          </Suspense>
+          <section data-component="BucketSearch" aria-labelledby="bucket-search-title" className="flex flex-col gap-3">
+            <BucketSearchHeader bucket={bucket} query={query} scan={scan} matches={results.length} showHidden={settings.showHiddenFiles} onCancel={scan.cancel} onBack={() => { setAsked(null); }} />
+            {results.length > 0 && (
+              <ContextMenuArea component="ContextMenu" groups={contextItem ? actionsFor(contextItem, handlers, readOnly) : []}>
+                <FileList
+                  {...viewProps}
+                  sort={settings.sort}
+                  onSort={onSort}
+                  label={t("search.everywhere.listLabel", { bucket })}
+                  locationOf={(item) => {
+                    const parent = folderOf(item.key).slice(root.length);
+                    return { label: t("search.everywhere.inFolder", { folder: parent === "" ? bucket : `${bucket}/${parent.slice(0, -1)}` }), href: `#${pathFromPrefix(parent)}` };
+                  }}
+                />
+              </ContextMenuArea>
+            )}
+          </section>
         ) : (
           <>
             {visible.length > 0 && searchAll && <div className="flex justify-end">{searchAll}</div>}
@@ -502,13 +572,13 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
             }}
             onDownload={(file) => { void downloadItems(connection, [file], notify); }}
             renderDetails={(file, close) => (
-              <DetailsPanel inViewer layout={layout} connection={connection} file={file} folder={relative === "" ? "/" : relative} onClose={close} onCopyKey={() => { handlers.copyKey(file); }} />
+              <DetailsPanel inViewer layout={layout} connection={connection} file={file} folder={folderOf(file.key).slice(root.length) || "/"} onClose={close} onCopyKey={() => { handlers.copyKey(file); }} />
             )}
             onCopyKey={handlers.copyKey}
             onShare={(file) => { handlers.share(file); }}
             isStarred={(file) => starredKeys.has(file.key)}
             onToggleStar={(file) => { handlers.star([file], !starredKeys.has(file.key)); }}
-            {...(readOnly || !handlers.trash
+            {...(readOnly || !handlers.trash || (previewed !== undefined && !canTrash(previewed))
               ? {}
               : { onRename: handlers.rename, onMove: (file: FileItem) => { handlers.move([file]); }, onTrash: (file: FileItem) => { handlers.trash?.([file]); } })}
           />
@@ -527,7 +597,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
         layout={layout}
         connection={connection}
         file={detailsFile}
-        folder={relative === "" ? "/" : relative}
+        folder={(detailsFile ? folderOf(detailsFile.key).slice(root.length) : relative) || "/"}
         onClose={() => {
           const closing = detailsFile;
           setDetailsKey(null);

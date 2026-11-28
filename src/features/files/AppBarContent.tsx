@@ -32,7 +32,7 @@ const modifiedLabel: Record<ModifiedFilter, CopyKey> = {
  */
 export default function FilesAppBar({ brand, trailing }: { brand: ReactNode; trailing?: ReactNode }) {
   const layout = useLayout();
-  const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest } = useFilesChrome();
+  const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, submitSearch } = useFilesChrome();
   // `/` and Ctrl/Cmd+K ask for the pill; it may only now be back on screen after the selection was cleared.
   const handled = useRef(searchFocusRequest);
   const clear = useSelection((state) => state.clear);
@@ -83,7 +83,7 @@ export default function FilesAppBar({ brand, trailing }: { brand: ReactNode; tra
         ) : (
           <>
             {layout !== "compact" && brand}
-            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} placeholder={searchPlaceholder} clearLabel={t("search.clear")} />
+            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} />
             {trailing}
           </>
         )}

@@ -7,6 +7,8 @@ export interface ObjectInfo {
   key: string;
   size: number;
   etag: string;
+  /** ISO 8601, set by a listing; "" when the provider sends none. */
+  lastModified?: string;
 }
 
 /**
@@ -45,7 +47,7 @@ export async function* listUnder(client: S3Client, options: { bucket: string; pr
     }
     const decode = encode ? decodeS3Key : (value: string) => value;
     const page = (response.Contents ?? []).flatMap((object) =>
-      object.Key === undefined ? [] : [{ key: decode(object.Key), size: object.Size ?? 0, etag: (object.ETag ?? "").replaceAll('"', "") }],
+      object.Key === undefined ? [] : [{ key: decode(object.Key), size: object.Size ?? 0, etag: (object.ETag ?? "").replaceAll('"', ""), lastModified: object.LastModified?.toISOString() ?? "" }],
     );
     if (page.length > 0) yield page;
     if (response.IsTruncated !== true || response.NextContinuationToken === undefined) return;
