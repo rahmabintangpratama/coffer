@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, LayoutGrid, List, RefreshCw } from "lucide-react";
 import { Button } from "@/components/Button";
+import { Select } from "@/components/Select";
 import { t } from "@/lib/i18n";
 import type { Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -10,16 +11,16 @@ export function ViewControls({ sort, view, onSort, onView, onRefresh, refreshing
   return (
     <div className="flex items-center gap-1">
       <label className="sr-only" htmlFor="files-sort">{t("sort.label")}</label>
-      <select
+      <Select
         id="files-sort"
         value={sort.by}
         onChange={(event) => { onSort({ ...sort, by: event.target.value as Settings["sort"]["by"] }); }}
-        className="h-(--cf-size-touch-min) rounded-sm border border-line bg-surface px-2 text-base text-fg @md:h-(--cf-size-control-md)"
+        className="h-(--cf-size-touch-min) rounded-sm border border-line bg-surface pl-3 text-base text-fg @md:h-(--cf-size-control-md)"
       >
         <option value="name">{t("col.name")}</option>
         <option value="modified">{t("col.modified")}</option>
         <option value="size">{t("col.size")}</option>
-      </select>
+      </Select>
       <Button
         variant="ghost"
         iconOnly

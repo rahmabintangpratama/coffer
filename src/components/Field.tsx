@@ -7,6 +7,7 @@ import {
   useId,
 } from "react";
 import { cn } from "@/lib/utils";
+import { Select } from "./Select";
 
 // Form controls on native elements. A native <select>, <input list> and radio
 // group need no script and no injected style, and keep the platform keyboard and
@@ -117,15 +118,16 @@ export function TextArea({ className, mono, ...rest }: ComponentProps<"textarea"
 export function SelectInput({ className, children, ...rest }: ComponentProps<"select">) {
   const { id, describedBy, invalid } = useField();
   return (
-    <select
+    <Select
       {...rest}
       id={id}
       aria-describedby={describedBy}
       aria-invalid={invalid || undefined}
-      className={cn(control, border(invalid), "cursor-pointer", className)}
+      wrapperClassName="w-full"
+      className={cn(control, border(invalid), className)}
     >
       {children}
-    </select>
+    </Select>
   );
 }
 
