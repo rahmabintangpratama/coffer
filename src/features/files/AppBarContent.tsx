@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect } from "react";
 import { FilterChips, type ChipSpec } from "@/components/FilterChips";
 import { useLayout } from "@/components/layout";
 import { SEARCH_PILL_ID, SearchPill } from "@/components/SearchPill";
@@ -32,16 +32,15 @@ const modifiedLabel: Record<ModifiedFilter, CopyKey> = {
  */
 export default function FilesAppBar({ brand, trailing }: { brand: ReactNode; trailing?: ReactNode }) {
   const layout = useLayout();
-  const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, submitSearch } = useFilesChrome();
+  const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, searchFocusHandled, searchFocused, submitSearch } = useFilesChrome();
   // `/` and Ctrl/Cmd+K ask for the pill; it may only now be back on screen after the selection was cleared.
-  const handled = useRef(searchFocusRequest);
   const clear = useSelection((state) => state.clear);
   const selecting = selectedCount > 0;
   useEffect(() => {
-    if (selecting || handled.current === searchFocusRequest) return;
-    handled.current = searchFocusRequest;
+    if (selecting || searchFocusHandled === searchFocusRequest) return;
+    searchFocused();
     document.getElementById(SEARCH_PILL_ID)?.focus();
-  }, [selecting, searchFocusRequest]);
+  }, [selecting, searchFocusRequest, searchFocusHandled, searchFocused]);
 
   const chips: ChipSpec[] = [
     {

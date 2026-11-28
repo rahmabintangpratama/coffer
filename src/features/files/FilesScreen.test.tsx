@@ -11,6 +11,7 @@ import type { ConnectionSummary } from "@/lib/types";
 import FilesAppBar from "./AppBarContent";
 import { SEARCH_DEBOUNCE_MS } from "./config";
 import { FilesScreen } from "./FilesScreen";
+import { useFilesChrome } from "./chrome";
 import { useSelection } from "./selection";
 
 const listPage = vi.fn<(client: unknown, options: { prefix: string; token?: string }) => Promise<ListPage>>();
@@ -357,5 +358,29 @@ describe("FR-23 search scope", () => {
     await userEvent.type(pill, "report{Enter}");
     await screen.findByRole("row", { name: /report\.txt/ });
     await waitFor(() => { expect(scans).toHaveBeenCalledTimes(2); });
+  });
+});
+
+// The bar is a lazy chunk: on a fresh screen the list can show, and take "/", before the pill is there.
+describe("AC-26.4 the search is asked for before the pill is on screen", () => {
+  it("focuses the pill when the bar mounts", () => {
+    useFilesChrome.getState().requestSearchFocus();
+    render(
+      <LayoutContext value="sidebar">
+        <FilesAppBar brand={null} />
+      </LayoutContext>,
+    );
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
+  it("forgets a request when the Files screen is left", () => {
+    useFilesChrome.getState().requestSearchFocus();
+    useFilesChrome.getState().deactivate();
+    render(
+      <LayoutContext value="sidebar">
+        <FilesAppBar brand={null} />
+      </LayoutContext>,
+    );
+    expect(screen.getByRole("searchbox")).not.toHaveFocus();
   });
 });
