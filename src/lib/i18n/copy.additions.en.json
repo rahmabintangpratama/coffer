@@ -342,7 +342,7 @@
     "scope": {
       "partial": "Results cover the {count} items loaded so far."
     },
-    "placeholderRoot": "Search names at the top of {bucket}",
+    "placeholderRoot": "Search in {bucket}",
     "everywhere": {
       "title": "Results in all of {bucket}",
       "running": "Searching… {count} names checked.",

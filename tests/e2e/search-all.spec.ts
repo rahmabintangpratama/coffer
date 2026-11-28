@@ -25,7 +25,7 @@ test("AC-23.6 a search at the top names what it searched, then finds matches in 
   const bucket = await seeded();
   await enterApp(page, "/files", { bucket, passphrase: PASS });
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  const pill = page.getByRole("searchbox", { name: `Search names at the top of ${bucket}` });
+  const pill = page.getByRole("searchbox", { name: `Search in ${bucket}` });
   await pill.fill("pdf");
   await expect(page.getByText(`Only names at the top of ${bucket} were searched, not the folders inside it.`, { exact: false })).toBeVisible();
 
@@ -56,7 +56,7 @@ test("AC-23.6 a file match opens in the viewer; hidden files on include the tras
   const bucket = await seeded();
   await enterApp(page, "/files", { bucket, passphrase: PASS });
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("searchbox", { name: `Search names at the top of ${bucket}` }).fill("report");
+  await page.getByRole("searchbox", { name: `Search in ${bucket}` }).fill("report");
   await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
   const results = page.locator('[data-component="BucketSearch"]');
   await results.getByRole("link", { name: "report.pdf" }).click();
@@ -68,7 +68,7 @@ test("AC-23.6 a file match opens in the viewer; hidden files on include the tras
   await page.getByRole("switch", { name: /hidden files/i }).or(page.getByRole("checkbox", { name: /hidden files/i })).click();
   await goToRoute(page, "/files");
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("searchbox", { name: `Search names at the top of ${bucket}` }).fill("old");
+  await page.getByRole("searchbox", { name: `Search in ${bucket}` }).fill("old");
   await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
   await expect(page.locator('[data-component="SearchResult"]').filter({ hasText: "old.pdf" })).toBeVisible({ timeout: 15_000 });
 });
