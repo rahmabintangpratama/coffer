@@ -200,3 +200,23 @@ test("M11 a trashed folder is one row in Trash; Delete forever on it removes wha
   expect(await keysIn(bucket, ".coffer-trash/")).toEqual([]);
   expect(await liveKeys(bucket)).toEqual(["keep.txt"]);
 });
+
+test("AC-70.5 Trash shows an item trashed from Files without a reload, and drops it after Undo", async ({ page }, testInfo) => {
+  const layout = layoutFor(testInfo);
+  const bucket = await freshBucket();
+  await put(bucket, "fresh.txt");
+  await enterApp(page, "/trash", { bucket });
+  // Seen empty first, so a cached answer would be the stale one.
+  await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 15_000 });
+  await goToRoute(page, "/files");
+  await expect(fileRow(page, "fresh.txt")).toBeVisible({ timeout: 15_000 });
+  await trashFromMenu(page, layout, "fresh.txt");
+  await expect(toast(page, "Moved 1 item to trash").first()).toBeVisible({ timeout: 15_000 });
+  await goToRoute(page, "/trash");
+  await expect(trashRows(page).filter({ hasText: "fresh.txt" })).toBeVisible({ timeout: 15_000 });
+  await goToRoute(page, "/files");
+  await toast(page, "Moved 1 item to trash").first().getByRole("button", { name: "Undo" }).click();
+  await expect(fileRow(page, "fresh.txt")).toBeVisible({ timeout: 15_000 });
+  await goToRoute(page, "/trash");
+  await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 15_000 });
+});

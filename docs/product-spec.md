@@ -555,6 +555,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-70.2 Given selected items, When `Restore` is chosen, Then the batch prefix is stripped and they move back to their original keys.
 - AC-70.3 Given an original key now exists, Then the conflict dialog (FR-43 semantics) asks.
 - AC-70.4 Given an empty trash, Then an empty state shows.
+- AC-70.5 Given an item was trashed, restored or put back with Undo on another screen, When Trash opens, Then it shows the current contents without a reload.
 
 **States:** empty, loading, list, error. **Screens:** `S24_TrashView`, `S39_TrashSelect`
 

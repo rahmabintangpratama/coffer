@@ -77,6 +77,8 @@ export function TrashScreen({ connection, writable, notify, onUseAnotherKey }: T
       for await (const page of listUnder(clientFor(connection), { bucket, prefix: `${root}.coffer-trash/`, signal })) objects.push(...page);
       return toTrashItems(root, objects);
     },
+    // Another screen may have trashed or restored since: read it again on every visit (AC-70.5).
+    refetchOnMount: "always",
   });
   // Every object in the trash, and the rows shown: a trashed folder is one row with its contents (M11).
   const all = useMemo(() => query.data ?? [], [query.data]);

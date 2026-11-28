@@ -154,6 +154,8 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     void queryClient.resetQueries({ queryKey: ["list", connection.id, bucket, root + relative] });
     // A rename, move or trash may have carried or removed a star (AC-80.2).
     void queryClient.invalidateQueries({ queryKey: ["starred", connection.id] });
+    // A trash, restore or Undo changes what Trash lists (AC-70.5).
+    void queryClient.invalidateQueries({ queryKey: ["trash", connection.id] });
   }, [queryClient, connection.id, bucket, root, relative]);
   const runHooks = useMemo(() => ({ notify, onChanged: reload }), [notify, reload]);
   const { rename, copy: makeCopy, move, dialogs: operationDialogs } = useOperationDialogs({ connection, folderPrefix: root + relative, folderName: folderLabel, root, hooks: runHooks });
