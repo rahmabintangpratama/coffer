@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import { folderNameProblem, type KeyProblem, keyProblem } from "@/lib/s3/keys";
 import type { ConnectionSummary } from "@/lib/types";
 import { type RunHooks, startOperation } from "./run";
-import { copyCandidate, decideTargets, type ItemRef, type Move, stemLength, targetIn } from "./targets";
+import { commonFolder, copyCandidate, decideTargets, folderOf, type ItemRef, type Move, stemLength, targetIn } from "./targets";
 
 async function s3() {
   return import("@/lib/s3");
@@ -34,10 +34,6 @@ const problemText = (problem: KeyProblem, name: string, slashKey: "dlg.rename.er
 
 export interface DialogOptions {
   connection: ConnectionSummary;
-  /** The folder being shown: an absolute prefix, "" or ending in "/". */
-  folderPrefix: string;
-  /** The folder's display name, for the copy hint and the conflict dialog. */
-  folderName: string;
   /** The connection root: the Move tree starts here. */
   root: string;
   hooks: RunHooks;
@@ -47,23 +43,31 @@ export interface DialogOptions {
  * Rename, Make a copy and Move (FR-32, FR-33, FR-34): the three dialogs, their name and clash
  * checks, and the start of the journaled operation. Returns the openers and the elements to render.
  */
-export function useOperationDialogs({ connection, folderPrefix, folderName, root, hooks }: DialogOptions) {
+export function useOperationDialogs({ connection, root, hooks }: DialogOptions) {
   const [renaming, setRenaming] = useState<ItemRef | null>(null);
   const [copying, setCopying] = useState<ItemRef | null>(null);
   const [moving, setMoving] = useState<ItemRef[] | null>(null);
-  const { ask, dialog: conflictDialog } = useConflictPrompt(folderName);
+  const bucket = connection.bucket ?? "";
+  const nameOfFolder = (prefix: string) => (prefix === root ? bucket : (prefix.slice(0, -1).split("/").at(-1) ?? bucket));
+  // The folder a clash is in, for the conflict dialog: the target's own, which for a search result is not the one on screen.
+  const [targetFolder, setTargetFolder] = useState(root);
+  const { ask, dialog: conflictDialog } = useConflictPrompt(nameOfFolder(targetFolder));
 
   const decide = useCallback(
-    (moves: Move[]) => decideTargets(moves, (key) => exists(connection, key), ask),
+    (moves: Move[]) => {
+      const first = moves[0];
+      if (first) setTargetFolder(folderOf(first.target));
+      return decideTargets(moves, (key) => exists(connection, key), ask);
+    },
     [ask, connection],
   );
 
   const dialogs = (
     <>
       {conflictDialog}
-      <RenameDialog item={renaming} folderPrefix={folderPrefix} onClose={() => { setRenaming(null); }} decide={decide} connection={connection} hooks={hooks} />
-      <CopyDialog item={copying} folderPrefix={folderPrefix} folderName={folderName} onClose={() => { setCopying(null); }} decide={decide} connection={connection} hooks={hooks} />
-      <MoveDialog items={moving} folderPrefix={folderPrefix} root={root} onClose={() => { setMoving(null); }} decide={decide} connection={connection} hooks={hooks} />
+      <RenameDialog item={renaming} onClose={() => { setRenaming(null); }} decide={decide} connection={connection} hooks={hooks} />
+      <CopyDialog item={copying} folderName={copying ? nameOfFolder(folderOf(copying.key)) : ""} onClose={() => { setCopying(null); }} decide={decide} connection={connection} hooks={hooks} />
+      <MoveDialog items={moving} root={root} onClose={() => { setMoving(null); }} decide={decide} connection={connection} hooks={hooks} />
     </>
   );
   return {
@@ -79,10 +83,10 @@ interface DialogProps {
   hooks: RunHooks;
   decide: (moves: Move[]) => Promise<Move[]>;
   onClose: () => void;
-  folderPrefix: string;
 }
 
-function RenameDialog({ item, folderPrefix, onClose, decide, connection, hooks }: DialogProps & { item: ItemRef | null }) {
+function RenameDialog({ item, onClose, decide, connection, hooks }: DialogProps & { item: ItemRef | null }) {
+  const folderPrefix = item ? folderOf(item.key) : "";
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -148,7 +152,8 @@ function RenameDialog({ item, folderPrefix, onClose, decide, connection, hooks }
   );
 }
 
-function CopyDialog({ item, folderPrefix, folderName, onClose, decide, connection, hooks }: DialogProps & { item: ItemRef | null; folderName: string }) {
+function CopyDialog({ item, folderName, onClose, decide, connection, hooks }: DialogProps & { item: ItemRef | null; folderName: string }) {
+  const folderPrefix = item ? folderOf(item.key) : "";
   const [name, setName] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -215,8 +220,10 @@ function CopyDialog({ item, folderPrefix, folderName, onClose, decide, connectio
   );
 }
 
-function MoveDialog({ items, folderPrefix, root, onClose, decide, connection, hooks }: DialogProps & { items: ItemRef[] | null; root: string }) {
-  const [destination, setDestination] = useState(folderPrefix);
+function MoveDialog({ items, root, onClose, decide, connection, hooks }: DialogProps & { items: ItemRef[] | null; root: string }) {
+  // The folder every item is in; results from several folders share none, so no folder is "current".
+  const folderPrefix = commonFolder(items ?? []);
+  const [destination, setDestination] = useState(root);
   const [reload, setReload] = useState(0);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
@@ -228,7 +235,7 @@ function MoveDialog({ items, folderPrefix, root, onClose, decide, connection, ho
   if (items !== opened) {
     setOpened(items);
     if (items) {
-      setDestination(folderPrefix);
+      setDestination(commonFolder(items) ?? root);
       setCreating(false);
       setNewName("");
       setError(null);
@@ -285,7 +292,8 @@ function MoveDialog({ items, folderPrefix, root, onClose, decide, connection, ho
   const confirm = async () => {
     setBusy(true);
     try {
-      const moves = await decide(moved.map((item) => ({ source: item.key, target: targetIn(destination, item) })));
+      // An item already in the destination stays where it is.
+      const moves = await decide(moved.filter((item) => folderOf(item.key) !== destination).map((item) => ({ source: item.key, target: targetIn(destination, item) })));
       for (const move of moves) startOperation({ connection, kind: "move", source: move.source, target: move.target }, hooks);
       close();
     } catch {
@@ -307,7 +315,7 @@ function MoveDialog({ items, folderPrefix, root, onClose, decide, connection, ho
           value={destination}
           onChange={(prefix) => { setDestination(prefix); setError(null); }}
           isDisabled={(prefix) => prefix === folderPrefix || inside(prefix)}
-          currentPrefix={folderPrefix}
+          currentPrefix={folderPrefix ?? undefined}
           currentLabel={t("dlg.move.current")}
           label={t("dlg.move.tree")}
           loadingLabel={t("files.loading")}

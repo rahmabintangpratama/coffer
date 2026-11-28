@@ -182,7 +182,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     void queryClient.invalidateQueries({ queryKey: ["trash", connection.id] });
   }, [queryClient, connection.id, bucket, root, relative]);
   const runHooks = useMemo(() => ({ notify, onChanged: reload }), [notify, reload]);
-  const { rename, copy: makeCopy, move, dialogs: operationDialogs } = useOperationDialogs({ connection, folderPrefix: root + relative, folderName: folderLabel, root, hooks: runHooks });
+  const { rename, copy: makeCopy, move, dialogs: operationDialogs } = useOperationDialogs({ connection, root, hooks: runHooks });
   const { trash, dialog: trashDialog } = useTrashAction({ connection, root, hooks: runHooks, confirm: settings.confirmTrash });
   const { share, dialog: shareDialog } = useShareAction({ connection, notify });
   const readOnly = !writable;

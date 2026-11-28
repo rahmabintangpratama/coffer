@@ -45,7 +45,7 @@ const folder: ItemRef = { key: "docs/old/", name: "old", kind: "folder" };
 const hooks = { notify: vi.fn(), onChanged: vi.fn() };
 
 function Harness({ item = file, items = [item] }: { item?: ItemRef; items?: ItemRef[] }) {
-  const { rename, copy, move, dialogs } = useOperationDialogs({ connection, folderPrefix: "docs/", folderName: "docs", root: "", hooks });
+  const { rename, copy, move, dialogs } = useOperationDialogs({ connection, root: "", hooks });
   return (
     <>
       <button onClick={() => { rename(item); }}>open rename</button>
@@ -343,5 +343,31 @@ describe("FR-45 interrupted banner", () => {
     useOperations.setState({ interrupted: [interrupted()] });
     const { container } = renderBanner();
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// A search result can be in any folder: each dialog works from the item's own (AC-23.10).
+describe("AC-23.10 actions on items outside the folder on screen", () => {
+  const picture: ItemRef = { key: "pics/cat.png", name: "cat.png", kind: "file" };
+
+  it("renames inside the item's own folder", async () => {
+    render(<Harness item={picture} />);
+    await userEvent.click(screen.getByRole("button", { name: "open rename" }));
+    const input = await screen.findByLabelText("Name");
+    await userEvent.clear(input);
+    await userEvent.type(input, "dog.png");
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => { expect(startOperation).toHaveBeenCalled(); });
+    expect(startOperation.mock.calls[0]?.[0]).toMatchObject({ kind: "rename", source: "pics/cat.png", target: "pics/dog.png" });
+  });
+
+  it("moves items from several folders, leaving the one already in the destination", async () => {
+    render(<Harness items={[file, picture]} />);
+    await userEvent.click(screen.getByRole("button", { name: "open move" }));
+    (await screen.findByRole("treeitem", { name: /pics/ })).focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => { expect(startOperation).toHaveBeenCalled(); });
+    expect(startOperation.mock.calls.map((call) => call[0])).toMatchObject([{ kind: "move", source: "docs/report.pdf", target: "pics/report.pdf" }]);
   });
 });

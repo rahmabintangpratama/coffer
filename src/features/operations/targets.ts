@@ -13,6 +13,19 @@ export interface Move {
   target: string;
 }
 
+/** The folder that holds a key or a folder prefix: "" or a prefix ending in "/". */
+export function folderOf(key: string): string {
+  const trimmed = key.endsWith("/") ? key.slice(0, -1) : key;
+  return trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
+}
+
+/** The one folder all the items are in, or null when they are in several (or there are none). */
+export function commonFolder(items: readonly ItemRef[]): string | null {
+  const folders = new Set(items.map((item) => folderOf(item.key)));
+  const [only] = folders;
+  return folders.size === 1 && only !== undefined ? only : null;
+}
+
 /** The key an item would have in a folder: `dest + name`, with the trailing slash of a folder. */
 export const targetIn = (destination: string, item: ItemRef): string => `${destination}${item.name}${item.kind === "folder" ? "/" : ""}`;
 

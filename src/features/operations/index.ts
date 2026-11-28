@@ -6,3 +6,4 @@ export { startDelete, type DeleteHooks } from "./delete";
 export { decideTargets, type Move } from "./targets";
 export { useTrashAction } from "./useTrashAction";
 export { clearInterruptedOperations } from "./state";
+export { folderOf } from "./targets";
