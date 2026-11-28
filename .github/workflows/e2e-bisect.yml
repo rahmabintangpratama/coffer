@@ -1,0 +1,77 @@
+# Run by hand: the WebKit e2e jobs against a chosen static server, to bisect an unanswered page load between the
+# server and the browser (docs/open-questions.md, tracked flaky tests).
+name: E2E bisect
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Static server the specs run against
+        type: choice
+        options: [preview, dist]
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.project }}, ${{ inputs.server }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [webkit-375, webkit-768, webkit-1440]
+
+    # Local S3 fixture for the integration tests. Fake credentials only.
+    # Same image and settings as tests/integration/docker-compose.yml (C-48).
+    services:
+      s3:
+        image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a # 1.0.6
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: coffer-test-key
+          RUSTFS_SECRET_KEY: coffer-test-secret-not-real
+          RUSTFS_CONSOLE_ENABLE: "false"
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browser
+        run: pnpm exec playwright install --with-deps webkit
+
+      # No retry: every unanswered load counts.
+      - name: End-to-end tests (${{ matrix.project }})
+        run: pnpm exec playwright test --project=${{ matrix.project }} --retries=0
+        env:
+          COFFER_E2E_SERVER: ${{ inputs.server }}
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: bisect-${{ inputs.server }}-${{ matrix.project }}
+          path: |
+            blob-report/
+            server-logs/
+          retention-days: 14
