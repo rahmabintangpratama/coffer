@@ -17,7 +17,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       data-component="Sidebar"
       data-collapsed={collapsed}
       className={cn(
-        "hidden shrink-0 flex-col gap-1 border-r border-line bg-surface p-2 @lg:flex",
+        // Sticky at the height of the screen: the page scrolls (the lists use the window virtualizer), the sidebar does not.
+        "sticky top-0 hidden h-dvh shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-surface p-2 @lg:flex",
         collapsed ? "w-(--cf-size-rail-width)" : "w-(--cf-size-sidebar-width)",
       )}
     >

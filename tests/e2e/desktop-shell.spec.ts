@@ -3,7 +3,7 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
-import { E2E_BUCKET } from "./fixture";
+import { BIG_BUCKET, E2E_BUCKET } from "./fixture";
 import { enterApp, goToRoute } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
@@ -75,4 +75,34 @@ test("M11 the Type menu opens at its chip, inside the content, and an active chi
   await page.getByRole("button", { name: "Clear Type filter" }).click();
   await expect(page.getByRole("button", { name: "Type", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("button", { name: "Clear Type filter" })).toHaveCount(0);
+});
+
+test("NFR-6 the sidebar stays in view while the list scrolls, and the scroll survives a view switch and the viewer", async ({ page }) => {
+  await enterApp(page, "/files", { bucket: BIG_BUCKET });
+  await expect(rows(page).first()).toBeVisible({ timeout: 20_000 });
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 4000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(3000);
+  const sidebar = page.locator('[data-component="Sidebar"]');
+  for (const target of [sidebar.getByRole("link", { name: "Home" }), sidebar.getByRole("button", { name: /^Switch connection:/ })]) {
+    const box = await target.boundingBox();
+    expect(box !== null && box.y >= 0 && box.y + box.height <= (page.viewportSize()?.height ?? 0)).toBe(true);
+  }
+  let at = await page.evaluate(() => window.scrollY);
+  const near = async () => Math.abs((await page.evaluate(() => window.scrollY)) - at);
+
+  await page.getByRole("button", { name: "Grid layout" }).click();
+  await page.getByRole("button", { name: "List layout" }).click();
+  await expect.poll(near).toBeLessThan(50);
+
+  const target = page.locator('[data-component="FileRow"]').filter({ hasText: /f-[0-9]{5}\.txt/ }).nth(5);
+  await target.focus();
+  // Focusing the row may scroll it into view; that is the position the viewer must give back.
+  at = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator('dialog[data-component="Preview"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('dialog[data-component="Preview"]')).toHaveCount(0);
+  await expect.poll(near).toBeLessThan(50);
 });

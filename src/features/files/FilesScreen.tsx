@@ -23,6 +23,7 @@ import { EmptyActions } from "./EmptyActions";
 import { downloadItems } from "./download";
 import { FileGrid } from "./FileGrid";
 import { FileList } from "./FileList";
+import { useKeptScroll } from "./keepScroll";
 import { ListBanners } from "./ListBanners";
 import { NewFolderDialog } from "./NewFolderDialog";
 import { NewMenu } from "./NewMenu";
@@ -148,6 +149,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     }
   }, [listing]);
   usePullToRefresh(() => void refresh(), layout === "compact");
+  useKeptScroll(root + relative, settings.view);
 
   // After uploads or a new folder the folder reloads from page 1.
   const reload = useCallback(() => {

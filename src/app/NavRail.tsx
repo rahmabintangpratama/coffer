@@ -9,7 +9,7 @@ export function NavRail() {
     <nav
       aria-label={t("nav.sidebar.label")}
       data-component="NavRail"
-      className="hidden w-(--cf-size-rail-width) shrink-0 flex-col items-center gap-1 border-r border-line bg-surface px-1 py-3 @md:flex @lg:hidden"
+      className="sticky top-0 hidden h-dvh w-(--cf-size-rail-width) shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-surface px-1 py-3 @md:flex @lg:hidden"
     >
       {mainDestinations.map((destination) => (
         <NavLink
