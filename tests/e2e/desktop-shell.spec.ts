@@ -91,11 +91,20 @@ test("NFR-6 the sidebar stays in view while the list scrolls, and the scroll sur
   let at = await page.evaluate(() => window.scrollY);
   const near = async () => Math.abs((await page.evaluate(() => window.scrollY)) - at);
 
-  await page.getByRole("button", { name: "Grid layout" }).click();
-  await page.getByRole("button", { name: "List layout" }).click();
+  // Clicked without scrolling to the toggle (Playwright's click would scroll the page up to it first).
+  await page.getByRole("button", { name: "Grid layout" }).dispatchEvent("click");
+  await expect(page.getByRole("button", { name: "Grid layout" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "List layout" }).dispatchEvent("click");
   await expect.poll(near).toBeLessThan(50);
 
-  const target = page.locator('[data-component="FileRow"]').filter({ hasText: /f-[0-9]{5}\.txt/ }).nth(5);
+  // A row in the middle of the screen: one at an edge is scrolled into full view when it takes focus back.
+  const candidates = page.locator('[data-component="FileRow"]').filter({ hasText: /f-[0-9]{5}\.txt/ });
+  let pick = 0;
+  for (let n = 0; n < (await candidates.count()); n += 1) {
+    const box = await candidates.nth(n).boundingBox();
+    if (box && box.y > 300 && box.y < 500) { pick = n; break; }
+  }
+  const target = candidates.nth(pick);
   await target.focus();
   // Focusing the row may scroll it into view; that is the position the viewer must give back.
   at = await page.evaluate(() => window.scrollY);
