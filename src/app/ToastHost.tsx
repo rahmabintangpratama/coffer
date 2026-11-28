@@ -4,6 +4,7 @@ import { Toast } from "@/components/Toast";
 import { useLayout } from "@/components/layout";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { onOperationStart } from "@/features/operations";
 import { useToasts } from "./toast";
 
 /**
@@ -18,6 +19,8 @@ export function ToastHost({ sidebarCollapsed = false }: { sidebarCollapsed?: boo
   // The screen, not the viewer or the open file: `?preview=` changes do not count.
   const [location] = useLocation();
   const screen = location.split("?")[0] ?? location;
+  // An Undo whose items another operation has since moved or trashed would act on the wrong thing: withdraw it.
+  useEffect(() => onOperationStart((keys) => { useToasts.getState().supersede(keys); }), []);
   const shown = useRef(screen);
   useEffect(() => {
     if (shown.current === screen) return;

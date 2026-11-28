@@ -25,7 +25,7 @@ export interface TrashScreenProps {
   writable: boolean;
   /** "Use another key" on the read-only banner. */
   onUseAnotherKey: () => void;
-  notify: (message: string, action?: { label: string; run: () => void }) => void;
+  notify: (message: string, action?: { label: string; run: () => void; about?: readonly string[] }) => void;
 }
 
 const ROW = 64;

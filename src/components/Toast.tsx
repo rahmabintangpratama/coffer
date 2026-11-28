@@ -47,8 +47,10 @@ export function Toast(props: ToastProps) {
       role="status"
       data-component="Toast"
       data-surface="inverse"
-      onMouseEnter={pause}
-      onMouseLeave={start}
+      // Moving the pointer over it pauses it, not a toast that appears under a pointer at rest (the next one after Undo did,
+      // and then never left).
+      onPointerMove={pause}
+      onPointerLeave={start}
       onFocus={pause}
       onBlur={start}
       className="flex items-center gap-2 rounded-md bg-(--cf-color-inverse-bg) py-2 pr-2 pl-4 text-base text-(--cf-color-inverse-fg) shadow-overlay"

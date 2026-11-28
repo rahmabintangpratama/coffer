@@ -5,9 +5,16 @@ import type { ConnectionSummary, JournalEntry, OperationKind } from "@/lib/types
 import { canWrite } from "@/features/readonly";
 import { useOperations } from "./state";
 
+/** A toast's action. `about` names the keys an Undo puts back: once another operation touches them, it no longer applies. */
+export interface NotifyAction {
+  label: string;
+  run: () => void;
+  about?: readonly string[];
+}
+
 export interface RunHooks {
   /** A short message, with an optional action (Undo). */
-  notify: (message: string, action?: { label: string; run: () => void }) => void;
+  notify: (message: string, action?: NotifyAction) => void;
   /** The folder's listing changed: reload it. */
   onChanged: () => void;
 }
@@ -48,10 +55,20 @@ export function enqueue(job: () => Promise<void>, hooks: RunHooks): Promise<void
   return next;
 }
 
+const startListeners = new Set<(keys: readonly string[]) => void>();
+
+/** Called with the source of every operation as it starts, so an Undo offered for those keys can be withdrawn. */
+export function onOperationStart(listener: (keys: readonly string[]) => void): () => void {
+  startListeners.add(listener);
+  return () => { startListeners.delete(listener); };
+}
+
 /** Create each entry in turn, under its own lock, write-ahead, and run it. Stops at the first one that is cut off. */
 async function runEntries(specs: readonly StartInput[], hooks: RunHooks): Promise<JournalEntry[]> {
   const [{ startEntry }, { journalStore }] = await Promise.all([import("@/lib/storage/journal"), import("@/lib/storage/journal-store")]);
   const finals: JournalEntry[] = [];
+  const sources = specs.map((spec) => spec.source);
+  for (const listener of startListeners) listener(sources);
   for (const input of specs) {
     const entry = startEntry({
       id: crypto.randomUUID(),
@@ -108,6 +125,7 @@ export function startTrash(input: { connection: ConnectionSummary; root: string;
     const undo = done.flatMap((entry) => reversed(entry, crypto.randomUUID()) ?? []);
     hooks.notify(t("toast.trashed", { count: done.length }), {
       label: t("act.undo"),
+      about: done.map((entry) => entry.target ?? entry.source),
       run: () => {
         void enqueue(async () => {
           const restored = await runEntries(undo.map((entry) => ({ connection: input.connection, kind: "restore", source: entry.source, target: entry.target ?? "", ...(entry.undoOf === undefined ? {} : { undoOf: entry.undoOf }) })), hooks);
@@ -220,9 +238,10 @@ async function execute(connection: ConnectionSummary, entry: JournalEntry): Prom
 async function announce(connection: ConnectionSummary, final: JournalEntry, hooks: RunHooks): Promise<void> {
   const { reversed } = await import("@/lib/storage/journal");
   const undo = reversed(final, crypto.randomUUID());
-  const undoAction = undo
+  const undoAction: NotifyAction | undefined = undo
     ? {
         label: t("act.undo"),
+        about: [undo.source],
         run: () => {
           startOperation({ connection, kind: undo.kind as StartInput["kind"], source: undo.source, target: undo.target ?? undo.source, undoOf: final.id }, hooks);
         },

@@ -48,7 +48,7 @@ export interface FilesScreenProps {
   /** Settings and toasts live in the app shell; the feature gets what it needs as props. */
   settings: Pick<Settings, "view" | "sort" | "density" | "showHiddenFiles" | "confirmTrash">;
   onSettings: (patch: Partial<Settings>) => void;
-  notify: (message: string, action?: { label: string; run: () => void }) => void;
+  notify: (message: string, action?: { label: string; run: () => void; about?: readonly string[] }) => void;
   /** "Use another key" on the read-only banner: the app starts Add connection. */
   onUseAnotherKey: () => void;
 }

@@ -170,6 +170,29 @@ describe.each([
 });
 
 describe("Toast", () => {
+  it("AC-36.7 leaves on time when it appears under a resting pointer, and waits while the pointer moves over it", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Toast message="Restored" dismissLabel="Dismiss" onDismiss={onDismiss} />);
+    // The pointer was already there: the browser reports an enter, not a move.
+    fireEvent.mouseEnter(screen.getByRole("status"));
+    fireEvent.pointerEnter(screen.getByRole("status"));
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses while the pointer moves over it and starts again when it leaves", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Toast message="Moved" dismissLabel="Dismiss" onDismiss={onDismiss} />);
+    fireEvent.pointerMove(screen.getByRole("status"));
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(screen.getByRole("status"));
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });

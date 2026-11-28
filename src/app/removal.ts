@@ -4,13 +4,13 @@ import type { AbortSummary } from "@/lib/s3";
 import type { ConnectionRemoval, RemovalPlan } from "@/features/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { queryClient } from "./query";
-import { useToasts } from "./toast";
+import { notifyToast } from "./toast";
 
 /** How long Remove waits for a stopped transfer to give back its lease, which is after it aborted its upload at the provider. */
 const SETTLE_MS = 5000;
 
 const hooks = (connection: ConnectionSummary) => ({
-  notify: (message: string, action?: { label: string; run: () => void }) => { useToasts.getState().push({ message, ...(action ? { actionLabel: action.label, onAction: action.run } : {}) }); },
+  notify: notifyToast,
   onChanged: () => { void queryClient.resetQueries({ queryKey: ["list", connection.id] }); },
 });
 

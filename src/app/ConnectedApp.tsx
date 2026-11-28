@@ -5,7 +5,7 @@ import { InterruptedBanner, loadInterrupted } from "@/features/operations";
 import { configureTransfers } from "@/features/transfers";
 import type { ConnectionSummary } from "@/lib/types";
 import { abortInterruptedUploads } from "./abortOnLoad";
-import { useToasts } from "./toast";
+import { notifyToast, useToasts } from "./toast";
 import { CopyBoundary } from "@/components/CopyBoundary";
 import { LoadError } from "./LoadError";
 import { queryClient } from "./query";
@@ -33,7 +33,7 @@ const settingsGroups = ["sec", "stored", "forget", "reveal", "conn", "ob", "beh"
 configureTransfers({ getConcurrency: () => useSettings.getState().uploadConcurrency });
 
 /** The interrupted-operation banner, with its copy loaded first; it draws nothing while nothing was interrupted. */
-function OperationsBanner(props: { connection: ConnectionSummary; notify: (message: string, action?: { label: string; run: () => void }) => void }) {
+function OperationsBanner(props: { connection: ConnectionSummary; notify: (message: string, action?: { label: string; run: () => void; about?: readonly string[] }) => void }) {
   return (
     <CopyBoundary groups={["op", "dlg", "files"]} fallback={null} errorFallback={null}>
       <InterruptedBanner {...props} />
@@ -63,7 +63,7 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
     <QueryClientProvider client={queryClient}>
       <Router hook={useAppLocation}>
         <Shell>
-          <OperationsBanner connection={connection} notify={(message, action) => { push({ message, ...(action ? { actionLabel: action.label, onAction: action.run } : {}) }); }} />
+          <OperationsBanner connection={connection} notify={notifyToast} />
           <Switch>
             <Route path={routes.home}>
               <CopyBoundary groups={filesGroups} fallback={screenFallback} errorFallback={<LoadError />}>
