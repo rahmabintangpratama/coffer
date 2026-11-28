@@ -591,5 +591,13 @@
     "escape": "Close the top layer, then clear the selection",
     "title": "Keyboard shortcuts",
     "note": "Single-key shortcuts work while the file list has focus, never while you type."
+  },
+  "del": {
+    "one": {
+      "bodyFolder": "{name} and {inside, plural, one {# item} other {# items}} inside it will be deleted from {bucket}. You can’t undo this."
+    },
+    "bulk": {
+      "inside": "{inside, plural, one {This includes # item inside folders.} other {This includes # items inside folders.}}"
+    }
   }
 }

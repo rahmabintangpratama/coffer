@@ -568,6 +568,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-71.2 Given more than 50 items, or `Empty trash`, Then the filled danger button stays disabled until the person types the count.
 - AC-71.3 Given confirmation, Then objects are deleted in batches of up to 1,000 and progress shows; failures are listed and the rest continue.
 - AC-71.4 Given `Shift+Del` (v1), Then the same confirmation shows.
+- AC-71.5 Given Delete forever on a trashed folder whose contents are listed, Then the dialog says how many items inside it are deleted too.
 
 **Screens:** `S25_DeleteForever`, `S39_TrashSelect`
 

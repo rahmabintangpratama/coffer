@@ -20,6 +20,16 @@ describe("FR-71 delete forever confirmation", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("AC-71.5 a folder says how many items inside it go too, in the singular and the plural", () => {
+    const folder: TrashItem = { ...item(0), key: ".coffer-trash/20261122T090503Z-aaaaaa/docs/", name: "docs", folder: true };
+    const { rerender } = render(<DeleteForeverDialog request={{ kind: "keys", items: [folder], inside: 1 }} bucket="b" onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByText("docs and 1 item inside it will be deleted from b. You can’t undo this.")).toBeInTheDocument();
+    rerender(<DeleteForeverDialog request={{ kind: "keys", items: [folder], inside: 12 }} bucket="b" onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByText("docs and 12 items inside it will be deleted from b. You can’t undo this.")).toBeInTheDocument();
+    rerender(<DeleteForeverDialog request={{ kind: "keys", items: [folder, item(1)], inside: 3 }} bucket="b" onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByText(/These 2 items will be deleted from b\. You can’t undo this\. This includes 3 items inside folders\./)).toBeInTheDocument();
+  });
+
   it("AC-71.2 above 50 items the danger button stays disabled until the count is typed", async () => {
     const onConfirm = vi.fn();
     render(<DeleteForeverDialog request={keys(TYPED_COUNT_OVER + 1)} bucket="b" onClose={vi.fn()} onConfirm={onConfirm} />);

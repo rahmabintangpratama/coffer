@@ -5,7 +5,8 @@ import { HiddenCharsNotice } from "@/components/HiddenCharsNotice";
 import { t } from "@/lib/i18n";
 import type { TrashItem } from "./model";
 
-export type DeleteRequest = { kind: "keys"; items: TrashItem[] } | { kind: "empty"; count: number };
+/** `inside`: the objects inside the chosen folder rows, when the listing knows them. */
+export type DeleteRequest = { kind: "keys"; items: TrashItem[]; inside?: number } | { kind: "empty"; count: number };
 
 /** Above this many items the count must be typed (AC-71.2). */
 export const TYPED_COUNT_OVER = 50;
@@ -19,12 +20,17 @@ function Body({ request, bucket, onClose, onConfirm }: { request: DeleteRequest;
   const count = countOf(request);
   const typedCount = needsTypedCount(request);
   const ready = !typedCount || typed.trim() === count.toString();
+  const inside = request.kind === "keys" ? (request.inside ?? 0) : 0;
   const body =
     request.kind === "empty"
       ? t("del.empty.body", { count })
       : count === 1
-        ? t("del.one.body", { name: request.items[0]?.name ?? "", bucket })
-        : t("del.bulk.body", { count, bucket });
+        ? inside > 0
+          ? t("del.one.bodyFolder", { name: request.items[0]?.name ?? "", inside, bucket })
+          : t("del.one.body", { name: request.items[0]?.name ?? "", bucket })
+        : inside > 0
+          ? `${t("del.bulk.body", { count, bucket })} ${t("del.bulk.inside", { inside })}`
+          : t("del.bulk.body", { count, bucket });
   return (
     <>
       <p className="text-base">{body}</p>

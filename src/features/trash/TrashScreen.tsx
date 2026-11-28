@@ -202,7 +202,7 @@ export function TrashScreen({ connection, writable, notify, onUseAnotherKey }: T
                   <RotateCcw aria-hidden="true" className="size-4" />
                   {t("act.restore")}
                 </Button>
-                <Button size="sm" variant="danger-tonal" disabled={!writable} title={ro} {...(ro ? { "aria-describedby": READ_ONLY_REASON_ID } : {})} onClick={() => { setRequest({ kind: "keys", items: chosen }); }}>
+                <Button size="sm" variant="danger-tonal" disabled={!writable} title={ro} {...(ro ? { "aria-describedby": READ_ONLY_REASON_ID } : {})} onClick={() => { setRequest({ kind: "keys", items: chosen, inside: withDescendants(chosen, all).length - chosen.length }); }}>
                   <Trash2 aria-hidden="true" className="size-4" />
                   {t("del.forever")}
                 </Button>
