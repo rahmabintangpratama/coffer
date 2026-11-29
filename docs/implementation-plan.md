@@ -301,7 +301,7 @@ Total: 35 days plus buffer. Every MVP FR in the product spec appears in at least
 
 ## M12: Resume after reload and smaller first screen (v1)
 
-Two milestones that ship apart, in the order the owner picks ([open decisions](#m12-open-decisions)): **M12a**, resume of an upload cut off by a reload (FR-42), and **M12b**, ICU messages compiled at build time. Planned 2026-11-29; not started. Each step is one signed commit with its tests, and spec, technical spec and decision log come first.
+Two milestones that ship apart: **M12b**, ICU messages compiled at build time, first and in 0.1.3; then **M12a**, resume of an upload cut off by a reload (FR-42), as 0.2.0 ([C-78](open-questions.md#owner-confirmed-decisions)). Planned 2026-11-29. Each step is one signed commit with its tests, and spec, technical spec and decision log come first.
 
 ### M12a: resume an upload after a reload (FR-42, about 3 days)
 
@@ -318,6 +318,12 @@ Two milestones that ship apart, in the order the owner picks ([open decisions](#
 | AC-42.5 (new) | The provider no longer has the upload (`NoSuchUpload`, a lifecycle rule): the file starts again from part 1 and the panel says so. |
 | AC-42.6 (new) | A paused upload waits for an unlock; it is resumed under its Web Lock, so two tabs never run it at once; Remove connection and Forget this device still abort it. |
 | AC-42.7 (new) | A record written before M12a has no modified time: it can only be discarded, and the panel says why. |
+| AC-42.8 (new) | A paused upload is kept 7 days from when it started; at the first unlock after that Coffer aborts it at the provider, deletes the record and says so in a notice. |
+| AC-42.9 (new) | A folder upload cut off by a reload shows one paused row per file, each resumed with its own `Choose file`. |
+
+**Decisions (C-78).** The file is chosen again every time (`Choose file`); no file handle is stored. The same file means the same name, size and modified time. A later option is to read the first part and compare its MD5 with the stored `ETag`; it is not used, because it costs a read of the part and the `ETag` of a part is not an MD5 for every provider (nor with some server-side encryption). Paused uploads are kept 7 days; folder uploads resume file by file.
+
+**Providers' own clean-up.** Cloudflare R2 aborts incomplete multipart uploads 7 days after they started by default: "Buckets have a default lifecycle rule to expire multipart uploads seven days after initiation" ([object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)), and "Incomplete multipart uploads are automatically aborted after 7 days by default. You can change this by configuring a custom lifecycle policy" ([multipart objects](https://developers.cloudflare.com/r2/objects/multipart-objects/)); read on 2026-11-29. So on R2 a paused upload near the end of its 7 days may already be gone, which AC-42.5 covers. Other providers keep incomplete uploads, and their parts, until someone aborts them; the guide and the paused notice suggest a bucket lifecycle rule to abort incomplete multipart uploads after 7 days (`AbortIncompleteMultipartUpload`, `DaysAfterInitiation: 7`) where the provider supports it, as technical spec 7 already recommends. Whether each preset supports the rule is a row of the provider matrix, not assumed.
 
 **Steps**
 
@@ -360,14 +366,12 @@ Two milestones that ship apart, in the order the owner picks ([open decisions](#
 
 **Bundle.** Expected: the initial entry and the Welcome and Unlock first screens lose the parser (estimate 8 to 10 KiB gzip); each copy group chunk grows a little, as ASTs are larger than strings. To be measured in step 3.
 
-### M12 open decisions
+### M12a decisions still open
 
-1. **Order:** M12a first (a v1 feature) or M12b first (small, lowers the first screen)? Recommended: M12b first, it is a day and has no product risk.
-2. **Version:** M12a as 0.2.0 (the first v1 feature) or 0.1.x? Recommended: 0.2.0.
-3. **Choosing the file again:** always `Choose file` (every browser, as AC-42.1 says), or also keep a file handle in IndexedDB where the File System Access API exists (Chromium only), so a resume needs no picker? Recommended: always `Choose file`; a stored handle is a new storage location and a Chromium-only path.
-4. **Content check:** name, size and modified time only (the AC), or also compare the first part's MD5 with its `ETag` where the provider's ETag is a plain MD5? Recommended: the AC only, and record the limit.
-5. **How long a paused upload is kept:** until Discard, or aborted by Coffer after a number of days (each paused upload costs storage at the provider)? Recommended: 7 days, matching the lifecycle rule Coffer recommends, then aborted at the next unlock with a notice.
-6. **Folder uploads:** a folder upload cut off by a reload resumes file by file (one `Choose file` each), or with one folder pick that matches files by relative path? Recommended: file by file in M12a; a folder pick later.
+1. **The 7 days:** counted from when the upload started (as R2 counts) or from the reload that paused it? Recommended: from the start, matching the providers' rules.
+2. **Uploads cut off before 0.2.0:** they carry no modified time (AC-42.7). Offer only Discard, or abort them at the first unlock as today, without asking? Recommended: abort as today, with the usual notice, so nobody meets a row that can only be thrown away.
+3. **Where the paused rows live:** in the transfer panel only (`T13_Transfers`), or also a banner on Files like the interrupted-move banner? Recommended: the panel, opened by itself after unlock when there is a paused upload.
+4. **The lifecycle suggestion:** said in the paused notice, in the deploy guide, or both? Recommended: the guide and the manual test plan; the notice stays short.
 
 ---
 
