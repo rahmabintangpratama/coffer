@@ -270,7 +270,7 @@ test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size bu
   expect(page.url()).not.toContain("horse");
 });
 
-test("AC-101.9 and AC-101.10 a lock from another tab during a change leaves the old passphrase and says so", async ({ browser }, testInfo) => {
+test("AC-101.9 and AC-101.10 a lock from another tab during a change leaves the old passphrase and says so", async ({ browser }) => {
   const context = await browser.newContext();
   const first = await context.newPage();
   await enterApp(first, "/files", { passphrase: PASS });
@@ -301,7 +301,6 @@ test("AC-101.9 and AC-101.10 a lock from another tab during a change leaves the 
   await expect(first.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible({ timeout: 10_000 });
   await expect(first.getByText("Your passphrase was not changed.")).toBeVisible({ timeout: 10_000 });
   expect(serious(await axeViolations(first))).toEqual([]);
-  await first.screenshot({ path: testInfo.outputPath("unlock-not-changed.png") });
   await first.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await first.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(first.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });

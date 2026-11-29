@@ -48,11 +48,11 @@ test("AC-NFR performance budgets: Welcome, Unlock and Files stay inside technica
     await page.getByRole("button", { name: "Other S3-compatible service" }).click();
     await page.getByLabel("Endpoint URL").fill("http://127.0.0.1:9000");
     await page.getByLabel("Access Key ID").fill(admin.accessKeyId);
-    await page.getByLabel("Secret Access Key").fill(admin.secretAccessKey);
+    await page.getByLabel("Secret Access Key", { exact: true }).fill(admin.secretAccessKey);
     await page.getByLabel("Bucket", { exact: true }).fill(E2E_BUCKET);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await page.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
-    await page.getByLabel("Passphrase").fill(PASSPHRASE);
+    await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
     await page.getByRole("button", { name: "Save with a passphrase" }).click();
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 
@@ -63,10 +63,10 @@ test("AC-NFR performance budgets: Welcome, Unlock and Files stay inside technica
 
     // Unlock: a return visit with a saved connection. Storage is kept, or the saved connection would be wiped before the load.
     await flow.navigate(baseURL, { name: "Unlock", disableStorageReset: true });
-    await expect(page.getByLabel("Passphrase")).toBeVisible();
+    await expect(page.getByLabel("Passphrase", { exact: true })).toBeVisible();
 
     // Files: open the folder and scroll the list. A timespan, because the screen needs the unlocked session in memory.
-    await page.getByLabel("Passphrase").fill(PASSPHRASE);
+    await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
     await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 30_000 });
     await flow.startTimespan({ name: "Files" });
