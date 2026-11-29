@@ -95,7 +95,7 @@ export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; tr
         )}
       </div>
       {/* Always there, so nothing moves when it fills: a chip under a pointer stays under it. */}
-      <div className="-mt-2 h-5 px-3 @md:px-6">
+      <div className="-mt-2 mb-1 h-5 px-3 @md:px-6">
         {hinting && <p id={HINT_ID} className="truncate text-sm text-fg-muted">{searchHint}</p>}
       </div>
       <div className={cn("flex items-center", selecting && "invisible")}>

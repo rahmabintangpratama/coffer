@@ -157,7 +157,8 @@ for (const access of ["read and write", "read-only"] as const) {
     // Below the field and above the chips, covering neither; the chips do not move when it appears.
     const [field, line, chips] = [await pill.boundingBox(), await hint.boundingBox(), await chip.boundingBox()];
     expect((line?.y ?? 0) >= (field?.y ?? 0) + (field?.height ?? 0)).toBe(true);
-    expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual(chips?.y ?? 0);
+    // With room between the line and the chips: at least 12 px (it was 8 in 0.1.1).
+    expect((line?.y ?? 0) + (line?.height ?? 0) + 12).toBeLessThanOrEqual(chips?.y ?? 0);
     expect((line?.x ?? 0) + (line?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     expect(chips?.y).toBe(before?.y);
     // With the field focused, a chip takes the click.
