@@ -15,6 +15,8 @@ export const ALLOWED_OVERRIDES: readonly string[] = [
   "stored.journal.sub",
   "stored.starred.sub",
   "stored.recent.sub",
+  // C-69: where stars are kept is said once, in Security.
+  "star.empty.body",
 ];
 
 export function flatten(tree: CopyTree, prefix = ""): Map<string, string> {

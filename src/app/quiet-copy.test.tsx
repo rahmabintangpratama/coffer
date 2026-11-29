@@ -42,6 +42,12 @@ describe("quieter pages", () => {
     expect(container.textContent).not.toMatch(/Saved in this browser|aren’t stored/);
   });
 
+  it("nor does its empty state say where stars are kept", async () => {
+    const { container } = shown(<StarredScreen connection={{ ...connection, id: "nothing-starred" }} notify={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Nothing starred yet" });
+    expect(container.textContent).not.toMatch(/this browser/);
+  });
+
   it("AC-90.1 Storage estimates requests only when the object count is known", () => {
     const first = shown(<StorageScreen connection={connection} />);
     expect(first.container.textContent).not.toMatch(/requests? per|About \d/);

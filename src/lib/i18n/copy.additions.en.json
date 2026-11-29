@@ -614,7 +614,10 @@
     "missing": "Not found in {bucket}. It was moved or deleted outside Coffer.",
     "location": "In {folder}",
     "listLabel": "Starred items",
-    "mark": ", starred"
+    "mark": ", starred",
+    "empty": {
+      "body": "Star files and folders to find them fast."
+    }
   },
   "kb": {
     "moveFocus": "Move between items",
