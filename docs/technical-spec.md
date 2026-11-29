@@ -312,7 +312,7 @@ Downloads, images, video and audio use presigned `GET` URLs so large files strea
 
 **Folder uploads** use `webkitRelativePath` (from `<input webkitdirectory>` or the drop's directory entries) to build keys. Empty directories are not uploaded unless the person creates them.
 
-**`AbortIncompleteMultipartUpload` guidance.** Coffer aborts its own multipart uploads on cancel, failure and Discard, but a closed tab or crashed browser leaves parts that cost storage. Coffer cannot set lifecycle rules (non-goal), so About and the upload-paused message recommend adding an `AbortIncompleteMultipartUpload` rule (7 days) at the provider. A later release may list incomplete uploads with `ListMultipartUploads`.
+**`AbortIncompleteMultipartUpload` guidance.** Coffer aborts its own multipart uploads on cancel, failure and Discard, but a closed tab or crashed browser leaves parts that cost storage. Coffer cannot set lifecycle rules (non-goal), so the deploy guide, and only the guide, recommends adding an `AbortIncompleteMultipartUpload` rule (7 days) at the provider where it is supported (M12a, C-79). A later release may list incomplete uploads with `ListMultipartUploads`.
 
 **Limits per browser.** Mobile Safari may suspend background tabs; uploads continue only while the page is active and the panel says so when it detects `visibilitychange` to hidden with running tasks.
 

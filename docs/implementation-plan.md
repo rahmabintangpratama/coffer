@@ -317,36 +317,37 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 | AC-42.4 | `Discard` aborts the multipart upload at the provider and deletes the record. |
 | AC-42.5 (new) | The provider no longer has the upload (`NoSuchUpload`, a lifecycle rule): the file starts again from part 1 and the panel says so. |
 | AC-42.6 (new) | A paused upload waits for an unlock; it is resumed under its Web Lock, so two tabs never run it at once; Remove connection and Forget this device still abort it. |
-| AC-42.7 (new) | A record written before M12a has no modified time: it can only be discarded, and the panel says why. |
-| AC-42.8 (new) | A paused upload is kept 7 days from when it started; at the first unlock after that Coffer aborts it at the provider, deletes the record and says so in a notice. |
+| AC-42.7 (new) | Uploads cut off before 0.2.0 (no modified time in the record) are aborted at the next unlock as today, with one notification that says how many. |
+| AC-42.8 (new) | A paused upload is kept 7 days counted from when it started; at the first unlock after that Coffer aborts it at the provider, deletes the record and says so. |
 | AC-42.9 (new) | A folder upload cut off by a reload shows one paused row per file, each resumed with its own `Choose file`. |
+| AC-42.10 (new) | Paused uploads live in the transfer panel, which opens by itself after an unlock, with a small badge on the transfer icon. No banner in Files. |
 
-**Decisions (C-78).** The file is chosen again every time (`Choose file`); no file handle is stored. The same file means the same name, size and modified time. A later option is to read the first part and compare its MD5 with the stored `ETag`; it is not used, because it costs a read of the part and the `ETag` of a part is not an MD5 for every provider (nor with some server-side encryption). Paused uploads are kept 7 days; folder uploads resume file by file.
+**Decisions (C-78).** The file is chosen again every time (`Choose file`); no file handle is stored. The same file means the same name, size and modified time. A later option is to read the first part and compare its MD5 with the stored `ETag`; it is not used, because it costs a read of the part and the `ETag` of a part is not an MD5 for every provider (nor with some server-side encryption). Paused uploads are kept 7 days, counted from when the upload started; folder uploads resume file by file. Uploads cut off before 0.2.0 are aborted as today, with one notification that says how many. Paused uploads live in the transfer panel, which opens by itself after an unlock, with a small badge on the transfer icon and no banner in Files. The lifecycle-rule suggestion is in the guide only ([C-79](open-questions.md#owner-confirmed-decisions)).
 
-**Providers' own clean-up.** Cloudflare R2 aborts incomplete multipart uploads 7 days after they started by default: "Buckets have a default lifecycle rule to expire multipart uploads seven days after initiation" ([object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)), and "Incomplete multipart uploads are automatically aborted after 7 days by default. You can change this by configuring a custom lifecycle policy" ([multipart objects](https://developers.cloudflare.com/r2/objects/multipart-objects/)); read on 2026-11-29. So on R2 a paused upload near the end of its 7 days may already be gone, which AC-42.5 covers. Other providers keep incomplete uploads, and their parts, until someone aborts them; the guide and the paused notice suggest a bucket lifecycle rule to abort incomplete multipart uploads after 7 days (`AbortIncompleteMultipartUpload`, `DaysAfterInitiation: 7`) where the provider supports it, as technical spec 7 already recommends. Whether each preset supports the rule is a row of the provider matrix, not assumed.
+**Providers' own clean-up.** Cloudflare R2 aborts incomplete multipart uploads 7 days after they started by default: "Buckets have a default lifecycle rule to expire multipart uploads seven days after initiation" ([object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)), and "Incomplete multipart uploads are automatically aborted after 7 days by default. You can change this by configuring a custom lifecycle policy" ([multipart objects](https://developers.cloudflare.com/r2/objects/multipart-objects/)); read on 2026-11-29. So on R2 a paused upload near the end of its 7 days may already be gone, which AC-42.5 covers. Other providers keep incomplete uploads, and their parts, until someone aborts them; the deploy guide, and only the guide, suggests a bucket lifecycle rule to abort incomplete multipart uploads after 7 days (`AbortIncompleteMultipartUpload`, `DaysAfterInitiation: 7`) where the provider supports it, as technical spec 7 already recommends. Whether each preset supports the rule is a row of the provider matrix, not assumed.
 
 **Steps**
 
 | Step | Files | Tests |
 |---|---|---|
-| 1. Spec, technical spec 7, decision log (replaces C-43), copy additions (`upl.resume.discard`, `mismatch`, `restarted`, `legacy`) | `docs/*`, `src/lib/i18n/copy.additions.en.json` | `pnpm copy:check` |
+| 1. Spec, technical spec 7, decision log (replaces C-43), copy additions (`upl.resume.discard`, `mismatch`, `restarted`, `expired`, `abortedOld`) | `docs/*`, `src/lib/i18n/copy.additions.en.json` | `pnpm copy:check` |
 | 2. Record the file's modified time; an optional field, no schema step | `lib/storage/db.ts` (`UploadRecord.lastModified?`), `lib/s3/upload.ts` (`UploadRecord`, the body's `lastModified`) | storage test: a record with and without it |
 | 3. Resume path of the orchestrator: `ListParts` with pagination, check each listed part's size against the stored part size, upload the rest through the shared pool, `CompleteMultipartUpload` with every part in order; `NoSuchUpload` starts over | `lib/s3/upload.ts`, `lib/s3/index.ts` | unit tests with a fake client: paging, missing parts only, a short or extra part refused, `NoSuchUpload`, abort, progress counted from the parts already there |
-| 4. Paused tasks instead of abort-on-load: read the records after unlock, show them for a connection that reaches the same endpoint and bucket (D-41, as for the journal), Choose file, Discard | `app/abortOnLoad.ts` (becomes the loader of paused tasks), `features/transfers/*` | component tests for each state (paused, mismatch, legacy, restarted, failed), keyboard, axe |
+| 4. Paused tasks instead of abort-on-load: read the records after unlock, abort those past 7 days and those without a modified time (one notification), show the rest for a connection that reaches the same endpoint and bucket (D-41, as for the journal), open the panel, badge, Choose file, Discard | `app/abortOnLoad.ts` (becomes the loader of paused tasks), `features/transfers/*` | component tests for each state (paused, mismatch, restarted, failed), the 7-day abort and the one notification for old uploads, the panel opening after unlock and the badge, keyboard, axe |
 | 5. Integration against the fixture: start a multipart upload, stop after two parts, resume with the same bytes, check the object; changed file; upload aborted at the provider; RustFS `ListParts` added to `capabilities.test.ts` | `tests/integration/*` | integration |
 | 6. E2E: reload during a 40 MiB upload, Choose file, the object's bytes match; another file refused; Discard leaves no multipart upload (`ListMultipartUploads` empty); at 375 and 1440 with axe; the WebKit and Firefox runs in CI | `tests/e2e/upload.spec.ts` | e2e |
-| 7. Docs: README, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed), release notes | `docs/*`, `README.md` | none |
+| 7. Docs: README, the deploy guide's lifecycle-rule suggestion, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed, lifecycle rule), release notes | `docs/*`, `docs/deploy/README.md`, `README.md` | none |
 
 **Risks**
 
 - `ListParts` pages at 1,000 parts and providers differ in order and in what they return; the orchestrator sorts by part number and refuses gaps it cannot fill. Add a matrix row per provider.
 - `CompleteMultipartUpload` needs every part's `ETag`; the stored ETags and the listed ones must agree, and the CORS rule must expose `ETag` (it does today).
-- Same name, size and modified time do not prove the same content. The AC accepts that; a content check is an open decision.
+- Same name, size and modified time do not prove the same content. The owner accepts that (C-78); a content check is a later option.
 - Mobile Safari suspends background tabs; a paused upload is the normal state there, so the paused row must be easy to finish.
 - A record of a memory-only connection is matched by endpoint and bucket only; a person with two connections to one bucket sees it under both.
 - OQ-46: in WebKit a download started during a resumed upload may cancel a part request; the part retry should cover it, to be shown in the e2e.
 
-**Bundle.** All of it is in lazy chunks: the S3 chunk gains `ListPartsCommand` and the resume path (estimate under 2 KiB gzip), the transfers chunk the paused row. The initial entry (83.9 of 90 KiB) and the first screen of Welcome and Unlock do not change; `pnpm size:check` and `first-load.spec.ts` show it.
+**Bundle.** All of it is in lazy chunks: the S3 chunk gains `ListPartsCommand` and the resume path (estimate under 2 KiB gzip), the transfers chunk the paused row. The initial entry (76.9 of 90 KiB since M12b) and the first screen of Welcome and Unlock do not change; `pnpm size:check` and `first-load.spec.ts` show it.
 
 ### M12b: compile the ICU messages at build time (built 2026-11-29 for 0.1.3)
 
@@ -368,10 +369,9 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 
 ### M12a decisions still open
 
-1. **The 7 days:** counted from when the upload started (as R2 counts) or from the reload that paused it? Recommended: from the start, matching the providers' rules.
-2. **Uploads cut off before 0.2.0:** they carry no modified time (AC-42.7). Offer only Discard, or abort them at the first unlock as today, without asking? Recommended: abort as today, with the usual notice, so nobody meets a row that can only be thrown away.
-3. **Where the paused rows live:** in the transfer panel only (`T13_Transfers`), or also a banner on Files like the interrupted-move banner? Recommended: the panel, opened by itself after unlock when there is a paused upload.
-4. **The lifecycle suggestion:** said in the paused notice, in the deploy guide, or both? Recommended: the guide and the manual test plan; the notice stays short.
+1. **The transfer icon of AC-42.10:** the design draws no transfer icon; the panel only has its own header. Put the badge on the panel's header when it is collapsed (recommended, no new control), or add a transfer button with a badge to the app bar and the rail (a design gap, to be recorded as DC)?
+2. **After a reload without a saved connection:** a memory-only connection has no unlock. Open the panel when the same endpoint and bucket are connected again (recommended, D-41), or only after an unlock?
+3. **The guide:** the lifecycle suggestion goes in `docs/deploy/README.md` (recommended, beside the CORS steps) or in another guide?
 
 ---
 
