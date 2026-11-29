@@ -19,6 +19,18 @@ Continue an upload that a reload cut off.
 - AWS keys limited by a policy need `s3:ListMultipartUploadParts` to continue an upload.
 - The [deploy guide](docs/deploy/README.md#abort-unfinished-uploads) suggests a bucket lifecycle rule that aborts unfinished uploads after 7 days. It removes parts that Coffer cannot, for example after you clear the browser's data. Coffer does not set the rule, and a shorter one removes uploads Coffer still offers to continue.
 
+### Fixed
+
+Found by the [review of this feature](docs/security-audit-0.2.0-delta.md) before the release:
+
+- Continuing keeps a part only if the provider lists it with the `ETag` this browser recorded; any other part is sent again. A list of parts that loops is no longer read for ever.
+- A saved connection's paused uploads are no longer shown to, or ended by, another connection to the same bucket. A continued upload belongs to the connection that continues it.
+- A file chosen before the upload was discarded in another tab is not uploaded. A tab no longer aborts an upload another tab is taking over.
+- An upload the provider seems to have lost is aborted before it starts again, so no parts are left behind.
+- Forget this device aborts paused uploads of the connections that are open.
+- A key that may not continue an upload is told which permission it needs.
+- A tab that cannot load the part that hears the other tabs now locks itself and asks for a reload, instead of staying unlocked.
+
 ### Included since 0.1.4
 
 - A missing file is a 404 that is not cached, which ends the blank page a deployment could cause.
@@ -29,7 +41,8 @@ Continue an upload that a reload cut off.
 - Continuing an upload was checked by hand on Cloudflare R2 only, in Chrome on macOS. Other providers are not tested, apart from the RustFS test server.
 - Not tested in Safari: whether a download started during an upload makes the upload fail.
 - The lifecycle rule was not checked on any provider.
-- The latest [security review](docs/security-audit-0.1.1-delta.md) is of 0.1.1 and does not cover this feature.
+- A different file with the same name, size and modified time is taken for the same one, and the object would be corrupt. Open: [SE-1](docs/security-audit-0.2.0-delta.md).
+- Continuing was checked on Cloudflare R2 before the change to which parts are kept, not after it.
 - The gaps listed under 0.1.0 still apply.
 
 ## [0.1.4] - 2026-11-29
