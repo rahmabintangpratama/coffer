@@ -2,8 +2,8 @@
  * Web Locks around running uploads. IndexedDB is shared by every tab, so a record
  * in the `uploads` store can belong to an upload that is still running in another
  * tab. Each running upload holds the lock `coffer-upload:<record id>` for its
- * whole life; abort-on-load skips a record whose lock is held, because aborting it
- * would destroy a live upload (D-36).
+ * whole life; the load of paused uploads, resume and discard leave a record whose lock
+ * is held alone, because it belongs to a running upload (D-36).
  */
 export const UPLOAD_LOCK_PREFIX = "coffer-upload:";
 

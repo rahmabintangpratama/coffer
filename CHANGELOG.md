@@ -4,6 +4,16 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- An upload cut off by a reload is kept for 7 days. The transfer panel offers to continue it: choose the same file again and only the missing parts are sent, or discard it.
+
+### Changed
+
+- A reload no longer cancels unfinished uploads. Uploads cut off by an earlier version are cancelled once, with a notice.
+- The deploy guide suggests a bucket lifecycle rule that aborts unfinished uploads after 7 days.
+- AWS keys limited by a policy need `s3:ListMultipartUploadParts` to continue an upload.
+
 ## [0.1.3] - 2026-11-29
 
 A smaller first screen, and a clearer word on what protects your saved keys.

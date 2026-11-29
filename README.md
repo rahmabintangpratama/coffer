@@ -25,6 +25,7 @@ In this version (see the [product spec](docs/product-spec.md#release-plan)):
 - Connect with 21 provider presets (one of them a generic option with your own endpoint), with a connection test that explains what failed
 - Browse folders in list or grid view (with image thumbnails), with sorting, a name filter for the current folder and a search across the whole bucket
 - Upload files and folders, with multipart uploads and a transfer panel
+- Continue an upload cut off by a reload, by choosing the same file again (not released yet)
 - Download, and preview images, video, audio, PDF, text and code, SVG, Markdown and HTML (as source, with an optional sandbox)
 - Rename, move, copy and delete, with Trash and Undo
 - Share links (presigned URLs with an explicit expiry)
@@ -34,7 +35,7 @@ In this version (see the [product spec](docs/product-spec.md#release-plan)):
 - Storage usage, calculated on request
 - Keyboard shortcuts (press `?` in the file list)
 
-**Planned for v1:** command palette, folder download as .zip, resume of interrupted uploads, drag-to-move, coach tips and a demo workspace.
+**Planned for v1:** command palette, folder download as .zip, drag-to-move, coach tips and a demo workspace.
 
 **Not planned:** a backend, a database, accounts, server-side search, a sync client, or bucket administration such as policies and lifecycle rules.
 

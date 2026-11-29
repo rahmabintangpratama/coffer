@@ -1,7 +1,7 @@
 # Deploy Coffer
 
 - **Purpose:** choose a host, and know what each one keeps of Coffer's security headers.
-- **Last updated:** 2026-11-28
+- **Last updated:** 2026-11-29
 - **Source files:** `deploy/headers.json`, `scripts/deploy/`, `playwright.deploy.config.ts`
 - **Related:** [ADR-010](../adr/ADR-010-deploy-portability.md), [technical-spec.md](../technical-spec.md#112-response-headers), [release-checklist.md](../release-checklist.md)
 
@@ -33,7 +33,34 @@ Set `COFFER_BASE` when you build, for example `COFFER_BASE=/coffer/ pnpm build`.
 ## For every target
 
 - Add the address to the CORS rule of every bucket.
+- Where the provider supports it, add a lifecycle rule to every bucket that aborts incomplete multipart uploads after 7 days ([below](#abort-unfinished-uploads)).
 - Saved connections belong to one origin: moving the site means saving them again.
 - Serve it over HTTPS. Browsers allow plain `http` only for `localhost`, and the encryption Coffer uses needs a secure context.
 - Turn off anything on the host that injects scripts or rewrites HTML (analytics, toolbars, minifiers). The policy blocks it and the console reports a violation.
 - Do not build with `VITE_COFFER_LOAD_ALL_CAP` or `VITE_COFFER_AUTOLOCK_TEST_MS` set: they are test switches.
+
+## Abort unfinished uploads
+
+Coffer uploads large files in parts. It aborts an upload you cancel or discard, and one paused for more than 7 days the next time you open that bucket. If the browser is closed and Coffer is never opened again, or its data is cleared, the parts stay at the provider and may be billed. A bucket lifecycle rule removes them. Coffer cannot set it: use your provider's console or command line.
+
+In the S3 format the rule is:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-uploads",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}
+```
+
+With the AWS CLI: `aws s3api put-bucket-lifecycle-configuration --bucket BUCKET --lifecycle-configuration file://lifecycle.json`. The command replaces every lifecycle rule the bucket has, so add this rule to the ones you already use.
+
+- **Cloudflare R2** aborts incomplete multipart uploads 7 days after they start by default ([object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), read on 2026-11-29). Check that the rule is still on your bucket.
+- **Other providers:** not checked by this project. Some use their own rule format or have no such rule.
+
+A rule shorter than 7 days removes uploads Coffer still offers to continue. Coffer then uploads the file again from the start and says so.

@@ -103,6 +103,22 @@ Use the provider's section for step 1 and the key. Open Coffer in a private wind
 | core-18 | Try a wrong region (where the provider has regions) and a wrong bucket name. | A clear message ("Bucket not found" or "Bucket not found in this region") with a button to fix it. No raw error text. | | |
 | core-19 | With the browser's developer tools open on **Network**, preview the picture (grid view) and download `small-1kb.txt`. Select each request whose address has `X-Amz-Signature`. | The preview shows, the download saves, and each response has `Cache-Control: no-store`. If a request fails with a signature or "not implemented" error, note the provider's message: it does not accept the override. | | |
 
+| core-20 | Start uploading `large-200mib.bin`. When the progress is past a quarter, reload the page. Connect the same bucket again (or unlock). In the transfer panel choose **Choose file** and pick the same file. | The panel opens by itself with "Upload paused when the page reloaded". The upload continues from where it stopped, not from zero, and the file shows 200.0 MiB. If it ends in an error or starts again from zero, note the provider's answer to the `uploadId` requests. | | |
+| core-21 | Cut off the same upload again and choose **Discard**. Look at the bucket's incomplete uploads (console or command line, where the provider shows them). | The paused row goes. No incomplete upload and no object is left. | | |
+
+### Resume after a reload (core-20, core-21)
+
+Resume reads the parts the provider holds (`ListParts`) and needs the `ETag` header exposed by CORS. An AWS key with a restricted policy also needs `s3:ListMultipartUploadParts`. The lifecycle rule is described in the [deploy guide](deploy/README.md#abort-unfinished-uploads).
+
+| Provider | `ListParts` and resume | Lifecycle rule to abort unfinished uploads |
+|---|---|---|
+| RustFS (test fixture) | Verified: paging and `NoSuchUpload` (`tests/integration/capabilities.test.ts`), resume (`tests/integration/upload.test.ts`, `tests/e2e/upload.spec.ts`) | Not checked |
+| Cloudflare R2 | Not checked | Documented default of 7 days, not checked |
+| Backblaze B2 | Not checked | Not checked |
+| Wasabi | Not checked | Not checked |
+| Amazon S3 | Not checked | Not checked |
+| DigitalOcean Spaces | Not checked | Not checked |
+
 ### Signed no-store override (core-19)
 
 Preview and download links ask the provider to answer with `Cache-Control: no-store` ([C-75](open-questions.md#owner-confirmed-decisions)).
@@ -169,7 +185,7 @@ Setup:
      "Version": "2012-10-17",
      "Statement": [
        { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::BUCKET" },
-       { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListBucketMultipartUploads"], "Resource": "arn:aws:s3:::BUCKET/*" }
+       { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts", "s3:ListBucketMultipartUploads"], "Resource": "arn:aws:s3:::BUCKET/*" }
      ]
    }
    ```

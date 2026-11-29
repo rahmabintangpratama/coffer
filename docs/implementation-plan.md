@@ -305,6 +305,8 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 
 ### M12a: resume an upload after a reload (FR-42, about 3 days)
 
+**Status:** built on 2026-11-29, not released. The provider rows of [manual-test-plan.md](manual-test-plan.md) section B other than the test fixture are not checked.
+
 **What changes for the person.** Today a reload aborts every stored multipart upload and the panel says to start again (C-43). After M12a the panel shows `Upload paused when the page reloaded` (`upl.resume.*`, already in `design/copy.en.json`, screen `T13_Transfers`) with `Choose file` and `Discard`. The same file uploads only its missing parts; another file is refused; Discard aborts at the provider.
 
 **Acceptance criteria** (FR-42 as written, plus what the plan needs; final wording goes into the spec before code):
@@ -337,7 +339,7 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 | 4. Paused tasks instead of abort-on-load: read the records after unlock, abort those past 7 days and those without a modified time (one notification), show the rest for a connection that reaches the same endpoint and bucket (D-41, as for the journal), open the panel, badge, Choose file, Discard | `app/abortOnLoad.ts` (becomes the loader of paused tasks), `features/transfers/*` | component tests for each state (paused, mismatch, restarted, failed), the 7-day abort and the one notification for old uploads, the panel opening after unlock and the badge, keyboard, axe |
 | 5. Integration against the fixture: start a multipart upload, stop after two parts, resume with the same bytes, check the object; changed file; upload aborted at the provider; RustFS `ListParts` added to `capabilities.test.ts` | `tests/integration/*` | integration |
 | 6. E2E: reload during a 40 MiB upload, Choose file, the object's bytes match; another file refused; Discard leaves no multipart upload (`ListMultipartUploads` empty); at 375 and 1440 with axe; the WebKit and Firefox runs in CI | `tests/e2e/upload.spec.ts` | e2e |
-| 7. Docs: README, the lifecycle-rule suggestion in `docs/deploy/README.md` next to the CORS steps, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed, lifecycle rule), release notes | `docs/*`, `README.md` | none |
+| 7. Docs: README, the lifecycle-rule suggestion in `docs/deploy/README.md` next to the CORS steps, manual test plan rows for providers (`ListParts`, `ETag` exposed, lifecycle rule), changelog | `docs/*`, `README.md` | none |
 
 **Risks**
 
