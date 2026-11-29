@@ -32,6 +32,9 @@ const storageGroups = ["stor"] as const;
 const trashGroups = ["trash", "del", "sel", "conf", "op", "ro"] as const;
 const settingsGroups = ["sec", "stored", "forget", "reveal", "conn", "ob", "beh", "about", "op"] as const;
 
+/** Long enough for the screen the person lands on to ask for its own listing first. */
+const PREFETCH_DELAY_MS = 800;
+
 // The upload queue reads how many parts may be in flight from the settings at the moment each part starts.
 configureTransfers({ getConcurrency: () => useSettings.getState().uploadConcurrency });
 
@@ -58,6 +61,13 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
     void loadInterrupted(connection).catch(() => undefined);
   }, [connection]);
   const push = useToasts((state) => state.push);
+  // A small bucket's listing is read ahead, once the first screen has had its turn, so the first search is instant (AC-23.15).
+  useEffect(() => {
+    const abort = new AbortController();
+    const start = () => void import("@/lib/s3").then(({ clientFor, prefetchListing }) => prefetchListing(clientFor(connection), connection, abort.signal)).catch(() => undefined);
+    const timer = setTimeout(start, PREFETCH_DELAY_MS);
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [connection]);
   // Auto-lock watches for input while the saved connections are open (FR-9).
   useAutoLock();
 

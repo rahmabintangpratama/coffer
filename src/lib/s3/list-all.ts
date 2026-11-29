@@ -11,14 +11,23 @@ export interface ObjectInfo {
   lastModified?: string;
 }
 
+/** A listing that was asked to stop after some pages and had more. */
+export class TooManyPagesError extends Error {
+  constructor() {
+    super("too many pages");
+    this.name = "TooManyPagesError";
+  }
+}
+
 /**
  * Every object under a prefix, in key order, a page of up to 1,000 at a time, with no
  * delimiter (technical-spec 6.2 folder operations). `startAfter` resumes after a key
  * (the journal cursor). Keys are requested URL-encoded and decoded here; a provider
  * that rejects the parameter is retried once without it.
  */
-export async function* listUnder(client: S3Client, options: { bucket: string; prefix: string; startAfter?: string | undefined; signal?: AbortSignal | undefined }): AsyncGenerator<ObjectInfo[]> {
+export async function* listUnder(client: S3Client, options: { bucket: string; prefix: string; startAfter?: string | undefined; signal?: AbortSignal | undefined; /** Stop with TooManyPagesError instead of asking for one page more than this. */ maxPages?: number }): AsyncGenerator<ObjectInfo[]> {
   let token: string | undefined;
+  let pages = 0;
   let encode = true;
   for (;;) {
     const send = (useEncoding: boolean) =>
@@ -52,6 +61,8 @@ export async function* listUnder(client: S3Client, options: { bucket: string; pr
     if (page.length > 0) yield page;
     if (response.IsTruncated !== true || response.NextContinuationToken === undefined) return;
     token = response.NextContinuationToken;
+    pages += 1;
+    if (pages === options.maxPages) throw new TooManyPagesError();
   }
 }
 

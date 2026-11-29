@@ -1,12 +1,12 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, expectConsole, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
 import { axeViolations, enterApp, enterReadOnlyApp, goToRoute, layoutFor } from "./helpers";
 
-// AC-23.3 and AC-23.6 to AC-23.10: the pill filters this folder and says so; Enter or "Search all of {bucket}" searches all of it.
+// AC-23.6 to AC-23.15: the pill filters this folder; a small bucket's listing is read ahead and searched as the person types.
 const s3 = createClient(admin);
 test.afterAll(() => { s3.destroy(); });
 const PASS = "correct horse battery staple";
@@ -19,12 +19,22 @@ const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { na
 const menuEntry = (page: Page, compact: boolean, name: RegExp | string) =>
   compact ? page.getByRole("dialog").getByRole("button", { name }) : page.getByRole("menuitem", { name });
 
-/** The listing requests made from now on: a bucket search is the only thing here that lists without a delimiter. */
+const isFullListing = (url: URL) => url.searchParams.get("list-type") === "2" && url.searchParams.get("max-keys") === "1000" && !url.searchParams.has("delimiter");
+
+/** Connects to the bucket and waits for its listing to have been read ahead (AC-23.15). */
+async function enterPrefetched(page: Page, bucket: string): Promise<void> {
+  const ahead = page.waitForResponse((response) => response.request().method() === "GET" && isFullListing(new URL(response.url())), { timeout: 30_000 });
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await (await ahead).finished();
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
+}
+
+/** The full-listing requests made from now on: the prefetch and a bucket search are the only things here that list a page of 1,000 without a delimiter. */
 function countScans(page: Page): () => number {
   let scans = 0;
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (request.method() === "GET" && url.searchParams.get("list-type") === "2" && !url.searchParams.has("delimiter")) scans += 1;
+    if (request.method() === "GET" && isFullListing(url)) scans += 1;
   });
   return () => scans;
 }
@@ -38,34 +48,48 @@ async function seeded(extra: readonly string[] = []): Promise<string> {
   return bucket;
 }
 
-test("AC-23.7 the pill says its scope, typing filters this folder, and Enter finds matches in every folder", async ({ page }) => {
+test("AC-23.8 and AC-23.15 a small bucket is read ahead, so typing finds matches in every folder with no request", async ({ page }) => {
   const bucket = await seeded();
-  await enterApp(page, "/files", { bucket, passphrase: PASS });
-  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
+  await enterPrefetched(page, bucket);
   const scans = countScans(page);
   const pill = topPill(page, bucket);
   await pill.fill("pdf");
-  await expect(page.getByText(`Only names at the top of ${bucket} were searched, not the folders inside it.`, { exact: false })).toBeVisible();
-
-  await pill.press("Enter");
   const results = page.locator('[data-component="BucketSearch"]');
-  await expect(results.getByRole("status")).toContainText(`Searched all 5 names in ${bucket}.`, { timeout: 15_000 });
+  await expect(results.getByRole("status")).toContainText(`Searched all 5 names in ${bucket}.`);
   await expect(results.getByRole("status")).toContainText("2 matches");
   await expect(resultRows(page)).toHaveCount(2); // the trash copy is left out
   await expect(resultRows(page).filter({ hasText: "summary.PDF" }).getByRole("link", { name: `In ${bucket}/docs/deep` })).toBeVisible();
+  await expect(results.getByText("Updated just now")).toBeVisible();
   // axe crashes Firefox's content process on long pages in CI (D-50); Chromium and WebKit check it.
   expect(await axeViolations(page)).toEqual([]);
-
-  // AC-23.8 and AC-23.9: the bucket is now known to be small, so new text searches it by itself, from the kept listing.
-  expect(scans()).toBe(1);
   await pill.fill("summ");
   await expect(resultRows(page)).toHaveCount(1);
-  expect(scans()).toBe(1);
+  expect(scans()).toBe(0);
+
+  // AC-23.13: Refresh reads it again.
+  await results.getByRole("button", { name: "Refresh results" }).click();
+  await expect.poll(scans).toBe(1);
 
   // The location opens the folder.
   await resultRows(page).getByRole("link", { name: `In ${bucket}/docs/deep` }).click();
   await expect(rows(page).filter({ hasText: "summary.PDF" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("searchbox", { name: /^Search in deep/ })).toHaveValue("");
+});
+
+test("AC-23.14 a result that is gone from the bucket leaves the list with a notice", async ({ page }, testInfo) => {
+  const bucket = await seeded(["docs/gone.txt", "docs/gone-not.txt"]);
+  await enterPrefetched(page, bucket);
+  await topPill(page, bucket).fill("gone");
+  await expect(resultRows(page)).toHaveCount(2);
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: "docs/gone.txt" }));
+  // The provider answers 404 for it, which the browser logs.
+  expectConsole(/404/);
+  const row = resultRows(page).filter({ hasText: "gone.txt" });
+  if (layoutFor(testInfo) === "compact") await row.click();
+  else await row.dblclick();
+  await expect(page.locator('[data-component="Toast"]').filter({ hasText: "gone.txt is no longer in the bucket" })).toBeVisible();
+  await expect(resultRows(page)).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("AC-23.12 a folder that exists only in key names is found, and opens", async ({ page }, testInfo) => {
@@ -194,7 +218,7 @@ test("AC-23.6 with hidden files on, a search includes the trash and offers no se
   await goToRoute(page, "/files");
   await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
   await topPill(page, bucket).fill("old");
-  await page.getByRole("button", { name: `Search all of ${bucket}` }).click();
+  await topPill(page, bucket).press("Enter");
   const row = resultRows(page).filter({ hasText: "old.pdf" });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByRole("button", { name: "More actions for old.pdf" }).click();
