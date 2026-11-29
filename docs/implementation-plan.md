@@ -336,7 +336,7 @@ New and changed layout tests run at 375 and 1440.
 
 ## M14: 0.1.2 backlog
 
-Opened after the tag `v0.1.1`. Not started and not estimated. Spec, copy keys and acceptance criteria are written before each item is built; a gap in `design/` goes to [open-questions.md](open-questions.md).
+Opened after the tag `v0.1.1`. All items but M12 are built (2026-11-29, [D-54](open-questions.md#decisions-made-on-the-owners-behalf), [C-75](open-questions.md#owner-confirmed-decisions)); M12 stays a milestone of its own, not started. Not estimated. Spec, copy keys and acceptance criteria are written before each item is built; a gap in `design/` goes to [open-questions.md](open-questions.md).
 
 | Item | Scope and constraints | Tracked in | Tests |
 |---|---|---|---|
@@ -359,7 +359,9 @@ Opened after the tag `v0.1.1`. Not started and not estimated. Spec, copy keys an
 | e. Search hint | `features/files/AppBarContent.tsx` or `components/SearchPill.tsx` | AC-23.11 | `search-all.spec.ts` at 375 and 1440, screenshots light and dark |
 | f. SD-5 | none until the report | report only | the fixture by hand; R2 and S3 need the owner |
 
-**SD-5 check (2026-11-29).** On the RustFS fixture a signed GET for an object stored with `Cache-Control: public, max-age=3600` answers with that value, so a browser may keep a preview or download on disk; with `ResponseCacheControl: "no-store"` it answers `200` with `Cache-Control: no-store`, also together with `ResponseContentDisposition` and `ResponseContentType`. AWS S3 documents the parameter for GetObject. Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject, though Coffer's previews already sign `ResponseContentDisposition` there; R2 and S3 are not checked by hand. No code is changed until the owner runs the R2 and S3 rows of the provider matrix.
+**SD-5 check (2026-11-29).** On the RustFS fixture a signed GET for an object stored with `Cache-Control: public, max-age=3600` answers with that value, so a browser may keep a preview or download on disk; with `ResponseCacheControl: "no-store"` it answers `200` with `Cache-Control: no-store`, also together with `ResponseContentDisposition` and `ResponseContentType`. AWS S3 documents the parameter for GetObject. Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject, though Coffer's previews already sign `ResponseContentDisposition` there; R2 and S3 are not checked by hand. The owner then decided to ship the override without that check ([C-75](open-questions.md#owner-confirmed-decisions)); the state of each provider is in [manual-test-plan.md](manual-test-plan.md) section B.
+
+**After the review (2026-11-29, C-75).** The signed `no-store` override (AC-37.4, AC-50.9), one name for the show button (AC-9.9), no form flash after removing the open connection (AC-101.11), and `pnpm prepush` as the pre-push hook.
 
 ---
 
