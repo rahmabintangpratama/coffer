@@ -594,7 +594,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 #### FR-80 Starred (v1, built in M11)
 **Story:** As a user, I want to pin items I use often.
 **Acceptance**
-- AC-80.1 Given `Add to starred`, Then the item is saved locally (connection, bucket, key) and labelled "Saved in this browser".
+- AC-80.1 Given `Add to starred`, Then the item is saved locally (connection, bucket, key). Security says that stars stay in this browser (AC-101.2).
 - AC-80.2 Given a starred item is renamed, moved or trashed through Coffer, Then the star follows or is removed.
 - AC-80.3 Given the Starred view is empty, Then `star.empty.*` shows.
 - AC-80.4 Given a starred key no longer exists, Then it shows as missing with a remove action instead of failing.
@@ -686,7 +686,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 **Story:** As a read-only user, I want to know why actions are off.
 **Acceptance**
 - AC-111.1 Given a read-only connection, Then the app bar shows the Read-only chip (on Files below 768 px at the end of the filter chips row, AC-23.11) with the title "This key is read-only" and a banner shows the reason and `Use another key`.
-- AC-111.2 Given the same, Then New and the FAB are hidden or disabled, and Rename, Make a copy, Move and Move to trash are disabled in menus with the reason line.
+- AC-111.2 Given the same, Then the FAB is hidden, `New` under the mark is disabled with the reason (AC-22.10), and Rename, Make a copy, Move and Move to trash are disabled in menus with the reason line.
 - AC-111.3 Given the same, Then selection bars drop Move and Trash; Star, Download, Preview, Copy link and Details keep working.
 
 **Screens:** `S41_ReadOnlyFiles`, `S42_ReadOnlyMenu`

@@ -4,6 +4,31 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- **Change passphrase** in Settings, Security. Every saved connection is encrypted again; other tabs lock.
+- A page for recent files, with Clear recent (with Undo) and a remove button per file.
+- Search results say how old they are, with Refresh.
+- New is available on Home from tablet widths.
+
+### Changed
+
+- The logo, the collapse button and a compact New button sit at the top of the sidebar and the rail on every page. One highlight marks the current page.
+- The search box reads "Search in {folder}" and says what Enter does while it has focus.
+- Typing never reads the bucket. A bucket under 5,000 files is read in the background after you connect, so its first search is instant.
+- Home shows five recent files.
+- After closing the viewer, the file you saw last is selected.
+- Less text on Security, Home, Starred, Storage, About and Connections.
+
+### Fixed
+
+- Pages show that they are loading instead of staying blank.
+- A search result that no longer exists leaves the list with a notice.
+
+### Security
+
+- The limit of 50 recent files also holds when the list is read.
+
 ## [0.1.0] - 2026-11-29
 
 First public release. Coffer is a browser-only, mobile-first file manager for S3-compatible object storage. It is a static site: there is no backend, database or account, and the browser signs every request with the keys you enter and talks directly to your provider.
