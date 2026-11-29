@@ -416,6 +416,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-37.1 Given a file, When `Download` is chosen, Then the browser downloads it directly from the provider using a short-lived presigned URL with `attachment` disposition and the file's name.
 - AC-37.2 Given a very large file, Then no data passes through app memory.
 - AC-37.3 Given multiple files, Then they download one after another and the person is told the browser may ask to allow multiple downloads.
+- AC-37.4 Given a download link, Then it asks the provider to answer with `Cache-Control: no-store`, whatever the object says, so the browser's HTTP cache keeps no copy ([C-75](open-questions.md#owner-confirmed-decisions)).
 
 **States:** starting, started, error (`files.error`-style toast). **Edge cases:** file names with quotes, non-ASCII and `%` are encoded in `Content-Disposition` (RFC 5987). **Screens:** `S16_ContextMenu`, `S31_PreviewImage`
 
@@ -510,6 +511,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-50.4 Given the viewer is open, When ⓘ is pressed, Then the details of the file on screen (FR-27) open inside the viewer (a side panel from 1024 px, a bottom sheet below), and Previous and Next update them.
 - AC-50.5 Given the viewer is open, When it is closed by its Back button, Escape or the browser's Back, Then the folder or results it was opened from show, and focus is on the row of the file last shown.
 - AC-50.8 Given a layout from 768 px and at most one selected row, When the viewer closes, Then the file last shown is the selected one. A larger selection stays as it was, and on a phone closing selects nothing ([C-72](open-questions.md#owner-confirmed-decisions)).
+- AC-50.9 Given a signed link that shows a file (viewer picture, video and audio, grid thumbnail), Then it asks the provider to answer with `Cache-Control: no-store` ([C-75](open-questions.md#owner-confirmed-decisions)). A share link does not.
 - AC-50.6 Given Details is open in the viewer from 768 px, Then it sits beside the file, which shrinks to the width left, and Previous and Next stay in view.
 - AC-50.7 Given a key that can write, Then the viewer's More menu has Rename, Move and Move to trash, using the list's dialogs. When the file on screen leaves the folder, the viewer shows the file that took its place, or closes after the last one.
 

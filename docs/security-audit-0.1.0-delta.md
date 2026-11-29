@@ -23,9 +23,9 @@
 | SD-2 | The thumbnail request let the browser cache the signed link and the picture | Fixed | Low |
 | SD-3 | A thumbnail finished after a lock stayed in memory | Fixed | Low |
 | SD-4 | A storage usage scan wrote folder names back after a lock | Fixed | Low |
-| SD-5 | The viewer's media elements and downloads leave caching to the provider | Needs validation | none yet |
+| SD-5 | The viewer's media elements and downloads leave caching to the provider | Changed in 0.1.2: the links ask for `no-store` (C-75); provider checks in [manual-test-plan.md](manual-test-plan.md) section B | none yet |
 | SD-6 | Password managers are offered the keys when connecting | Accepted by design | n/a |
-| SD-7 | Edit connection relies on the browser honouring `autocomplete` | Needs validation | none yet |
+| SD-7 | Edit connection relies on the browser honouring `autocomplete` | Changed in 0.1.2: key fields renamed and emptied on a new server (AC-3.11); no browser check yet | none yet |
 | SD-8 | The Supabase project ref is treated as a key | Recorded | Informational |
 | SD-9 | Names of a removed or re-keyed connection stay in memory until a lock | Recorded | Informational |
 | SD-10 | Two copies of Coffer on one origin share their data | Accepted (documented) | Informational |

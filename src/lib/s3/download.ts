@@ -22,6 +22,8 @@ export async function presignDownload(
         Bucket: options.bucket,
         Key: options.key,
         ResponseContentDisposition: attachmentDisposition(options.filename),
+        // The saved file is the person's copy; the browser's HTTP cache keeps none (AC-37.4, C-75).
+        ResponseCacheControl: "no-store",
       }),
       { expiresIn: options.seconds ?? DOWNLOAD_SECONDS },
     );

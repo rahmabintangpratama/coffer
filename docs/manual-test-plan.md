@@ -101,6 +101,18 @@ Use the provider's section for step 1 and the key. Open Coffer in a private wind
 | core-16 | Leave the tab. Reload the page. | The app is back at Welcome (the keys were only in memory). | | |
 | core-17 | Connect again, this time with a key that has **only read access** (see the provider's section for how). | The test ends with "This key can read but not write" and offers **Connect read-only** and **Edit keys**. After **Connect read-only**: the Read-only badge shows, "New" is missing and the menus show "This key is read-only". | | |
 | core-18 | Try a wrong region (where the provider has regions) and a wrong bucket name. | A clear message ("Bucket not found" or "Bucket not found in this region") with a button to fix it. No raw error text. | | |
+| core-19 | With the browser's developer tools open on **Network**, preview the picture (grid view) and download `small-1kb.txt`. Select each request whose address has `X-Amz-Signature`. | The preview shows, the download saves, and each response has `Cache-Control: no-store`. If a request fails with a signature or "not implemented" error, note the provider's message: it does not accept the override. | | |
+
+### Signed no-store override (core-19)
+
+Preview and download links ask the provider to answer with `Cache-Control: no-store` ([C-75](open-questions.md#owner-confirmed-decisions)).
+
+| Provider | State | Evidence |
+|---|---|---|
+| RustFS (test fixture) | Verified | `tests/e2e/cache-control.spec.ts`: the picture and the download answer `200` with `Cache-Control: no-store`, for objects stored with `public, max-age=3600` |
+| Cloudflare R2 | Not yet verified; the owner checks it by use on the deployed site after the 0.1.2 deploy | Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject |
+| Amazon S3 | Documented, not tested | The parameter is part of the S3 GetObject API |
+| Every other preset | Not tested | none |
 
 ### B1. Cloudflare R2
 

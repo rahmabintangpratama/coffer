@@ -8,7 +8,7 @@ export const PREVIEW_SECONDS = { image: 300, media: 3600 } as const;
 
 /**
  * A presigned GET for showing a file in the page (not saving it): `inline`
- * disposition and, when the extension tells, the media type to answer with. The
+ * disposition, `no-store` and, when the extension tells, the media type to answer with. The
  * URL is held in component state only; never logged, stored or put in the page
  * address (AGENTS.md security rules).
  */
@@ -21,6 +21,8 @@ export async function presignView(client: S3Client, options: { bucket: string; k
         Bucket: options.bucket,
         Key: options.key,
         ResponseContentDisposition: "inline",
+        // The browser keeps no copy of what was shown (AC-50.9, C-75): the object's own caching header is overridden.
+        ResponseCacheControl: "no-store",
         ...(type === undefined ? {} : { ResponseContentType: type }),
       }),
       { expiresIn: options.seconds },
