@@ -37,7 +37,7 @@ A second effect makes it last: a file whose content does not change keeps its na
 - Every visitor downloads all assets again after this release.
 - `/theme-init.js` grows by about 1.6 KiB gzip.
 - A slow connection can show the message before the app arrives; it goes when the app mounts.
-- `Reload` is an ordinary reload. It does not repair a cache that already holds a bad entry under a current name; the line under the button says what does.
+- `Reload` is an ordinary reload. It does not repair a cache that already holds a bad entry under a current name; the line under the button says what does. **Owner decision, 2026-11-29:** it stays so. No request that goes past the cache is added.
 - `/fonts/*` and `/icons/*` keep their names. A bad entry there costs a font or an icon, not the app.
 - Netlify and Vercel are not deployed by this project, and what they send with a 404 under `/assets/*` is not verified ([OQ-47](../open-questions.md#oq-47-do-netlify-and-vercel-keep-a-404-for-an-asset-out-of-the-year-long-cache)).
 - GitHub Pages sends its own cache lifetime and answers a missing asset with the top-level `404.html`.
@@ -46,5 +46,5 @@ A second effect makes it last: a file whose content does not change keeps its na
 
 - **Drop `immutable` from `/assets/*`:** every load would revalidate every file, to cover a state that rule 1 removes.
 - **A Pages Function or `_redirects` rule that answers 404:** Coffer ships no Functions ([ADR-001](ADR-001-no-backend.md)), and Pages redirects cannot set that status.
-- **`Reload` that fetches each script again past the cache:** would repair a poisoned browser by itself, at the cost of requests from the failure screen. Not built; the owner asked for a screen that makes none.
+- **`Reload` that fetches each script again past the cache:** would repair a poisoned browser by itself, at the cost of requests from the failure screen. Rejected by the owner (2026-11-29): the screen makes none, and the cause is closed.
 - **A fallback written in `index.html`:** needs an inline script or style, which the policy forbids.
