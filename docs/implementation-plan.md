@@ -359,6 +359,8 @@ Opened after the tag `v0.1.1`. Not started and not estimated. Spec, copy keys an
 | e. Search hint | `features/files/AppBarContent.tsx` or `components/SearchPill.tsx` | AC-23.11 | `search-all.spec.ts` at 375 and 1440, screenshots light and dark |
 | f. SD-5 | none until the report | report only | the fixture by hand; R2 and S3 need the owner |
 
+**SD-5 check (2026-11-29).** On the RustFS fixture a signed GET for an object stored with `Cache-Control: public, max-age=3600` answers with that value, so a browser may keep a preview or download on disk; with `ResponseCacheControl: "no-store"` it answers `200` with `Cache-Control: no-store`, also together with `ResponseContentDisposition` and `ResponseContentType`. AWS S3 documents the parameter for GetObject. Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject, though Coffer's previews already sign `ResponseContentDisposition` there; R2 and S3 are not checked by hand. No code is changed until the owner runs the R2 and S3 rows of the provider matrix.
+
 ---
 
 ## Buffer and ordering notes
