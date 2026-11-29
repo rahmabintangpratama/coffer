@@ -2,6 +2,7 @@ import { discardOperation, resumeOperation } from "@/features/operations";
 import { cancelConnectionTransfers, countConnectionTransfers } from "@/features/transfers";
 import type { AbortSummary } from "@/lib/s3";
 import type { ConnectionRemoval, RemovalPlan } from "@/features/vault";
+import { tabSync } from "@/lib/storage/tabsync";
 import type { ConnectionSummary } from "@/lib/types";
 import { queryClient } from "./query";
 import { notifyToast } from "./toast";
@@ -30,8 +31,8 @@ async function inspect(connection: ConnectionSummary): Promise<RemovalPlan> {
 /**
  * Remove a connection (OQ-37, C-55). It only changes data in this browser; bucket data is never touched. In order: stop
  * the connection's running and queued transfers, abort its incomplete multipart uploads at the provider (best effort),
- * delete its journal, upload, Starred and Recent rows, then delete the saved profile. Other connections and the vault
- * passphrase are not touched. The caller has checked that no move or copy is unfinished.
+ * delete its journal, upload, Starred and Recent rows, then delete the saved profile and lock the other tabs. Other
+ * connections and the vault passphrase are not touched. The caller has checked that no move or copy is unfinished.
  */
 async function remove(connection: ConnectionSummary): Promise<AbortSummary> {
   const [{ vault }, { dataOf, purgeConnectionData }, { abortStoredUploads }] = await Promise.all([
@@ -47,6 +48,8 @@ async function remove(connection: ConnectionSummary): Promise<AbortSummary> {
   const summary = await abortStoredUploads(connection, uploads);
   await purgeConnectionData(connection.id);
   await vault.remove(connection.id);
+  // Another tab may still hold this connection's keys, and would go on writing its lists (AC-11.4).
+  tabSync().post({ type: "lock", stop: false });
   queryClient.removeQueries({ predicate: (query) => query.queryKey[1] === connection.id });
   return summary;
 }

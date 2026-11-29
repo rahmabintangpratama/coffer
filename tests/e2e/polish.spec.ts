@@ -150,6 +150,35 @@ test("AC-101.3 to AC-101.5 the passphrase changes, the other tab locks, and only
   await context.close();
 });
 
+test("AC-11.4 removing a connection locks the other tab, which cannot open it again", async ({ browser }) => {
+  const other = await bucketWith(["b.txt"]);
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  await enterApp(first, "/files", { passphrase: PASS });
+  await goToRoute(first, "/settings/connections");
+  await first.getByRole("button", { name: "Add connection" }).click();
+  await first.getByRole("button", { name: "Other S3-compatible service" }).click();
+  await fillCustomForm(first, { bucket: other });
+  await first.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
+  await first.getByRole("button", { name: /^Save/ }).click();
+  await expect(first.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
+  const second = await context.newPage();
+  await second.goto(first.url());
+  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
+
+  await goToRoute(first, "/settings/connections");
+  await first.getByRole("button", { name: new RegExp(`^Remove: ${other}`) }).click();
+  await first.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(second.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible({ timeout: 10_000 });
+  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByRole("button", { name: "Unlock", exact: true }).click();
+  await goToRoute(second, "/settings/connections");
+  await expect(second.getByRole("list", { name: /connections/i }).getByRole("listitem")).toHaveCount(1);
+  await context.close();
+});
+
 test("AC-101.8 a saved connection the passphrase cannot open is named, and removing it lets the change through", async ({ page }) => {
   const other = await bucketWith(["b.txt"]);
   await enterApp(page, "/files", { passphrase: PASS });
