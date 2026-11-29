@@ -12,6 +12,7 @@ Vault, operation journal, upload state and IndexedDB. No React imports; must not
 - Passphrase: at least 12 characters (block saving below it); advisory hint at 16 or more; no estimator library.
 - Running transfers keep a private credential lease and a dedicated client until they end; queued ones acquire a lease only at start, which throws `LockedError` while locked. Release leases on finish, failure, cancel and Forget.
 - Never persist a `credentials: { storage: "memory" }` profile.
+- Everything that writes the `connections` store runs under `withVaultLock` (Web Lock `coffer-vault`), and a change of passphrase replaces records only through `connectionStore.swap`, one transaction that aborts if they changed meanwhile. A tab whose cached salt matches no stored record locks instead of writing (C-73).
 - The derived key is a non-extractable `CryptoKey` in a module variable. Never export it, store it, log it or post it. `lock()` drops every reference. A test dumps all storage after save, lock and unlock and finds no plaintext key and no key material.
 - Leases: `vault.lease(id)` (throws `LockedError` while locked) and `vault.leaseWhenUnlocked(id, signal)` (waits). `vault.stopLeases()` aborts them for "Stop transfers and lock" and Forget. Transfers use `withLeasedClient` in `lib/s3`.
 - `tabsync.ts`: lock and forget reach every tab through `BroadcastChannel`, or a short-lived `coffer:signal` write and the `storage` event. A message is a type and a flag, never a secret; unlocking posts nothing.

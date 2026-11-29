@@ -179,7 +179,7 @@ describe("AC-9.1 to AC-9.4 unlock and lock", () => {
     const weak = newKdfParams(1000);
     const key = await deriveKey(PASS, weak);
     for (const id of ["c1", "c2"]) await connectionStore.put({ ...summary(id), credentials: { storage: "encrypted", ...(await seal(key, bindingOf(summary(id)), keys, weak)) } });
-    const failing = vi.spyOn(connectionStore, "putAll").mockRejectedValue(new Error("quota"));
+    const failing = vi.spyOn(connectionStore, "swap").mockRejectedValue(new Error("quota"));
     await expect(vault.unlock(PASS)).rejects.toThrow("quota");
     failing.mockRestore();
     const salts = new Set((await connectionStore.list()).map((profile) => (profile.credentials.storage === "encrypted" ? profile.credentials.salt : "")));
@@ -384,6 +384,7 @@ describe("key handling: nothing readable reaches storage", () => {
 
   it("the vault exposes no way to read the key or the passphrase back", () => {
     const names = Object.keys(vault);
-    expect(names.filter((name) => /key|passphrase|secret/i.test(name))).toEqual([]);
+    // changePassphrase takes both and gives back nothing (vault-change.test.ts).
+    expect(names.filter((name) => /key|passphrase|secret/i.test(name))).toEqual(["changePassphrase"]);
   });
 });

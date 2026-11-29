@@ -1,7 +1,8 @@
 import type { ConnectionProfile, ConnectionSummary, Credentials } from "@/lib/types";
 import { connectionStore } from "./connection-store";
-import { assertSealed, bindingOf, deriveKey, type KdfParams, needsRehash, newKdfParams, open, paramsOf, passphraseProblem, type SealedCredentials, seal } from "./crypto";
+import { assertSealed, bindingOf, deriveKey, type KdfParams, needsRehash, newKdfParams, open, paramsOf, passphraseProblem, type SealedCredentials, seal, toBase64Url, WrongPassphraseError } from "./crypto";
 import { setSavedHint } from "./hint";
+import { withVaultLock } from "./locks";
 
 /**
  * The only place decrypted credentials live (ADR-005). Memory-only connections keep their keys in `secrets` and lose
@@ -22,6 +23,15 @@ export class LockedError extends Error {
 
 /** The passphrase did not open the saved connections; a record in storage that is not one of ours. */
 export { InvalidRecordError, WrongPassphraseError } from "./crypto";
+export { RecordsChangedError } from "./connection-store";
+
+/** The passphrase opens some saved connections and not others, so they cannot all be sealed again. */
+export class UnreadableRecordError extends Error {
+  constructor() {
+    super("a saved connection cannot be opened");
+    this.name = "UnreadableRecordError";
+  }
+}
 
 /** A first passphrase under the minimum (C-34): saving is blocked here as well as in the form. */
 export class WeakPassphraseError extends Error {
@@ -141,6 +151,128 @@ async function adopt(key: CryptoKey, params: KdfParams, profiles: readonly Conne
   return readable.map(summaryOf);
 }
 
+/**
+ * A key kept from before another tab changed the passphrase must not write: its record would be one the new passphrase
+ * cannot open. If no stored record shares its salt, the tab locks.
+ */
+async function assertCurrentKey(): Promise<void> {
+  const params = cachedParams;
+  if (!cachedKey || !params) return;
+  const existing = await connectionStore.list();
+  const salt = toBase64Url(params.salt);
+  if (existing.length === 0 || existing.some((profile) => sealedOf(profile).salt === salt)) return;
+  vault.lock();
+  throw new LockedError();
+}
+
+/** `save`, holding the vault lock. `started` is the lock count when the call was made. */
+async function saveRecord(started: number, summary: ConnectionSummary, passphrase: string | undefined, from: string): Promise<void> {
+  const credentials = secrets.get(from);
+  if (!credentials) throw new LockedError();
+  await assertCurrentKey();
+  let key = cachedKey;
+  let params = cachedParams;
+  if (!key || !params) {
+    if (passphrase === undefined) throw new LockedError();
+    const existing = await connectionStore.list();
+    const first = existing[0];
+    if (first) {
+      params = paramsOf(sealedOf(first));
+      key = await deriveKey(passphrase, params);
+      // Throws WrongPassphraseError when it is not the passphrase of the saved connections.
+      await open(key, bindingOf(first), sealedOf(first));
+      await adopt(key, params, existing, started);
+    } else {
+      if (passphraseProblem(passphrase) !== null) throw new WeakPassphraseError();
+      params = newKdfParams();
+      key = await deriveKey(passphrase, params);
+      assertNotLocked(started);
+      cachedKey = key;
+      cachedParams = params;
+      emit(unlockListeners);
+    }
+  }
+  const sealed = await seal(key, bindingOf(summary), credentials, params);
+  assertNotLocked(started);
+  const profile: ConnectionProfile = { ...summary, lastUsedAt: new Date().toISOString(), credentials: { storage: "encrypted", ...sealed } };
+  await connectionStore.put(profile);
+  setSavedHint(true);
+  // Keys tested under another id (Edit connection) take this id only once the record is written: a failed save changes nothing.
+  if (from !== summary.id) {
+    assertNotLocked(started);
+    secrets.set(summary.id, copy(credentials));
+    secrets.delete(from);
+  }
+}
+
+/** `unlock`, holding the vault lock. */
+async function openRecords(started: number, passphrase: string): Promise<ConnectionSummary[]> {
+  const profiles = await connectionStore.list();
+  const first = profiles[0];
+  if (!first) return [];
+  const sealed = sealedOf(first);
+  const params = paramsOf(sealed);
+  const key = await deriveKey(passphrase, params);
+  await open(key, bindingOf(first), sealed);
+  if (!needsRehash(sealed)) return adopt(key, params, profiles, started);
+  // Sealed below the current work factor: open every record with the old key, seal each again under a fresh salt.
+  const freshParams = newKdfParams();
+  const freshKey = await deriveKey(passphrase, freshParams);
+  const rewritten: ConnectionProfile[] = [];
+  for (const profile of profiles) {
+    let credentials;
+    try {
+      credentials = await open(key, bindingOf(profile), sealedOf(profile));
+    } catch {
+      // A record under another salt cannot be opened with this key; it is left as it is.
+      rewritten.push(profile);
+      continue;
+    }
+    rewritten.push({ ...profile, credentials: { storage: "encrypted", ...(await seal(freshKey, bindingOf(profile), credentials, freshParams)) } });
+  }
+  assertNotLocked(started);
+  // One transaction: all records move to the new salt together or none does.
+  await connectionStore.swap(profiles, rewritten);
+  return adopt(freshKey, freshParams, rewritten, started);
+}
+
+/** `changePassphrase`, holding the vault lock. */
+async function resealAll(started: number, current: string, next: string): Promise<void> {
+  const profiles = await connectionStore.list();
+  if (profiles.length === 0) throw new LockedError();
+  const oldKeys = new Map<string, CryptoKey>();
+  const opened: { profile: ConnectionProfile; credentials: Credentials }[] = [];
+  for (const profile of profiles) {
+    const sealed = sealedOf(profile);
+    const id = `${sealed.salt}:${sealed.iterations.toString()}`;
+    const key = oldKeys.get(id) ?? (await deriveKey(current, paramsOf(sealed)));
+    oldKeys.set(id, key);
+    try {
+      opened.push({ profile, credentials: await open(key, bindingOf(profile), sealed) });
+    } catch {
+      // Counted below: one that opens and one that does not are different problems from a wrong passphrase.
+    }
+  }
+  if (opened.length === 0) throw new WrongPassphraseError();
+  if (opened.length < profiles.length) throw new UnreadableRecordError();
+  const params = newKdfParams();
+  const key = await deriveKey(next, params);
+  const rewritten: ConnectionProfile[] = [];
+  for (const { profile, credentials } of opened) {
+    const sealed = await seal(key, bindingOf(profile), credentials, params);
+    // Read back before anything is replaced.
+    await open(key, bindingOf(profile), sealed);
+    rewritten.push({ ...profile, credentials: { storage: "encrypted", ...sealed } });
+  }
+  assertNotLocked(started);
+  await connectionStore.swap(profiles, rewritten);
+  // The new key takes the old one's place only in a vault that is still open; changing the passphrase unlocks nothing.
+  if (lockEpoch === started && cachedKey) {
+    cachedKey = key;
+    cachedParams = params;
+  }
+}
+
 export const vault = {
   /** Keep the keys for a connection (a copy). */
   put(connectionId: string, credentials: Credentials): void {
@@ -187,42 +319,8 @@ export const vault = {
    * `from` names the in-memory keys to seal when they are held under another id than the record's.
    */
   async save(summary: ConnectionSummary, passphrase?: string, from: string = summary.id): Promise<void> {
-    const credentials = secrets.get(from);
-    if (!credentials) throw new LockedError();
     const started = lockEpoch;
-    let key = cachedKey;
-    let params = cachedParams;
-    if (!key || !params) {
-      if (passphrase === undefined) throw new LockedError();
-      const existing = await connectionStore.list();
-      const first = existing[0];
-      if (first) {
-        params = paramsOf(sealedOf(first));
-        key = await deriveKey(passphrase, params);
-        // Throws WrongPassphraseError when it is not the passphrase of the saved connections.
-        await open(key, bindingOf(first), sealedOf(first));
-        await adopt(key, params, existing, started);
-      } else {
-        if (passphraseProblem(passphrase) !== null) throw new WeakPassphraseError();
-        params = newKdfParams();
-        key = await deriveKey(passphrase, params);
-        assertNotLocked(started);
-        cachedKey = key;
-        cachedParams = params;
-        emit(unlockListeners);
-      }
-    }
-    const sealed = await seal(key, bindingOf(summary), credentials, params);
-    assertNotLocked(started);
-    const profile: ConnectionProfile = { ...summary, lastUsedAt: new Date().toISOString(), credentials: { storage: "encrypted", ...sealed } };
-    await connectionStore.put(profile);
-    setSavedHint(true);
-    // Keys tested under another id (Edit connection) take this id only once the record is written: a failed save changes nothing.
-    if (from !== summary.id) {
-      assertNotLocked(started);
-      secrets.set(summary.id, copy(credentials));
-      secrets.delete(from);
-    }
+    await withVaultLock(() => saveRecord(started, summary, passphrase, from));
   },
 
   /**
@@ -231,39 +329,26 @@ export const vault = {
    */
   async unlock(passphrase: string): Promise<ConnectionSummary[]> {
     const started = lockEpoch;
-    const profiles = await connectionStore.list();
-    const first = profiles[0];
-    if (!first) return [];
-    const sealed = sealedOf(first);
-    const params = paramsOf(sealed);
-    const key = await deriveKey(passphrase, params);
-    await open(key, bindingOf(first), sealed);
-    if (!needsRehash(sealed)) return adopt(key, params, profiles, started);
-    // Sealed below the current work factor: open every record with the old key, seal each again under a fresh salt.
-    const freshParams = newKdfParams();
-    const freshKey = await deriveKey(passphrase, freshParams);
-    const rewritten: ConnectionProfile[] = [];
-    for (const profile of profiles) {
-      let credentials;
-      try {
-        credentials = await open(key, bindingOf(profile), sealedOf(profile));
-      } catch {
-        // A record under another salt cannot be opened with this key; it is left as it is.
-        rewritten.push(profile);
-        continue;
-      }
-      rewritten.push({ ...profile, credentials: { storage: "encrypted", ...(await seal(freshKey, bindingOf(profile), credentials, freshParams)) } });
-    }
-    assertNotLocked(started);
-    // One transaction: all records move to the new salt together or none does.
-    await connectionStore.putAll(rewritten);
-    return adopt(freshKey, freshParams, rewritten, started);
+    return withVaultLock(() => openRecords(started, passphrase));
+  },
+
+  /**
+   * Seal every saved connection again under a new passphrase (FR-101, C-73). Other tabs wait while it runs. All records
+   * are made and checked in memory, then swapped in one transaction; until that commits the old passphrase works, and a
+   * lock that arrives first stops it. Neither passphrase is kept. The caller tells the other tabs to lock.
+   */
+  async changePassphrase(current: string, next: string): Promise<void> {
+    if (passphraseProblem(next) !== null) throw new WeakPassphraseError();
+    const started = lockEpoch;
+    await withVaultLock(() => resealAll(started, current, next));
   },
 
   /** Note which saved connection was used last, so Unlock opens the same one next time. */
   async touch(connectionId: string): Promise<void> {
-    const profile = await connectionStore.get(connectionId);
-    if (profile) await connectionStore.put({ ...profile, lastUsedAt: new Date().toISOString() });
+    await withVaultLock(async () => {
+      const profile = await connectionStore.get(connectionId);
+      if (profile) await connectionStore.put({ ...profile, lastUsedAt: new Date().toISOString() });
+    });
   },
 
   /**
@@ -280,13 +365,15 @@ export const vault = {
 
   /** Delete one saved connection and its keys (AC-11.4). Others stay. */
   async remove(connectionId: string): Promise<void> {
-    await connectionStore.delete(connectionId);
-    secrets.delete(connectionId);
-    if ((await connectionStore.count()) === 0) {
-      setSavedHint(false);
-      cachedKey = null;
-      cachedParams = null;
-    }
+    await withVaultLock(async () => {
+      await connectionStore.delete(connectionId);
+      secrets.delete(connectionId);
+      if ((await connectionStore.count()) === 0) {
+        setSavedHint(false);
+        cachedKey = null;
+        cachedParams = null;
+      }
+    });
   },
 
   /** Drop the key and every key held here, then tell listeners. Running leases are left alone (C-27). */

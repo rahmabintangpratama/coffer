@@ -68,3 +68,16 @@ export async function heldOperationIds(): Promise<ReadonlySet<string> | null> {
   }
   return held;
 }
+
+/** The one lock on the saved connections. */
+export const VAULT_LOCK = "coffer-vault";
+
+/**
+ * Run a task that reads and writes the saved connections while no other tab does (AC-101.5). Without the Web Locks API
+ * the task runs unprotected; the swap's own check still keeps a change of passphrase whole. Not reentrant.
+ */
+export async function withVaultLock<T>(task: () => Promise<T>): Promise<T> {
+  const manager = locks();
+  if (!manager) return task();
+  return manager.request(VAULT_LOCK, task);
+}
