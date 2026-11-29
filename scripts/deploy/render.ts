@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { renderThemeInit } from "../boot/render.ts";
 
 // One source for the response headers (ADR-010): deploy/headers.json. Every host's configuration is rendered from it.
 
@@ -158,4 +159,11 @@ export const TARGETS: Record<string, (config: HeaderConfig, base?: string) => st
   "deploy/nginx/coffer.conf": renderNginx,
   "deploy/caddy/Caddyfile": renderCaddy,
   "vercel.json": renderVercel,
+};
+
+/** Every committed file this build tooling writes: the host configurations, and the boot script (ADR-012). */
+export const GENERATED: Record<string, (config: HeaderConfig, base?: string) => string> = {
+  ...TARGETS,
+  // Generated from the copy and the tokens; checked for drift in the same way.
+  "public/theme-init.js": () => renderThemeInit(),
 };

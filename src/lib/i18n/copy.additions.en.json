@@ -1,4 +1,14 @@
 {
+  "boot": {
+    "body": "Part of the app didn’t load, or it is taking too long.",
+    "help": "If this keeps happening, clear your browser’s cached files. Don’t clear cookies or site data: they hold your saved connections.",
+    "notFound": {
+      "link": "Open Coffer",
+      "title": "Nothing at this address"
+    },
+    "reload": "Reload",
+    "title": "Coffer didn’t start"
+  },
   "about": {
     "fonts": "IBM Plex Sans and Mono, licensed under the SIL Open Font License.",
     "licenseText": "MIT License. Copyright (c) 2026 Coffer contributors.",

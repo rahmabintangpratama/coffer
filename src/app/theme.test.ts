@@ -102,9 +102,9 @@ describe("theme store", () => {
 
 describe("public/theme-init.js (runs before first paint)", () => {
   const script = readFileSync("public/theme-init.js", "utf8");
-  // Runs the real file in a sandbox that only exposes window and document.
+  // Runs the real file in a sandbox that exposes only what it uses: the theme, and the boot watchdog after it.
   const run = () => {
-    runInNewContext(script, { window, document });
+    runInNewContext(script, { window, document, MutationObserver });
   };
 
   it.each([

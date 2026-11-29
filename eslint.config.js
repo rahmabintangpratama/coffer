@@ -43,6 +43,11 @@ export default tseslint.config(
     languageOptions: { sourceType: "script", globals: globals.browser },
   },
   {
+    // The source of public/theme-init.js; the two names are filled in when it is generated.
+    files: ["scripts/boot/theme-init.template.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser, __BOOT_COPY__: "readonly", __BOOT_CSS__: "readonly" } },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     languageOptions: { globals: globals.browser },

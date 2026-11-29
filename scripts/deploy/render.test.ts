@@ -1,7 +1,11 @@
 // @vitest-environment node
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { checkHeaders, parseHeaders } from "../headers/check.ts";
+import { renderThemeInit } from "../boot/render.ts";
 import { normalizeBase } from "./base.ts";
 import { drift } from "./generate.ts";
 import { dockerArgs, IMAGES } from "./serve.ts";
@@ -15,6 +19,11 @@ const policy = cspValue(config.csp);
 describe("host configurations from deploy/headers.json", () => {
   it("are committed as generated", () => {
     expect(drift(repo, config)).toEqual([]);
+  });
+
+  it("ADR-012 a stale boot script shows as drift", () => {
+    expect(renderThemeInit()).toContain("coffer-boot");
+    expect(drift(mkdtempSync(join(tmpdir(), "coffer-drift-")), config)).toContain("public/theme-init.js");
   });
 
   it("a change to the source shows as drift in every file", () => {

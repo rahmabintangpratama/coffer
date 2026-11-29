@@ -3,14 +3,14 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeBase } from "./base.ts";
 import { isolationProblems } from "./isolation.ts";
-import { type HeaderConfig, readConfig, TARGETS } from "./render.ts";
+import { GENERATED, type HeaderConfig, readConfig } from "./render.ts";
 
 /**
- * `pnpm deploy:build` writes every host configuration from deploy/headers.json; `pnpm deploy:check` fails when a
- * committed file differs, or when the source or a file lacks the opener policy (isolation.ts). For a subpath build, `--base /coffer/ --out <dir>` writes the variants there instead.
+ * `pnpm deploy:build` writes every host configuration from deploy/headers.json and the boot script (ADR-012);
+ * `pnpm deploy:check` fails when a committed file differs, or when the source or a file lacks the opener policy (isolation.ts). For a subpath build, `--base /coffer/ --out <dir>` writes the variants there instead.
  */
 export function drift(root: string, config: HeaderConfig): string[] {
-  return Object.entries(TARGETS).flatMap(([path, render]) => {
+  return Object.entries(GENERATED).flatMap(([path, render]) => {
     const file = join(root, path);
     return existsSync(file) && readFileSync(file, "utf8") === render(config) ? [] : [path];
   });
@@ -26,7 +26,7 @@ function main(): void {
   const config = readConfig();
   if (args.includes("--check")) {
     const stale = drift(repo, config);
-    for (const path of stale) console.error(`${path} differs from deploy/headers.json: run pnpm deploy:build.`);
+    for (const path of stale) console.error(`${path} differs from its source: run pnpm deploy:build.`);
     const read = (path: string) => (existsSync(join(repo, path)) ? readFileSync(join(repo, path), "utf8") : undefined);
     const unsafe = isolationProblems(config, read);
     for (const problem of unsafe) console.error(problem);
@@ -40,7 +40,7 @@ function main(): void {
     console.error("A subpath variant is not committed: give --out <dir> with --base.");
     process.exit(1);
   }
-  for (const [path, render] of Object.entries(TARGETS)) {
+  for (const [path, render] of Object.entries(GENERATED)) {
     const file = join(out ?? repo, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, render(config, base));
