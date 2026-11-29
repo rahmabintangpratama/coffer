@@ -100,6 +100,7 @@ export function App() {
             {...(locked.connectionId !== undefined ? { previousId: locked.connectionId } : connection ? { previousId: connection.id } : {})}
             onUnlocked={(open, saved) => {
               session.unlocked(open, saved);
+              void import("./after-unlock").then((module) => module.afterUnlock());
               if (window.location.hash === "" || window.location.hash === "#") window.location.hash = `#${routes.files}`;
             }}
             onUseOther={session.startAdding}

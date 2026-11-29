@@ -26,9 +26,9 @@ export const DATABASE_NAME = DB_NAME;
 export const OWNED_PREFIX = "coffer:";
 
 export const INVENTORY: readonly InventoryItem[] = [
-  { id: "connections", kind: "indexeddb", where: `${DATABASE_NAME}/connections`, encrypted: true, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-store.ts"] },
-  { id: "journal", kind: "indexeddb", where: `${DATABASE_NAME}/journal`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/journal-store.ts", "src/lib/storage/connection-data.ts"] },
-  { id: "uploads", kind: "indexeddb", where: `${DATABASE_NAME}/uploads`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/uploads.ts", "src/lib/storage/connection-data.ts"] },
+  { id: "connections", kind: "indexeddb", where: `${DATABASE_NAME}/connections`, encrypted: true, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-store.ts", "src/lib/storage/sweep.ts"] },
+  { id: "journal", kind: "indexeddb", where: `${DATABASE_NAME}/journal`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/journal-store.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/sweep.ts"] },
+  { id: "uploads", kind: "indexeddb", where: `${DATABASE_NAME}/uploads`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/uploads.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/sweep.ts"] },
   { id: "starred", kind: "indexeddb", where: `${DATABASE_NAME}/starred`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/library.ts"] },
   { id: "recent", kind: "indexeddb", where: `${DATABASE_NAME}/recent`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/library.ts"] },
   // Marks only: per connection id, which clear of its Recent was the latest (AC-81.8).

@@ -200,6 +200,8 @@ export interface JournalEntry extends OperationJournalEntry {
   failures?: { key: string; code: string }[];
   /** The entry this one reverses (Undo). */
   undoOf?: string;
+  /** Written by a saved connection (0.1.2): once that connection is gone, an unlock may delete the entry (AC-45.6). */
+  saved?: true;
 }
 
 export type ShareExpiry = "15m" | "30m" | "1h" | "1d" | "7d";

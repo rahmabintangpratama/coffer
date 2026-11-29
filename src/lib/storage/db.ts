@@ -17,6 +17,8 @@ export interface UploadRecord {
   /** Finished parts with their ETags, kept from the start so v1 resume needs no schema change. */
   parts: { partNumber: number; etag: string }[];
   startedAt: string;
+  /** Written by a saved connection (0.1.2): once that connection is gone, an unlock may delete the record (AC-45.6). */
+  saved?: true;
 }
 
 export interface CofferDb extends DBSchema {

@@ -53,6 +53,11 @@ export class LocksUnavailableError extends Error {
 }
 
 const secrets = new Map<string, Credentials>();
+/**
+ * Ids of connections known to be saved in this tab. Not secret, and kept across a lock: a transfer that holds a lease
+ * still writes rows, which say that their connection was saved (AC-45.6).
+ */
+const savedIds = new Set<string>();
 let cachedKey: CryptoKey | null = null;
 let cachedParams: KdfParams | null = null;
 
@@ -156,6 +161,7 @@ async function adopt(key: CryptoKey, params: KdfParams, profiles: readonly Conne
     try {
       opened.set(profile.id, await open(key, bindingOf(profile), sealedOf(profile)));
       readable.push(profile);
+      savedIds.add(profile.id);
     } catch {
       // A record made under another salt cannot be opened with this key; it stays in the store, locked.
     }
@@ -215,6 +221,7 @@ async function saveRecord(started: number, summary: ConnectionSummary, passphras
   assertNotLocked(started);
   const profile: ConnectionProfile = { ...summary, lastUsedAt: new Date().toISOString(), credentials: { storage: "encrypted", ...sealed } };
   await connectionStore.put(profile);
+  savedIds.add(profile.id);
   setSavedHint(true);
   // Keys tested under another id (Edit connection) take this id only once the record is written: a failed save changes nothing.
   if (from !== summary.id) {
@@ -400,6 +407,7 @@ export const vault = {
     await withVaultLock(async () => {
       await connectionStore.delete(connectionId);
       secrets.delete(connectionId);
+      savedIds.delete(connectionId);
       if ((await connectionStore.count()) === 0) {
         setSavedHint(false);
         cachedKey = null;
@@ -416,6 +424,11 @@ export const vault = {
     cachedKey = null;
     cachedParams = null;
     emit(lockListeners);
+  },
+
+  /** Whether the connection was saved when this tab last knew (AC-45.6). A memory-only connection is not. */
+  isSaved(connectionId: string): boolean {
+    return savedIds.has(connectionId);
   },
 
   /** A lock stopped a change of passphrase before its swap, since the last unlock (AC-101.10). */

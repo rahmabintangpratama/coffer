@@ -492,7 +492,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-45.3 Given Resume, Then the operation continues without duplicating or losing objects.
 - AC-45.4 Given Discard, Then the entry is closed and the person is told which objects are in which location.
 - AC-45.5 Given any step, Then a source object is deleted only after its copy is verified.
-- AC-45.6 Given an unlock, Then journal and upload rows that a saved connection wrote, whose connection no longer exists and whose lock is free, are deleted. Rows of a memory-only connection, which a later session matches by endpoint and bucket (D-41), are never deleted this way, nor are rows written before 0.1.2, which do not say whether their connection was saved ([D-54](open-questions.md#decisions-made-on-the-owners-behalf), SE-9).
+- AC-45.6 Given an unlock, Then journal and upload rows that a saved connection wrote, whose connection no longer exists, whose lock is free and whose endpoint and bucket no saved connection reaches, are deleted. Rows that a saved connection to the same bucket can still recover or abort stay. Rows of a memory-only connection, which a later session matches by endpoint and bucket (D-41), are never deleted this way, nor are rows written before 0.1.2, which do not say whether their connection was saved ([D-54](open-questions.md#decisions-made-on-the-owners-behalf), SE-9).
 
 **Edge cases:** the bucket changed while closed; the destination already has some objects; the credentials are locked on load (the banner waits for unlock).
 **Screens:** `S28_Interrupted`

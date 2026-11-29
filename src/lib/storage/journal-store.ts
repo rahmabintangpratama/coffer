@@ -1,13 +1,14 @@
 import type { JournalEntry } from "@/lib/types";
 import { closeSharedDb, sharedDb } from "./db";
 import { isExpired, type JournalStore } from "./journal";
+import { vault } from "./vault";
 
 const db = sharedDb;
 
 /** The `journal` store in IndexedDB. Entries hold keys of objects and counts, never credentials. */
 export const journalStore: JournalStore & { prune(now?: Date): Promise<void> } = {
   async put(entry: JournalEntry): Promise<void> {
-    await (await db()).put("journal", entry);
+    await (await db()).put("journal", entry.saved === true || !vault.isSaved(entry.connectionId) ? entry : { ...entry, saved: true });
   },
   async get(id: string): Promise<JournalEntry | undefined> {
     return (await db()).get("journal", id);

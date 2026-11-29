@@ -1,4 +1,5 @@
 import { closeSharedDb, sharedDb, type UploadRecord } from "./db";
+import { vault } from "./vault";
 
 const db = sharedDb;
 
@@ -9,7 +10,7 @@ const db = sharedDb;
  */
 export const uploadStore = {
   async put(record: UploadRecord): Promise<void> {
-    await (await db()).put("uploads", record);
+    await (await db()).put("uploads", record.saved === true || !vault.isSaved(record.connectionId) ? record : { ...record, saved: true });
   },
 
   /** Record a finished part. A part that was already recorded is replaced, so a retry cannot duplicate it. */
