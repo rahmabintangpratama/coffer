@@ -467,7 +467,8 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-42.7 Given uploads cut off before 0.2.0 (their record has no modified time), When Coffer next unlocks, Then they are aborted as before and one notification says how many.
 - AC-42.8 Given a paused upload that started more than 7 days ago (counted from when it started, not from the reload), When Coffer next unlocks, Then it is aborted at the provider, its record is deleted and a notification says so.
 - AC-42.9 Given a folder upload cut off by a reload, Then each file has its own paused row with its own `Choose file`.
-- AC-42.10 Given paused uploads, When Coffer unlocks, Then the transfer panel, where they live, opens by itself and the transfer icon carries a small badge. Files shows no banner for them.
+- AC-42.10 Given paused uploads, When Coffer unlocks, Then the transfer panel, where they live, opens by itself. While it is collapsed its header carries a small badge with the number of paused uploads. There is no new control in the app bar or the rail, and Files shows no banner for them ([C-80](open-questions.md#owner-confirmed-decisions)).
+- AC-42.11 Given a connection that was not saved, When the same endpoint and bucket are connected again after a reload, Then the transfer panel opens with its paused uploads ([C-80](open-questions.md#owner-confirmed-decisions)).
 
 **Edge cases:** parts reconciled with `ListParts`; the multipart upload may have been aborted by the provider (lifecycle rule), in which case it restarts (AC-42.5). The file is chosen again every time and is the same file when its name, size and modified time match ([C-78](open-questions.md#owner-confirmed-decisions), [C-79](open-questions.md#owner-confirmed-decisions)). AC-42.5 to AC-42.10 are 0.2.0. **Screens:** `T13_Transfers`
 

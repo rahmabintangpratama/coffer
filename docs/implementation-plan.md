@@ -320,9 +320,10 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 | AC-42.7 (new) | Uploads cut off before 0.2.0 (no modified time in the record) are aborted at the next unlock as today, with one notification that says how many. |
 | AC-42.8 (new) | A paused upload is kept 7 days counted from when it started; at the first unlock after that Coffer aborts it at the provider, deletes the record and says so. |
 | AC-42.9 (new) | A folder upload cut off by a reload shows one paused row per file, each resumed with its own `Choose file`. |
-| AC-42.10 (new) | Paused uploads live in the transfer panel, which opens by itself after an unlock, with a small badge on the transfer icon. No banner in Files. |
+| AC-42.10 (new) | Paused uploads live in the transfer panel, which opens by itself after an unlock; collapsed, its header carries a small badge with their number. No new app bar or rail control, no banner in Files. |
+| AC-42.11 (new) | For a connection that was not saved, the panel opens when the same endpoint and bucket are connected again. |
 
-**Decisions (C-78).** The file is chosen again every time (`Choose file`); no file handle is stored. The same file means the same name, size and modified time. A later option is to read the first part and compare its MD5 with the stored `ETag`; it is not used, because it costs a read of the part and the `ETag` of a part is not an MD5 for every provider (nor with some server-side encryption). Paused uploads are kept 7 days, counted from when the upload started; folder uploads resume file by file. Uploads cut off before 0.2.0 are aborted as today, with one notification that says how many. Paused uploads live in the transfer panel, which opens by itself after an unlock, with a small badge on the transfer icon and no banner in Files. The lifecycle-rule suggestion is in the guide only ([C-79](open-questions.md#owner-confirmed-decisions)).
+**Decisions (C-78).** The file is chosen again every time (`Choose file`); no file handle is stored. The same file means the same name, size and modified time. A later option is to read the first part and compare its MD5 with the stored `ETag`; it is not used, because it costs a read of the part and the `ETag` of a part is not an MD5 for every provider (nor with some server-side encryption). Paused uploads are kept 7 days, counted from when the upload started; folder uploads resume file by file. Uploads cut off before 0.2.0 are aborted as today, with one notification that says how many. Paused uploads live in the transfer panel, which opens by itself after an unlock, with a badge on its header while it is collapsed and no new control or banner; for a memory-only connection the panel opens when the same endpoint and bucket connect again. The lifecycle-rule suggestion is in [deploy/README.md](deploy/README.md), next to the CORS steps, only ([C-79](open-questions.md#owner-confirmed-decisions), [C-80](open-questions.md#owner-confirmed-decisions)).
 
 **Providers' own clean-up.** Cloudflare R2 aborts incomplete multipart uploads 7 days after they started by default: "Buckets have a default lifecycle rule to expire multipart uploads seven days after initiation" ([object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)), and "Incomplete multipart uploads are automatically aborted after 7 days by default. You can change this by configuring a custom lifecycle policy" ([multipart objects](https://developers.cloudflare.com/r2/objects/multipart-objects/)); read on 2026-11-29. So on R2 a paused upload near the end of its 7 days may already be gone, which AC-42.5 covers. Other providers keep incomplete uploads, and their parts, until someone aborts them; the deploy guide, and only the guide, suggests a bucket lifecycle rule to abort incomplete multipart uploads after 7 days (`AbortIncompleteMultipartUpload`, `DaysAfterInitiation: 7`) where the provider supports it, as technical spec 7 already recommends. Whether each preset supports the rule is a row of the provider matrix, not assumed.
 
@@ -336,7 +337,7 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 | 4. Paused tasks instead of abort-on-load: read the records after unlock, abort those past 7 days and those without a modified time (one notification), show the rest for a connection that reaches the same endpoint and bucket (D-41, as for the journal), open the panel, badge, Choose file, Discard | `app/abortOnLoad.ts` (becomes the loader of paused tasks), `features/transfers/*` | component tests for each state (paused, mismatch, restarted, failed), the 7-day abort and the one notification for old uploads, the panel opening after unlock and the badge, keyboard, axe |
 | 5. Integration against the fixture: start a multipart upload, stop after two parts, resume with the same bytes, check the object; changed file; upload aborted at the provider; RustFS `ListParts` added to `capabilities.test.ts` | `tests/integration/*` | integration |
 | 6. E2E: reload during a 40 MiB upload, Choose file, the object's bytes match; another file refused; Discard leaves no multipart upload (`ListMultipartUploads` empty); at 375 and 1440 with axe; the WebKit and Firefox runs in CI | `tests/e2e/upload.spec.ts` | e2e |
-| 7. Docs: README, the deploy guide's lifecycle-rule suggestion, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed, lifecycle rule), release notes | `docs/*`, `docs/deploy/README.md`, `README.md` | none |
+| 7. Docs: README, the lifecycle-rule suggestion in `docs/deploy/README.md` next to the CORS steps, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed, lifecycle rule), release notes | `docs/*`, `README.md` | none |
 
 **Risks**
 
@@ -367,11 +368,9 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 
 **Bundle.** Expected: the initial entry and the Welcome and Unlock first screens lose the parser (estimate 8 to 10 KiB gzip); each copy group chunk grows a little, as ASTs are larger than strings. To be measured in step 3.
 
-### M12a decisions still open
+### M12a decisions
 
-1. **The transfer icon of AC-42.10:** the design draws no transfer icon; the panel only has its own header. Put the badge on the panel's header when it is collapsed (recommended, no new control), or add a transfer button with a badge to the app bar and the rail (a design gap, to be recorded as DC)?
-2. **After a reload without a saved connection:** a memory-only connection has no unlock. Open the panel when the same endpoint and bucket are connected again (recommended, D-41), or only after an unlock?
-3. **The guide:** the lifecycle suggestion goes in `docs/deploy/README.md` (recommended, beside the CORS steps) or in another guide?
+Answered on 2026-11-29 ([C-80](open-questions.md#owner-confirmed-decisions)): the badge sits on the transfer panel's header when it is collapsed; a memory-only connection's panel opens when the same endpoint and bucket connect again; the lifecycle suggestion goes in `docs/deploy/README.md` next to the CORS steps.
 
 ---
 
