@@ -1,5 +1,5 @@
 import { expect, test } from "./test";
-import { collectErrors, enterApp } from "./helpers";
+import { collectErrors, enterApp, layoutFor } from "./helpers";
 
 // OQ-33 / C-53: every icon the page or the manifest points to must be served
 // under the real _headers, with the right type and a long cache.
@@ -61,10 +61,11 @@ test.describe("Brand assets", () => {
     ]);
   });
 
-  test("the app mark shows beside the name in both themes without a CSP violation", async ({ page }) => {
+  test("the app mark shows in both themes, in the app bar on a phone and atop the navigation from 768 px, without a CSP violation", async ({ page }, testInfo) => {
     const violations = collectErrors(page);
     await enterApp(page, "/settings/appearance");
-    const mark = page.locator('[data-component="AppBar"] [data-component="CofferMark"]');
+    const home = layoutFor(testInfo) === "compact" ? '[data-component="AppBar"]' : '[data-component="NavBrand"]:visible';
+    const mark = page.locator(home).locator('[data-component="CofferMark"]');
     await expect(mark).toBeVisible();
     await page.getByRole("radio", { name: "Dark" }).check();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

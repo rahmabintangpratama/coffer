@@ -24,6 +24,10 @@ async function closeViewer(page: Page, name: string): Promise<void> {
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   await expect(row(page, name)).toBeFocused();
+  // The browser hands focus back at once; the list focuses the row again a frame after its next render, where the
+  // selection moves too (AC-50.8). Focusing another row before that frame would be undone by it.
+  if ((page.viewportSize()?.width ?? 0) >= 768) await expect(row(page, name)).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
 }
 
 test.describe("preview", () => {

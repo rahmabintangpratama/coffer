@@ -162,11 +162,11 @@ test.describe("the settings do what they say", () => {
 });
 
 test.describe("About (AC-100.3)", () => {
-  test("shows the version, the origin, the MIT text and the IBM Plex credit", async ({ page, baseURL }) => {
+  test("shows the version, one source link, the MIT text and the IBM Plex credit, and nothing else", async ({ page, baseURL }) => {
     await enterApp(page, "/settings/about");
     const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
     await expect(page.getByText(`Coffer ${version}`, { exact: true })).toBeVisible();
-    await expect(page.getByText(new URL(baseURL ?? "").origin)).toBeVisible();
+    for (const gone of [new URL(baseURL ?? "").origin, "App origin", "Source code"]) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
     // M11: a link to the source, and the license text closed until asked for.
     const source = page.getByRole("link", { name: "github.com/rahmabintangpratama/coffer" });
     await expect(source).toHaveAttribute("href", "https://github.com/rahmabintangpratama/coffer");
