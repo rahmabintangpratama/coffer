@@ -4,15 +4,33 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+Continue an upload that a reload cut off.
+
 ### Added
 
-- An upload cut off by a reload is kept for 7 days. The transfer panel offers to continue it: choose the same file again and only the missing parts are sent, or discard it.
+- An upload cut off by a reload is paused, and the transfer panel offers to continue it: choose the same file again (same name, size and modified time) and only the missing parts are sent, or discard it.
+- A paused upload is kept for 7 days, counted from when it started. After that Coffer discards it the next time you unlock or connect that bucket, and says so.
 
 ### Changed
 
-- A reload no longer cancels unfinished uploads. Uploads cut off by an earlier version are cancelled once, with a notice.
-- The deploy guide suggests a bucket lifecycle rule that aborts unfinished uploads after 7 days.
+- A reload no longer cancels unfinished uploads. Uploads cut off by a version without this feature are cancelled once, with a notice.
 - AWS keys limited by a policy need `s3:ListMultipartUploadParts` to continue an upload.
+- The [deploy guide](docs/deploy/README.md#abort-unfinished-uploads) suggests a bucket lifecycle rule that aborts unfinished uploads after 7 days. It removes parts that Coffer cannot, for example after you clear the browser's data. Coffer does not set the rule, and a shorter one removes uploads Coffer still offers to continue.
+
+### Included since 0.1.4
+
+- A missing file is a 404 that is not cached, which ends the blank page a deployment could cause.
+- If the app does not start, the page says so, offers `Reload` and says how to clear cached files without losing saved connections.
+
+### Known gaps
+
+- Continuing an upload was checked by hand on Cloudflare R2 only, in Chrome on macOS. Other providers are not tested, apart from the RustFS test server.
+- Not tested in Safari: whether a download started during an upload makes the upload fail.
+- The lifecycle rule was not checked on any provider.
+- The latest [security review](docs/security-audit-0.1.1-delta.md) is of 0.1.1 and does not cover this feature.
+- The gaps listed under 0.1.0 still apply.
 
 ## [0.1.4] - 2026-11-29
 
@@ -187,7 +205,8 @@ Changed and Fixed are relative to the builds that could be tried before this rel
 
 See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
-[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...v0.1.2

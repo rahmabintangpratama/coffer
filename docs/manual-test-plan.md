@@ -103,8 +103,8 @@ Use the provider's section for step 1 and the key. Open Coffer in a private wind
 | core-18 | Try a wrong region (where the provider has regions) and a wrong bucket name. | A clear message ("Bucket not found" or "Bucket not found in this region") with a button to fix it. No raw error text. | | |
 | core-19 | With the browser's developer tools open on **Network**, preview the picture (grid view) and download `small-1kb.txt`. Select each request whose address has `X-Amz-Signature`. | The preview shows, the download saves, and each response has `Cache-Control: no-store`. If a request fails with a signature or "not implemented" error, note the provider's message: it does not accept the override. | | |
 
-| core-20 | Start uploading `large-200mib.bin`. When the progress is past a quarter, reload the page. Connect the same bucket again (or unlock). In the transfer panel choose **Choose file** and pick the same file. | The panel opens by itself with "Upload paused when the page reloaded". The upload continues from where it stopped, not from zero, and the file shows 200.0 MiB. If it ends in an error or starts again from zero, note the provider's answer to the `uploadId` requests. | | |
-| core-21 | Cut off the same upload again and choose **Discard**. Look at the bucket's incomplete uploads (console or command line, where the provider shows them). | The paused row goes. No incomplete upload and no object is left. | | |
+| core-20 | Start uploading `large-200mib.bin`. When the progress is past a quarter, reload the page. Connect the same bucket again (or unlock). In the transfer panel choose **Choose file** and pick the same file. | The panel opens by itself with "Upload paused when the page reloaded". The upload continues from where it stopped, not from zero, and the file shows 200.0 MiB. If it ends in an error or starts again from zero, note the provider's answer to the `uploadId` requests. | R2: Pass | Owner, reported 2026-11-30, Chrome on macOS. Not tested on other providers. |
+| core-21 | Cut off the same upload again and choose **Discard**. Look at the bucket's incomplete uploads (console or command line, where the provider shows them). | The paused row goes. No incomplete upload and no object is left. | R2: Pass | Owner, reported 2026-11-30, Chrome on macOS. Not tested on other providers. |
 
 ### Resume after a reload (core-20, core-21)
 
@@ -113,11 +113,13 @@ Resume reads the parts the provider holds (`ListParts`) and needs the `ETag` hea
 | Provider | `ListParts` and resume | Lifecycle rule to abort unfinished uploads |
 |---|---|---|
 | RustFS (test fixture) | Verified: paging and `NoSuchUpload` (`tests/integration/capabilities.test.ts`), resume (`tests/integration/upload.test.ts`, `tests/e2e/upload.spec.ts`) | Not checked |
-| Cloudflare R2 | Not checked | Documented default of 7 days, not checked |
+| Cloudflare R2 | Verified by hand: core-20 and core-21 passed (owner, reported 2026-11-30, Chrome on macOS) | Documented default of 7 days, not checked |
 | Backblaze B2 | Not checked | Not checked |
 | Wasabi | Not checked | Not checked |
 | Amazon S3 | Not checked | Not checked |
 | DigitalOcean Spaces | Not checked | Not checked |
+
+**Download during an upload in Safari ([OQ-46](open-questions.md#oq-46-webkit-cancels-requests-under-way-when-a-page-reloads-or-a-download-starts-browser-message-allowlisted)): not tested** (2026-11-30). To check it, start a large upload in Safari, download a file while it runs, and see that the upload ends as Done.
 
 ### Signed no-store override (core-19)
 
@@ -148,7 +150,7 @@ Setup:
 
 ### B1a. Resume on R2: core-20 and core-21 (about 10 minutes)
 
-These two decide whether resume is released as 0.2.0. They need the deployed build (0.1.4 or later holds the code), Chrome on a computer, the R2 connection of B1 with a key that can write, the CORS rule Coffer shows (it exposes `ETag`), and `large-200mib.bin` from [Before you start](#before-you-start). A 200 MiB file is 25 parts of 8 MiB. Uploading it twice, in part, takes a few minutes; do not create the file again between steps, because its modified time must stay the same.
+These two decided the release of resume as 0.2.0: both passed on R2 in Chrome on macOS (owner, reported 2026-11-30). To run them again, you need the deployed build (0.1.4 or later holds the code), Chrome on a computer, the R2 connection of B1 with a key that can write, the CORS rule Coffer shows (it exposes `ETag`), and `large-200mib.bin` from [Before you start](#before-you-start). A 200 MiB file is 25 parts of 8 MiB. Uploading it twice, in part, takes a few minutes; do not create the file again between steps, because its modified time must stay the same.
 
 **Prepare**
 

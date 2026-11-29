@@ -4,7 +4,7 @@ Coffer is a file manager for S3-compatible object storage that runs entirely in 
 
 ## Status
 
-**Alpha. The current version is 0.1.4.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
+**Alpha. The current version is 0.2.0.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
 
 ## How it works
 
@@ -25,7 +25,7 @@ In this version (see the [product spec](docs/product-spec.md#release-plan)):
 - Connect with 21 provider presets (one of them a generic option with your own endpoint), with a connection test that explains what failed
 - Browse folders in list or grid view (with image thumbnails), with sorting, a name filter for the current folder and a search across the whole bucket
 - Upload files and folders, with multipart uploads and a transfer panel
-- Continue an upload cut off by a reload, by choosing the same file again (not released yet)
+- Continue an upload cut off by a reload, within 7 days by choosing the same file again
 - Download, and preview images, video, audio, PDF, text and code, SVG, Markdown and HTML (as source, with an optional sandbox)
 - Rename, move, copy and delete, with Trash and Undo
 - Share links (presigned URLs with an explicit expiry)
