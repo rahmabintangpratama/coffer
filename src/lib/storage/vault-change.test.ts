@@ -186,6 +186,7 @@ const BEFORE_THE_COMMIT: readonly (readonly [string, () => void])[] = [
   ["sealing the second record", () => { failCall("encrypt", 2); }],
   ["reading a new record back", () => { failCall("decrypt", 4, new DOMException("injected", "OperationError")); }],
   ["reading the records again inside the swap", () => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with the store it was called on
     const getAll = IDBObjectStore.prototype.getAll;
     let calls = 0;
     vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (this: IDBObjectStore, ...args) {

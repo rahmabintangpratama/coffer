@@ -7,6 +7,7 @@ import type { ConnectionSummary, JournalEntry } from "@/lib/types";
 import type { ConnectionTools } from "./connection-tools-types";
 
 const TestConnectionDialog = lazy(() => import("./ConnectionTools"));
+import { RemovalSummary } from "./RemovalSummary";
 import { RevealDialog } from "./RevealDialog";
 
 /** What Remove needs from the app (OQ-37, C-55); the page owns only the dialogs. */
@@ -79,15 +80,6 @@ export function ConnectionsSettings({ active, saved, removal, tools, onRemoved, 
 
   const blocked = step?.kind === "blocked" ? step : null;
   const confirming = step?.kind === "confirm" ? step : null;
-  const counts = confirming
-    ? [
-        confirming.plan.transfers > 0 ? t("conn.removeTransfers", { count: confirming.plan.transfers }) : null,
-        confirming.plan.uploads > 0 ? t("conn.removeUploads", { count: confirming.plan.uploads }) : null,
-        confirming.plan.starred > 0 ? t("conn.removeStarred", { count: confirming.plan.starred }) : null,
-        confirming.plan.recent > 0 ? t("conn.removeRecent", { count: confirming.plan.recent }) : null,
-      ].filter((line): line is string => line !== null)
-    : [];
-
   return (
     <section data-component="ConnectionsSettings" aria-labelledby="connections-title">
       <h2 id="connections-title" className="text-lg font-semibold">{t("set.connectionsLabel")}</h2>
@@ -170,12 +162,7 @@ export function ConnectionsSettings({ active, saved, removal, tools, onRemoved, 
       </Dialog>
 
       <Dialog open={confirming !== null} onClose={() => { if (!busy) setStep(null); }} title={t("conn.removeTitle", { name: confirming?.connection.name ?? "" })} closeLabel={t("act.close")}>
-        <p className="text-base">{t("conn.removeBody")}</p>
-        <ul className="mt-3 list-disc pl-5 text-base">
-          <li>{t("conn.removeKeys")}</li>
-          {counts.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-        <p className="mt-3 text-sm text-fg-muted">{t("conn.removeKeep")}</p>
+        {confirming && <RemovalSummary plan={confirming.plan} />}
         <div className="mt-6 flex flex-col-reverse gap-2 @md:flex-row @md:justify-end">
           <Button variant="secondary" disabled={busy} onClick={() => { setStep(null); }}>{t("act.cancel")}</Button>
           <Button variant="danger" loading={busy} onClick={() => { if (confirming) void confirmRemove(confirming.connection); }}>

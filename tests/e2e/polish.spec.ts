@@ -190,6 +190,11 @@ test("AC-101.8 a saved connection the passphrase cannot open is named, and remov
   await expect(dialog.getByRole("alert")).toContainText(broken, { timeout: 15_000 });
   expect(serious(await axeViolations(page))).toEqual([]);
   await dialog.getByRole("button", { name: "Remove this connection" }).click();
+  // Nothing goes before the confirmation (AC-102.5).
+  await expect(dialog.getByText("Its saved keys")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  expect(serious(await axeViolations(page))).toEqual([]);
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   // Removing the open connection ends its session; either way the change can then be made.
   const unlock = page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ });
   await expect(unlock.or(dialog.getByRole("button", { name: "Change it" })).first()).toBeVisible({ timeout: 15_000 });

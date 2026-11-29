@@ -653,7 +653,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-101.6 Given any step, Then neither passphrase is logged or stored.
 - AC-101.9 Given a lock during a change (auto-lock, `Lock now` or another tab), Then before the swap has started the change stops and the old passphrase stays; once it has started the change completes. Either way Coffer stays locked.
 - AC-101.7 Given no saved connection, Then `Change passphrase` is disabled with the reason.
-- AC-101.8 Given a saved connection that the current passphrase cannot open, Then the change is refused, the message names it and offers `Remove this connection` (AC-102.5; not while it has an unfinished move) and `Cancel`; after a removal the change can be made (C-74).
+- AC-101.8 Given a saved connection that the current passphrase cannot open, Then the change is refused, the message names it and offers `Remove this connection` and `Cancel`. `Remove this connection` first shows the confirmation of AC-102.5 with `Cancel` focused; only its `Remove` removes, and the second click of a double click does not. While the connection has an unfinished move, a message says so instead. After a removal the change can be made (C-74, D-53).
 
 **Screens:** `S50_SettingsList`, `S51_SettingsSecurity`
 

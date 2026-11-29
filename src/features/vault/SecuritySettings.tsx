@@ -7,7 +7,7 @@ import { storedReport, type StoredReport } from "@/lib/storage/forget";
 import { webLocksAvailable } from "@/lib/storage/locks";
 import { vault } from "@/lib/storage/vault";
 import type { Settings } from "@/lib/types";
-import { ChangePassphraseDialog, type RemoveConnection } from "./ChangePassphraseDialog";
+import { ChangePassphraseDialog, type Removal } from "./ChangePassphraseDialog";
 import { ForgetDialog } from "./ForgetDialog";
 import { LockDialog } from "./LockDialog";
 
@@ -23,11 +23,11 @@ export interface SecuritySettingsProps {
   /** The passphrase was changed here: the app tells the other tabs and says so. */
   onPassphraseChanged: () => void;
   /** Take out a connection that stands in the way of a change. */
-  onRemoveConnection: RemoveConnection;
+  removal: Removal;
 }
 
 /** The Security page (FR-101): auto-lock choices, Lock now, Change passphrase, What's stored on this device and Forget this device. */
-export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLock, onForget, onPassphraseChanged, onRemoveConnection }: SecuritySettingsProps) {
+export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLock, onForget, onPassphraseChanged, removal }: SecuritySettingsProps) {
   const [changing, setChanging] = useState(false);
   // Undefined while it is being counted, null when it could not be.
   const [report, setReport] = useState<StoredReport | null | undefined>(undefined);
@@ -114,7 +114,7 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
         <Button ref={forgetButton} variant="danger-tonal" onClick={() => { setForgetting(true); }} className="mt-2">{t("sec.forget.btn")}</Button>
       </div>
 
-      <ChangePassphraseDialog open={changing} onClose={() => { setChanging(false); }} onChanged={onPassphraseChanged} onRemove={onRemoveConnection} />
+      <ChangePassphraseDialog open={changing} onClose={() => { setChanging(false); }} onChanged={onPassphraseChanged} removal={removal} />
       <LockDialog open={locking} onClose={() => { setLocking(false); }} onConfirm={onLock} />
       <ForgetDialog open={forgetting} onClose={() => { setForgetting(false); }} onForget={onForget} returnFocusRef={forgetButton} />
     </section>

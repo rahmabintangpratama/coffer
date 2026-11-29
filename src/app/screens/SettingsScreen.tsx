@@ -87,11 +87,15 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
             savedCount={saved.length}
             onLock={() => { lockNow("manual"); }}
             onForget={forgetThisDevice}
-            onRemoveConnection={async (target) => {
-              if ((await connectionRemoval.inspect(target)).unfinished.length > 0) return "blocked";
-              await connectionRemoval.remove(target);
-              afterRemoval(target);
-              return "removed";
+            removal={{
+              inspect: connectionRemoval.inspect,
+              remove: async (target) => {
+                // Asked again: a move may have been cut off since the confirmation was read.
+                if ((await connectionRemoval.inspect(target)).unfinished.length > 0) return "blocked";
+                await connectionRemoval.remove(target);
+                afterRemoval(target);
+                return "removed";
+              },
             }}
             onPassphraseChanged={() => {
               passphraseChanged();
