@@ -299,18 +299,75 @@ Total: 35 days plus buffer. Every MVP FR in the product spec appears in at least
 
 ---
 
-## M12: Resume after reload and smaller first screen (v1, about 4 days)
+## M12: Resume after reload and smaller first screen (v1)
 
-**Requirements:** FR-42 (AC-42.1 to AC-42.4). Not started; not part of MVP or M11.
+Two milestones that ship apart, in the order the owner picks ([open decisions](#m12-open-decisions)): **M12a**, resume of an upload cut off by a reload (FR-42), and **M12b**, ICU messages compiled at build time. Planned 2026-11-29; not started. Each step is one signed commit with its tests, and spec, technical spec and decision log come first.
 
-**Deliverables and estimate**
-- Orchestrator resume path in `lib/s3/upload.ts`: `ListParts` reconciliation (paged, the provider is the source of truth), upload the missing parts, complete; `NoSuchUpload` restarts from zero (technical-spec 7). 1 day.
-- Replace abort-on-load (C-43) with a `needsFile` task: "Upload paused when the page reloaded" with `Choose file` and `Discard`, the name, size and modified-time match with a refusal on a mismatch, after unlock, under the upload's Web Lock. The `uploads` record keeps `size` but not the modified time: add `lastModified` as an optional field (a record without it can only be discarded). Remove connection and Forget keep aborting stored uploads. 1 day.
-- Unit tests with a fake client, integration against the fixture (resume a part-way upload, changed file, aborted at the provider), e2e for reload, resume and Discard, axe on the panel; spec, technical-spec 7, C-43 and README updates. 1 day.
+### M12a: resume an upload after a reload (FR-42, about 3 days)
 
-**Also in M12: precompile the ICU messages** (first-screen budget). Compile the copy groups to ICU ASTs at build time (`scripts/vite/copy-groups.ts`) so `intl-messageformat`'s parser is not shipped; estimated saving about 8 to 10 KiB of the Unlock screen's JavaScript. Check plural and select messages with the existing i18n tests and `tests/e2e/first-load.spec.ts`. About 1 day.
+**What changes for the person.** Today a reload aborts every stored multipart upload and the panel says to start again (C-43). After M12a the panel shows `Upload paused when the page reloaded` (`upl.resume.*`, already in `design/copy.en.json`, screen `T13_Transfers`) with `Choose file` and `Discard`. The same file uploads only its missing parts; another file is refused; Discard aborts at the provider.
 
-**Risks:** providers that page or order `ListParts` differently (add to the compatibility matrix); a CORS rule without `ETag` exposed.
+**Acceptance criteria** (FR-42 as written, plus what the plan needs; final wording goes into the spec before code):
+
+| AC | Given / Then |
+|---|---|
+| AC-42.1 | An upload cut off by a reload shows, after unlock, as paused with `Choose file` and `Discard`, the name and how far it got (`upl.resume.body`: part {part} of {total}). |
+| AC-42.2 | The same file (name, size and modified time match the record) uploads only the parts the provider does not have, as listed by `ListParts` (paged), then completes. |
+| AC-42.3 | A file whose name, size or modified time differs is refused with the reason, and nothing is sent. |
+| AC-42.4 | `Discard` aborts the multipart upload at the provider and deletes the record. |
+| AC-42.5 (new) | The provider no longer has the upload (`NoSuchUpload`, a lifecycle rule): the file starts again from part 1 and the panel says so. |
+| AC-42.6 (new) | A paused upload waits for an unlock; it is resumed under its Web Lock, so two tabs never run it at once; Remove connection and Forget this device still abort it. |
+| AC-42.7 (new) | A record written before M12a has no modified time: it can only be discarded, and the panel says why. |
+
+**Steps**
+
+| Step | Files | Tests |
+|---|---|---|
+| 1. Spec, technical spec 7, decision log (replaces C-43), copy additions (`upl.resume.discard`, `mismatch`, `restarted`, `legacy`) | `docs/*`, `src/lib/i18n/copy.additions.en.json` | `pnpm copy:check` |
+| 2. Record the file's modified time; an optional field, no schema step | `lib/storage/db.ts` (`UploadRecord.lastModified?`), `lib/s3/upload.ts` (`UploadRecord`, the body's `lastModified`) | storage test: a record with and without it |
+| 3. Resume path of the orchestrator: `ListParts` with pagination, check each listed part's size against the stored part size, upload the rest through the shared pool, `CompleteMultipartUpload` with every part in order; `NoSuchUpload` starts over | `lib/s3/upload.ts`, `lib/s3/index.ts` | unit tests with a fake client: paging, missing parts only, a short or extra part refused, `NoSuchUpload`, abort, progress counted from the parts already there |
+| 4. Paused tasks instead of abort-on-load: read the records after unlock, show them for a connection that reaches the same endpoint and bucket (D-41, as for the journal), Choose file, Discard | `app/abortOnLoad.ts` (becomes the loader of paused tasks), `features/transfers/*` | component tests for each state (paused, mismatch, legacy, restarted, failed), keyboard, axe |
+| 5. Integration against the fixture: start a multipart upload, stop after two parts, resume with the same bytes, check the object; changed file; upload aborted at the provider; RustFS `ListParts` added to `capabilities.test.ts` | `tests/integration/*` | integration |
+| 6. E2E: reload during a 40 MiB upload, Choose file, the object's bytes match; another file refused; Discard leaves no multipart upload (`ListMultipartUploads` empty); at 375 and 1440 with axe; the WebKit and Firefox runs in CI | `tests/e2e/upload.spec.ts` | e2e |
+| 7. Docs: README, manual test plan row for providers (`ListParts` paging and order, `ETag` exposed), release notes | `docs/*`, `README.md` | none |
+
+**Risks**
+
+- `ListParts` pages at 1,000 parts and providers differ in order and in what they return; the orchestrator sorts by part number and refuses gaps it cannot fill. Add a matrix row per provider.
+- `CompleteMultipartUpload` needs every part's `ETag`; the stored ETags and the listed ones must agree, and the CORS rule must expose `ETag` (it does today).
+- Same name, size and modified time do not prove the same content. The AC accepts that; a content check is an open decision.
+- Mobile Safari suspends background tabs; a paused upload is the normal state there, so the paused row must be easy to finish.
+- A record of a memory-only connection is matched by endpoint and bucket only; a person with two connections to one bucket sees it under both.
+- OQ-46: in WebKit a download started during a resumed upload may cancel a part request; the part retry should cover it, to be shown in the e2e.
+
+**Bundle.** All of it is in lazy chunks: the S3 chunk gains `ListPartsCommand` and the resume path (estimate under 2 KiB gzip), the transfers chunk the paused row. The initial entry (83.9 of 90 KiB) and the first screen of Welcome and Unlock do not change; `pnpm size:check` and `first-load.spec.ts` show it.
+
+### M12b: compile the ICU messages at build time (about 1 day)
+
+**What changes.** Nothing a person sees. The copy groups are compiled to ICU message ASTs at build time (`scripts/vite/copy-groups.ts`), and `intl-messageformat` formats ASTs, so its message parser is not shipped.
+
+**Acceptance criteria** (new, for the technical spec): every key formats to the same text from its compiled AST as from its source string, plurals and selects included; the initial bundle holds no ICU parser; the first-screen numbers drop and are recorded.
+
+**Steps**
+
+| Step | Files | Tests |
+|---|---|---|
+| 1. Compile each group to ASTs in the Vite plugin, with `@formatjs/icu-messageformat-parser` at build time only | `scripts/vite/copy-groups.ts`, `src/lib/i18n/messages.ts`, `index.ts` | unit: every key of the merged copy formats the same from AST and source, with sample values for each argument |
+| 2. Keep the parser out of the bundle (the parser-free build that `intl-messageformat` documents for precompiled messages, through a resolve alias) | `vite.config.ts`, `vitest.config.ts` | `size:check` gains a rule: no parser module in the initial chunks (proved red by removing the alias) |
+| 3. Measure and record: `pnpm size:check`, `first-load.spec.ts`, Lighthouse | `docs/technical-spec.md` 14, release checklist G-2 | first-load spec, Lighthouse |
+
+**Risks.** The parser-free entry and the AST format must match the installed `intl-messageformat` version (12.2.0); an upgrade can break the build, so the unit test of step 1 guards it. A message that only fails to parse at build time now fails the build, which is wanted. The saving is an estimate (8 to 10 KiB gzip of Welcome and Unlock); it is measured, not assumed.
+
+**Bundle.** Expected: the initial entry and the Welcome and Unlock first screens lose the parser (estimate 8 to 10 KiB gzip); each copy group chunk grows a little, as ASTs are larger than strings. To be measured in step 3.
+
+### M12 open decisions
+
+1. **Order:** M12a first (a v1 feature) or M12b first (small, lowers the first screen)? Recommended: M12b first, it is a day and has no product risk.
+2. **Version:** M12a as 0.2.0 (the first v1 feature) or 0.1.x? Recommended: 0.2.0.
+3. **Choosing the file again:** always `Choose file` (every browser, as AC-42.1 says), or also keep a file handle in IndexedDB where the File System Access API exists (Chromium only), so a resume needs no picker? Recommended: always `Choose file`; a stored handle is a new storage location and a Chromium-only path.
+4. **Content check:** name, size and modified time only (the AC), or also compare the first part's MD5 with its `ETag` where the provider's ETag is a plain MD5? Recommended: the AC only, and record the limit.
+5. **How long a paused upload is kept:** until Discard, or aborted by Coffer after a number of days (each paused upload costs storage at the provider)? Recommended: 7 days, matching the lifecycle rule Coffer recommends, then aborted at the next unlock with a notice.
+6. **Folder uploads:** a folder upload cut off by a reload resumes file by file (one `Choose file` each), or with one folder pick that matches files by relative path? Recommended: file by file in M12a; a folder pick later.
 
 ---
 
@@ -346,7 +403,7 @@ Opened after the tag `v0.1.1`. All items but M12 are built (2026-11-29, [D-54](o
 | SE-10: say that the passphrase was not changed | A note on the Unlock screen when a lock stopped a change before the swap. It holds no passphrase | AC-101.9, [0.1.1 delta audit](security-audit-0.1.1-delta.md) section 4 | storage and component tests; two-tab e2e |
 | SE-9: sweep orphan upload and journal rows | On unlock, delete rows of connections that no longer exist. Rows of a memory-only connection have no saved record and must survive; a row of a running transfer or operation (its Web Lock held) is left alone | AC-11.4, [0.1.1 delta audit](security-audit-0.1.1-delta.md) section 4 | storage tests with a removed, a memory-only and a running case |
 | More space under the search hint | Between the Enter hint and the filter chips, with tokens; the chips still do not move on focus | AC-23.11 | `tests/e2e/search-all.spec.ts` at 375 and 1440 |
-| M12: resume upload and ICU precompile | As described in M12 above | FR-42 | as in M12 |
+| M12: resume upload and ICU precompile | Planned as M12a and M12b above | FR-42 | as in M12 |
 
 **Plan (2026-11-29, [D-54](open-questions.md#decisions-made-on-the-owners-behalf)).** In this order, one signed commit per item, each with its tests.
 
