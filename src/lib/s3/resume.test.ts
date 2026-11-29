@@ -109,6 +109,22 @@ describe("AC-42.2 only the missing parts are sent", () => {
     expect(sent()).toEqual([3, 5]);
   });
 
+  it.each([["goes backwards", ["2", "1", "2", "1"]], ["stands still", ["2", "2", "2"]], ["is not a number", ["x", "y", "z"]]])("SE-8 stops reading when the marker %s", async (_what, markers) => {
+    const { client, calls } = fake({
+      ListParts: (_input, call) => (call > markers.length ? { Parts: [], IsTruncated: false } : { Parts: there(1), IsTruncated: true, NextPartNumberMarker: markers[call - 1] }),
+    });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(calls.filter((call) => call.name === "ListParts").length).toBeLessThanOrEqual(2);
+  });
+
+  it("SE-8 stops reading once the marker is past the last part of the file", async () => {
+    const { client, calls } = fake({
+      ListParts: (_input, call) => (call > 20 ? { Parts: [], IsTruncated: false } : { Parts: [], IsTruncated: true, NextPartNumberMarker: String(call) }),
+    });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(calls.filter((call) => call.name === "ListParts")).toHaveLength(5);
+  });
+
   it("sends again a part of the wrong size and ignores one the file has no place for", async () => {
     const { client, calls, sent } = fake({
       ListParts: () => ({ Parts: [...there(1), { PartNumber: 2, ETag: '"short"', Size: 100 }, { PartNumber: 3, ETag: undefined, Size: 8 * MIB }, ...there(9)], IsTruncated: false }),

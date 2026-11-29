@@ -266,18 +266,23 @@ export class DifferentFileError extends Error {
 export const sameFile = (record: Pick<UploadRecord, "size" | "file">, file: Pick<UploadBody, "size" | "name" | "lastModified">): boolean =>
   record.file !== undefined && file.size === record.size && file.name === record.file.name && file.lastModified === record.file.lastModified;
 
-/** Every part the provider has for an upload, page by page. */
-async function listedParts(client: S3Client, record: UploadRecord, signal: AbortSignal): Promise<{ number: number; size: number; etag: string }[]> {
+/**
+ * The parts the provider has for an upload, page by page, up to the file's last part. Reading goes on only while the
+ * marker rises, so a list that loops ends after at most one request per part; what was not read is sent again.
+ */
+async function listedParts(client: S3Client, record: UploadRecord, count: number, signal: AbortSignal): Promise<{ number: number; size: number; etag: string }[]> {
   const parts: { number: number; size: number; etag: string }[] = [];
   let marker: string | undefined;
+  let reached = 0;
   for (;;) {
     const page = await client.send(
       new ListPartsCommand({ Bucket: record.bucket, Key: record.key, UploadId: record.uploadId, ...(marker === undefined ? {} : { PartNumberMarker: marker }) }),
       { abortSignal: signal },
     );
     for (const part of page.Parts ?? []) if (part.PartNumber !== undefined && part.ETag !== undefined) parts.push({ number: part.PartNumber, size: part.Size ?? -1, etag: part.ETag });
-    // A page that says there is more without saying from where would loop for ever.
-    if (page.IsTruncated !== true || page.NextPartNumberMarker === undefined || page.NextPartNumberMarker === marker) return parts;
+    const next = Number(page.NextPartNumberMarker);
+    if (page.IsTruncated !== true || !Number.isInteger(next) || next <= reached || next >= count) return parts;
+    reached = next;
     marker = page.NextPartNumberMarker;
   }
 }
@@ -304,7 +309,7 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
   try {
     const noted = new Map(record.parts.map((part) => [part.partNumber, bare(part.etag)]));
     const there = new Map<number, string>();
-    for (const part of await listedParts(client, record, stop.controller.signal)) {
+    for (const part of await listedParts(client, record, count, stop.controller.signal)) {
       if (part.number >= 1 && part.number <= count && part.size === sizeOf(part.number) && noted.get(part.number) === bare(part.etag)) there.set(part.number, part.etag);
     }
     const done: CompletedPart[] = [...there].map(([number, etag]) => ({ PartNumber: number, ETag: etag }));
