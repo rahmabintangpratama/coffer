@@ -44,8 +44,9 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-1.2 Given saved connections exist, When the app opens, Then the person lands on Unlock (FR-9), not Welcome.
 - AC-1.3 Given a 1440 px viewport, When Welcome is shown, Then a sample file list appears at the right; at 375 px it does not and no horizontal scroll occurs at 360 px. (The list is not built in the MVP, [D-30](open-questions.md#decisions-made-on-the-owners-behalf); the no-scroll part applies.)
 - AC-1.4 Given the app is served under a path, or under a path of a `*.github.io` host, Then Welcome and Unlock show a warning that cannot be dismissed: other sites on the address can read the encrypted data Coffer saves, with a link to the deploy guide ([C-62](open-questions.md#owner-confirmed-decisions)).
+- AC-1.5 Given the app does not start (a script of it does not load, or nothing has appeared after 8 seconds), Then the page says `Coffer didn’t start`, offers `Reload` and says how to clear cached files without losing saved connections. It never shows once the app has appeared, and it goes when a slow app arrives ([ADR-012](adr/ADR-012-no-spa-fallback.md)).
 
-**States:** success only.
+**States:** success, and the failed start of AC-1.5.
 **Edge cases:** the provider count in `ob.factProviders` comes from the number of presets in `providers.json`.
 **Screens:** `O10_Welcome`
 

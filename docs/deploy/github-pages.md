@@ -1,7 +1,7 @@
 # Deploy Coffer to GitHub Pages (degraded)
 
 - **Purpose:** host Coffer on GitHub Pages, and know what it costs.
-- **Last updated:** 2026-11-28
+- **Last updated:** 2026-11-29
 - **Source files:** `.github/workflows/pages.yml`, `scripts/vite/deploy.ts`
 - **Related:** [all targets](README.md), [ADR-010](../adr/ADR-010-deploy-portability.md)
 
@@ -22,6 +22,7 @@
 | `Strict-Transport-Security` | Not under your control: you cannot set its lifetime or `includeSubDomains`. Turn on **Enforce HTTPS**. |
 | Content-Security-Policy | Weaker. It applies from the `meta` element on, and the PDF worker, which gets its policy only from headers, runs without one. |
 | `Referrer-Policy: no-referrer` | Kept, as a `meta` element. |
+| 404 pages | The build's `404.html` is served for unknown addresses, also under `assets/`. GitHub sets how long it is cached. |
 | Cache rules | **Lost.** Hashed files are not cached for a year; GitHub's own cache lifetime applies. |
 | `pnpm headers:check --url` | Fails, as expected. |
 

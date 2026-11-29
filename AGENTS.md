@@ -61,10 +61,10 @@ Package manager: **pnpm** 12 with Node 22 only (`engines` is `>=22 <23` and `eng
 | Install the git hooks (runs by itself after `pnpm install`) | `pnpm prepare` |
 | Check the bundle budgets and that the lazy libraries (pdf.js, Markdown, DOMPurify) are outside the initial bundle, and the entry limit of 90 KiB (after `pnpm build`; the first-screen total is in `tests/e2e/first-load.spec.ts`) | `pnpm size:check` |
 | Break the initial bundle down by package and folder (writes `bundle-stats.json`, which is ignored) | `pnpm size:analyze` |
-| Check that `dist/` holds only the C-22 allowlist, `index.html` and hashed `assets/` (after `pnpm build`) | `pnpm dist:check` |
+| Check that `dist/` holds only the C-22 allowlist, `index.html`, the 404 pages and hashed `assets/` (after `pnpm build`) | `pnpm dist:check` |
 | Check a live deployment on any host against the header spec (give the path of a subpath deployment) | `pnpm headers:check --url <deployed-url>` |
-| Write the host configurations from `deploy/headers.json` | `pnpm deploy:build` |
-| Check the committed host configurations match `deploy/headers.json` and keep the opener policy | `pnpm deploy:check` |
+| Write the host configurations from `deploy/headers.json`, and `public/theme-init.js` from `scripts/boot/` | `pnpm deploy:build` |
+| Check the committed host configurations and the boot script match their sources, and keep the opener policy | `pnpm deploy:check` |
 | Header and app specs against `dist/` behind nginx, Caddy or a header-less server (`COFFER_DEPLOY_HOST`, `COFFER_BASE`; needs Docker and the S3 fixture) | `pnpm test:deploy` |
 | Lighthouse (mobile profile) on Welcome, Unlock and Files against the budgets in `scripts/lighthouse/budgets.ts`; builds and serves `dist/` itself on port 4173 with gzip; needs the S3 fixture and Chromium | `pnpm lighthouse` |
 | Write `docs/contrast-report.md` from the real-browser contrast run (run `tests/e2e/contrast.spec.ts` in each engine first) | `pnpm contrast:report` |

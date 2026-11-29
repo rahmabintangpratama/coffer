@@ -19,6 +19,7 @@ Coffer is a static site. There is no server code, no Functions, no database and 
 | Package manager | pnpm 12, pinned in `package.json` (`packageManager`). `corepack enable` makes the pinned version run. |
 | Environment variables | `NODE_VERSION=22` only. No secrets. No `VITE_*` values are needed. |
 | Functions | None. Do not add a `functions/` directory. |
+| Missing files | The build writes `dist/404.html` and `dist/assets/404.html`. With them Pages answers an unknown address with 404 and `no-store`, not with the app (ADR-012). |
 | Headers | The build writes `dist/_headers`, applied by Pages. It and `public/_headers` are generated from `deploy/headers.json` (`pnpm deploy:build`). |
 
 `pnpm build` runs `tsc --noEmit && vite build`, so a type error fails the deployment before anything is published.
@@ -85,7 +86,8 @@ Expected: `https://<project>.pages.dev: OK (headers match the spec on every path
 
 What it checks, on `/`, `/index.html`, `/theme-init.js`, `/favicon.svg`, a font under `/fonts/` and the main script under `/assets/`:
 
-- every response is `200`;
+- every response for these files is `200`;
+- `assets/does-not-exist.js`, asked with a new query each time, is a `404`, is not an HTML page and is not cacheable (no `immutable`, no `max-age` over 600);
 - the `Content-Security-Policy` has exactly the directives in the technical spec (11.2), and none of `'unsafe-inline'`, `'unsafe-eval'`, `'wasm-unsafe-eval'` or `upgrade-insecure-requests`;
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` and `Strict-Transport-Security: max-age=63072000; includeSubDomains`;
 - `Cache-Control` is `no-cache` for `/`, `/index.html` and `/theme-init.js`, and `public, max-age=31536000, immutable` for `/assets/*`, `/fonts/*` and `/favicon.svg`.

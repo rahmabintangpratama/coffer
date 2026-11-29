@@ -35,9 +35,20 @@ Set `COFFER_BASE` when you build, for example `COFFER_BASE=/coffer/ pnpm build`.
 - Add the address to the CORS rule of every bucket.
 - Where the provider supports it, add a lifecycle rule to every bucket that aborts incomplete multipart uploads after 7 days ([below](#abort-unfinished-uploads)).
 - Saved connections belong to one origin: moving the site means saving them again.
+- Answer an address that is not a file with status 404, never with `index.html`, and let no cache keep that answer. Turn off any "single-page app" or rewrite-all setting.
 - Serve it over HTTPS. Browsers allow plain `http` only for `localhost`, and the encryption Coffer uses needs a secure context.
 - Turn off anything on the host that injects scripts or rewrites HTML (analytics, toolbars, minifiers). The policy blocks it and the console reports a violation.
 - Do not build with `VITE_COFFER_LOAD_ALL_CAP` or `VITE_COFFER_AUTOLOCK_TEST_MS` set: they are test switches.
+
+## Blank page after a deploy
+
+If Coffer shows a blank page, or `Coffer didn’t start`, right after a deployment:
+
+1. Reload while bypassing the cache: `Ctrl+Shift+R`, or `Cmd+Shift+R` on a Mac.
+2. If that does not help, clear the browser's **cached files** (in Safari, **Develop**, **Empty Caches**) and reload. Do not clear cookies or site data, and do not use `Forget this device`: both remove saved connections.
+3. Check the server: `pnpm headers:check --url <address>`. It fails if a missing asset is answered with a page or may be cached.
+
+The cause this project has seen is a host that answered a missing file under `assets/` with the app's page, which the browser then kept for a year ([ADR-012](../adr/ADR-012-no-spa-fallback.md)). The build now ships the 404 files that prevent it.
 
 ## Abort unfinished uploads
 
