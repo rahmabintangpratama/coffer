@@ -10,12 +10,14 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 - A page for recent files, with Clear recent (with Undo) and a remove button per file.
 - Search results say how old they are, with Refresh.
 - New is available on Home from tablet widths.
+- When a saved connection blocks a change of passphrase, it is named and can be removed there.
 
 ### Changed
 
-- The logo, the collapse button and a compact New button sit at the top of the sidebar and the rail on every page. One highlight marks the current page.
-- The search box reads "Search in {folder}" and says what Enter does while it has focus.
-- Typing never reads the bucket. A bucket under 5,000 files is read in the background after you connect, so its first search is instant.
+- The logo and the collapse button sit at the top of the sidebar and the rail on every page, with a compact New button under them on Home and Files. One highlight marks the current page, also More on a phone.
+- A new connection is named after its bucket.
+- The search box reads "Search in {folder}", and a line under it says what Enter does while it has focus.
+- Typing never reads the bucket. When Coffer already knows a bucket holds under 5,000 files, it reads the list ahead as you focus the search box, so the first search is instant.
 - Home shows five recent files.
 - After closing the viewer, the file you saw last is selected.
 - Less text on Security, Home, Starred, Storage, About and Connections.
