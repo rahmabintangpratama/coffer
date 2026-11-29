@@ -38,7 +38,6 @@ test("AC-80.1 and AC-80.3 starring from the menu lists the item with its folder;
   await chooseFromMenu(page, layout, "a.txt", "Add to starred");
   await expect(toast(page)).toContainText("Added 1 item to starred");
   await goToRoute(page, "/starred");
-  await expect(page.getByText("Saved in this browser. Starred items aren’t stored in your bucket.")).toBeVisible();
   const starred = page.locator('[data-component="StarredRow"]').filter({ hasText: "a.txt" });
   await expect(starred).toBeVisible();
   await expect(starred.getByText(`In ${E2E_BUCKET}/${folder}`)).toBeVisible();
@@ -106,7 +105,6 @@ test("AC-81.1 and AC-81.2 files opened in the viewer show in Recent on Home and 
   await goToRoute(page, "/");
   const recent = page.locator('[data-component="RecentSection"]');
   await expect(recent.getByRole("heading", { name: "Recent files" })).toBeVisible();
-  await expect(recent.getByText("Saved in this browser. Nothing is read from your bucket for this list.")).toBeVisible();
   const links = recent.getByRole("link");
   await expect(links).toHaveCount(2);
   await expect(links.first()).toContainText("b.txt");

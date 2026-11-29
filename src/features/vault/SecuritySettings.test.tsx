@@ -45,22 +45,22 @@ describe("AC-101.1 and AC-101.2 Security", () => {
     const { container, rerender } = render(<SecuritySettings {...props({ onAutoLock })} />);
     for (const label of ["5 minutes", "15 minutes", "30 minutes", "60 minutes", "Never"]) expect(screen.getByRole("radio", { name: label })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "15 minutes" })).toBeChecked();
-    expect(screen.queryByText(/Without auto-lock/)).toBeNull();
+    expect(screen.queryByText(/Anyone who uses this browser/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Never" }));
     expect(onAutoLock).toHaveBeenCalledWith(0);
     rerender(<SecuritySettings {...props({ autoLockMinutes: 0 })} />);
-    expect(screen.getByText(/Without auto-lock, anyone who opens this browser/)).toBeInTheDocument();
+    // One short note, not a banner (C-69).
+    expect(screen.getByText("Anyone who uses this browser can open your saved connections.").tagName).toBe("P");
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("What's stored lists the counts and says nothing leaves except to the provider", async () => {
-    render(<SecuritySettings {...props()} />);
-    const stored = await screen.findByText("2 connections · encrypted with your passphrase", { selector: "dd" });
-    expect(stored).toBeInTheDocument();
-    expect(screen.getByText("1 interrupted move")).toBeInTheDocument();
-    expect(screen.getByText("3 items · not encrypted")).toBeInTheDocument();
-    expect(screen.getByText("4 files · names only")).toBeInTheDocument();
+  it("What's stored says one sentence per item, without qualifiers, and once that stars and recent files stay here", async () => {
+    const { container } = render(<SecuritySettings {...props()} />);
+    expect(await screen.findByText("2 connections, encrypted with your passphrase.", { selector: "dd" })).toBeInTheDocument();
+    for (const sentence of ["1 interrupted move.", "3 items.", "0 unfinished uploads.", "4 files."]) expect(screen.getByText(sentence, { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getAllByText("Starred and recent items are stored only in this browser.")).toHaveLength(1);
     expect(screen.getByText("Coffer sends nothing to any server except your own storage provider.")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/names only|not encrypted|no file contents/);
   });
 
   it("AC-9.4 Lock now asks first, then locks", async () => {
@@ -176,7 +176,7 @@ describe("AC-11.4 and AC-102.1 Connections", () => {
   it("What's stored lists the upload state as well", async () => {
     render(<SecuritySettings {...props()} />);
     expect(await screen.findByText("Upload state")).toBeInTheDocument();
-    expect(screen.getByText("0 unfinished uploads · no file contents")).toBeInTheDocument();
+    expect(screen.getByText("0 unfinished uploads.")).toBeInTheDocument();
   });
 
   it("Forget that fails says so and Cancel is off while it works", async () => {
@@ -249,11 +249,13 @@ describe("FR-11 the switcher", () => {
 });
 
 describe("M11 Connections: add, test, edit and the row subtitle", () => {
-  it("describes each connection by provider and bucket, and says how it is kept", () => {
+  it("names each connection once, then its provider and how it is kept", () => {
     render(<ConnectionsSettings {...connectionProps({ saved: [two] })} />);
     const list = screen.getByRole("list", { name: "Connections" });
-    expect(within(list).getByText("Other S3-compatible · docs · Encrypted with your passphrase")).toBeInTheDocument();
-    expect(within(list).getByText("Other S3-compatible · photos · Not saved on this device")).toBeInTheDocument();
+    expect(within(list).getByText("Other S3-compatible · Encrypted with your passphrase")).toBeInTheDocument();
+    expect(within(list).getByText("Other S3-compatible · Not saved on this device")).toBeInTheDocument();
+    // The bucket is in the name; the second line does not say it again.
+    expect(within(list).getAllByText(/docs/)).toHaveLength(1);
     expect(screen.queryByText(/1 connection ·/)).toBeNull();
   });
 

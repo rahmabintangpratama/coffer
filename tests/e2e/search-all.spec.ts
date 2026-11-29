@@ -12,8 +12,8 @@ test.afterAll(() => { s3.destroy(); });
 const PASS = "correct horse battery staple";
 const rows = (page: Page) => page.locator('[data-component="FileRow"], [data-component="FileTile"], [data-component="FolderTile"]');
 const resultRows = (page: Page) => page.locator('[data-component="BucketSearch"] [data-component="FileRow"]');
-/** The pill's name at the top of the bucket: short on a phone, both scopes from 768 px (AC-23.11). */
-const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: new RegExp(`^(Search in ${bucket}|Search the top of ${bucket}\\. Press Enter for all of it)$`) });
+/** The pill at the top of the bucket (AC-23.11). */
+const topPill = (page: Page, bucket: string) => page.getByRole("searchbox", { name: `Search in ${bucket}`, exact: true });
 
 /** An entry of the open row menu: a menu from 768 px, a bottom sheet's button below. */
 const menuEntry = (page: Page, compact: boolean, name: RegExp | string) =>
@@ -96,8 +96,7 @@ const placeholderRoom = (page: Page) =>
   });
 
 for (const access of ["read and write", "read-only"] as const) {
-  test(`AC-23.11 on a phone the ${access} placeholder fits the pill and the Enter hint sits above the matches`, async ({ page }, testInfo) => {
-    test.skip(layoutFor(testInfo) !== "compact", "from 768 px the pill names both scopes");
+  test(`AC-23.11 the ${access} placeholder fits the pill and the Enter hint shows under the focused field`, async ({ page }) => {
     const bucket = await seeded(["docs/inner.txt"]);
     if (access === "read-only") await enterReadOnlyApp(page, "/files/docs", bucket);
     else {
@@ -109,8 +108,16 @@ for (const access of ["read and write", "read-only"] as const) {
     await expect(pill).toBeVisible();
     if (access === "read-only") await expect(page.getByRole("banner").getByText("Read-only")).toBeVisible();
     expect(await placeholderRoom(page)).toBeGreaterThanOrEqual(0);
-    await pill.fill("inner");
-    await expect(page.getByText(`Press Enter for all of ${bucket}`, { exact: true })).toBeVisible();
+    const hint = page.getByText(`Press Enter for all of ${bucket}`, { exact: true });
+    await expect(hint).toHaveCount(0);
+    await pill.focus();
+    await expect(hint).toBeVisible();
+    // Under the field, inside the screen.
+    const [field, shown, width] = [await pill.boundingBox(), await hint.boundingBox(), page.viewportSize()?.width ?? 0];
+    expect((shown?.y ?? 0) >= (field?.y ?? 0) + (field?.height ?? 0)).toBe(true);
+    expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(width);
+    await pill.blur();
+    await expect(hint).toHaveCount(0);
   });
 }
 

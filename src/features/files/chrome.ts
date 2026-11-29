@@ -13,6 +13,8 @@ interface FilesChromeState {
   active: boolean;
   /** The search pill's placeholder: it names exactly what the pill searches (the folder, or the top of the bucket). */
   searchPlaceholder: string;
+  /** What Enter does from the pill, or "" once the whole bucket is being searched. */
+  searchHint: string;
   filters: Filters;
   selectedCount: number;
   selectionActions: SelectionAction[];
@@ -47,6 +49,7 @@ interface FilesChromeState {
 export const useFilesChrome = create<FilesChromeState>((set) => ({
   active: false,
   searchPlaceholder: "",
+  searchHint: "",
   filters: noFilters,
   selectedCount: 0,
   selectionActions: [],
@@ -65,7 +68,7 @@ export const useFilesChrome = create<FilesChromeState>((set) => ({
   activate: (searchPlaceholder) => { set({ active: true, searchPlaceholder }); },
   // Leaving a folder drops its search and filters, as the screen's state always did.
   // A request the pill never took does not follow to the next folder or screen.
-  deactivate: () => { set((state) => ({ active: false, filters: noFilters, selectedCount: 0, selectionActions: [], searchFocusHandled: state.searchFocusRequest })); },
+  deactivate: () => { set((state) => ({ active: false, filters: noFilters, selectedCount: 0, selectionActions: [], searchHint: "", searchFocusHandled: state.searchFocusRequest })); },
   setFilters: (filters) => { set({ filters }); },
   setSelection: (selectedCount, selectionActions) => { set({ selectedCount, selectionActions }); },
 }));

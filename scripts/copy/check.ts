@@ -8,7 +8,14 @@ interface CopyTree { [key: string]: string | CopyTree }
  * Design keys that the additions file is allowed to override. Each entry must
  * also be recorded in docs/open-questions.md (C-15, D-21).
  */
-export const ALLOWED_OVERRIDES: readonly string[] = ["files.emptyBucket.body"];
+export const ALLOWED_OVERRIDES: readonly string[] = [
+  "files.emptyBucket.body",
+  // C-69: one calm sentence per stored item, without qualifiers.
+  "stored.creds.sub",
+  "stored.journal.sub",
+  "stored.starred.sub",
+  "stored.recent.sub",
+];
 
 export function flatten(tree: CopyTree, prefix = ""): Map<string, string> {
   const flat = new Map<string, string>();

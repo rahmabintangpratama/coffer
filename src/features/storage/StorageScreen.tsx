@@ -2,6 +2,7 @@ import { Button } from "@/components/Button";
 import { formatBytes } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { isolate } from "@/lib/names";
+import { knownCount, scopeOf } from "@/lib/s3/inventory";
 import type { ConnectionSummary } from "@/lib/types";
 import { estimateRequests, largestFolders, STILL_COUNTING_AT } from "./usage";
 import { useUsageScan } from "./useUsageScan";
@@ -19,6 +20,8 @@ export function StorageScreen({ connection }: { connection: ConnectionSummary })
   const scope = prefix === "" ? (connection.bucket ?? "") : `${connection.bucket ?? ""}/${prefix.replace(/\/$/, "")}`;
   const count = usage.objects.toLocaleString();
   const folders = largestFolders(usage);
+  // Counted earlier this session (a search or the prefetch), so the cost can be said before it is paid.
+  const known = knownCount(scopeOf(connection));
 
   return (
     <section data-component="StorageScreen">
@@ -29,7 +32,7 @@ export function StorageScreen({ connection }: { connection: ConnectionSummary })
         <div className="mt-6 rounded-md border border-line bg-surface p-4">
           <h2 className="text-lg font-semibold">{t("stor.idle.title")}</h2>
           <p className="mt-1 text-fg-muted">{t("stor.idle.body", { bucket: scope })}</p>
-          <p className="mt-1 text-sm text-fg-muted">{t("stor.idle.rule")}</p>
+          {known !== undefined && <p className="mt-1 text-sm text-fg-muted">{t("stor.idle.estimate", { requests: estimateRequests(known), count: known.toLocaleString() })}</p>}
           <Button variant="primary" className="mt-4" onClick={start}>{t("stor.calc")}</Button>
         </div>
       )}

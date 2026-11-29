@@ -15,7 +15,6 @@ export function RecentSection({ connection }: { connection: ConnectionSummary })
   return (
     <section data-component="RecentSection" aria-labelledby="recent-heading" className="mt-8">
       <h2 id="recent-heading" className="text-md font-semibold">{t("home.recentLabel")}</h2>
-      <p className="mt-1 text-sm text-fg-muted">{t("home.recent.note")}</p>
       <ul className="mt-3 flex flex-col divide-y divide-line border-y border-line">
         {items.map((item) => {
           const folder = locationLabel(bucket, root, item.key);

@@ -38,7 +38,7 @@ const page = (names: string[], next?: string, folders: string[] = []): ListPage 
   ...(next === undefined ? {} : { nextToken: next }),
 });
 
-function renderScreen(layout: "compact" | "rail" = "compact", over: Partial<Parameters<typeof FilesScreen>[0]> = {}) {
+function renderScreen(layout: "compact" | "rail" | "sidebar" = "compact", over: Partial<Parameters<typeof FilesScreen>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -285,23 +285,24 @@ describe("FR-111 a read-only connection (S41, S42)", () => {
 });
 
 describe("FR-23 search scope", () => {
-  it("AC-23.11 a phone has the short placeholder, with the Enter hint above the folder's matches", async () => {
-    listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
-    renderScreen("compact");
-    await screen.findByRole("row", { name: /top\.txt/ });
-    const pill = screen.getByRole("searchbox", { name: "Search in photos" });
-    expect(screen.queryByText("Press Enter for all of photos")).toBeNull();
-    await userEvent.type(pill, "top");
-    expect(screen.getByText("Press Enter for all of photos")).toBeInTheDocument();
-  });
-
-  it("AC-23.11 from 768 px the placeholder names both scopes and there is no separate hint", async () => {
-    listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
-    renderScreen("rail");
-    await screen.findByRole("row", { name: /top\.txt/ });
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search the top of photos. Press Enter for all of it" }), "top");
-    expect(screen.queryByText("Press Enter for all of photos")).toBeNull();
-  });
+  for (const layout of ["compact", "sidebar"] as const) {
+    it(`AC-23.11 at ${layout} width one placeholder, with the Enter hint under the field only while it has focus`, async () => {
+      listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
+      renderScreen(layout);
+      await screen.findByRole("row", { name: /top\.txt/ });
+      const pill = screen.getByRole("searchbox", { name: "Search in photos" });
+      expect(pill).toHaveAttribute("placeholder", "Search in photos");
+      expect(screen.queryByText("Press Enter for all of photos")).toBeNull();
+      await userEvent.click(pill);
+      expect(screen.getByText("Press Enter for all of photos")).toBeInTheDocument();
+      expect(pill).toHaveAccessibleDescription("Press Enter for all of photos");
+      // Said once: not above the matches, and not in the empty state.
+      await userEvent.type(pill, "zzz");
+      expect(screen.getAllByText(/Press Enter/)).toHaveLength(1);
+      await userEvent.tab();
+      expect(screen.queryByText(/Press Enter/)).toBeNull();
+    });
+  }
 
   const object = (key: string) => ({ key, size: 1, etag: "e" });
   const bucketHolds = (...keys: string[]) => {

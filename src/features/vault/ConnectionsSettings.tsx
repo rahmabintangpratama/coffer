@@ -102,7 +102,7 @@ export function ConnectionsSettings({ active, saved, removal, tools, onRemoved, 
               <p className="truncate text-base">{connection.name}</p>
               <p className="truncate text-sm text-fg-muted">
                 {t("conn.subtitle", {
-                  connection: connection.bucket === undefined ? tools.providerName(connection) : t("conn.name", { provider: tools.providerName(connection), bucket: connection.bucket }),
+                  connection: tools.providerName(connection),
                   state: isSaved(connection) ? t("conn.encrypted") : t("conn.notSaved"),
                 })}
               </p>

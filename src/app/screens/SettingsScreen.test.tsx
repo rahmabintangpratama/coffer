@@ -128,10 +128,10 @@ describe("AC-100.1 Behavior", () => {
 });
 
 describe("AC-100.3 About", () => {
-  it("shows the version, the origin, the MIT text and the IBM Plex credit", async () => {
+  it("shows the version, one source link, the license and the fonts, and nothing else", async () => {
     const { container } = renderSettings("rail", "#/settings/about");
     expect(screen.getByText(`Coffer ${__APP_VERSION__}`)).toBeInTheDocument();
-    expect(screen.getByText(window.location.origin)).toBeInTheDocument();
+    for (const gone of [window.location.origin, "App origin", "Source code"]) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText(/Free and open source/)).toBeInTheDocument();
     expect(await screen.findByText(/Permission is hereby granted, free of charge/)).toBeInTheDocument();
     expect(screen.getByText(/^MIT License/)).toBeInTheDocument();
@@ -153,7 +153,7 @@ describe("Connections and Security pages", () => {
   it("the Security page has auto-lock, Lock now and Forget", async () => {
     renderSettings("rail", "#/settings/security");
     expect(screen.getByRole("radio", { name: "15 minutes" })).toBeChecked();
-    expect(await screen.findByText("1 connection · encrypted with your passphrase")).toBeInTheDocument();
+    expect(await screen.findByText("1 connection, encrypted with your passphrase.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Forget$/ })).toBeInTheDocument();
     await act(async () => { await userEvent.click(screen.getByRole("radio", { name: "30 minutes" })); });
     expect(useSettings.getState().autoLockMinutes).toBe(30);

@@ -4,7 +4,6 @@
     "licenseText": "MIT License. Copyright (c) 2026 Coffer contributors.",
     "licenseLabel": "License",
     "fontsLabel": "Fonts",
-    "sourceLabel": "Source code",
     "viewLicense": "View license (MIT)"
   },
   "act": {
@@ -337,16 +336,14 @@
   "search": {
     "all": "Search all of {bucket}",
     "none": {
-      "bodyFolder": "Only names in {folder} were searched, not the folders inside it. Press Enter to search all of {bucket}, or try a shorter word or remove a filter.",
-      "bodyRoot": "Only names at the top of {bucket} were searched, not the folders inside it. Press Enter to search all of it, or try a shorter word or remove a filter."
+      "bodyFolder": "Only names in {folder} were searched, not the folders inside it. Try a shorter word, remove a filter or search all of {bucket}.",
+      "bodyRoot": "Only names at the top of {bucket} were searched, not the folders inside it. Try a shorter word, remove a filter or search all of it."
     },
     "enterHint": "Press Enter for all of {bucket}",
-    "placeholderFolder": "Search in {folder}. Press Enter for all of {bucket}",
     "placeholderShort": "Search in {folder}",
     "scope": {
       "partial": "Results cover the {count} items loaded so far."
     },
-    "placeholderRoot": "Search the top of {bucket}. Press Enter for all of it",
     "everywhere": {
       "title": "Results in all of {bucket}",
       "running": "Searching… {count} names checked.",
@@ -376,8 +373,7 @@
   },
   "stor": {
     "idle": {
-      "estimate": "{requests, plural, one {About # request} other {About # requests}}, based on the last count of {count} objects.",
-      "rule": "Coffer needs about one request per 1,000 objects."
+      "estimate": "{requests, plural, one {About # request} other {About # requests}}, based on the last count of {count} objects."
     },
     "run": {
       "requests": "{requests, plural, one {# request so far.} other {# requests so far.}}"
@@ -553,7 +549,7 @@
       "sub": "Clears the keys from this tab and every other tab of Coffer."
     },
     "autolockNever": "Never",
-    "autolockNeverWarn": "Without auto-lock, anyone who opens this browser can use your saved connections.",
+    "autolockNeverWarn": "Anyone who uses this browser can open your saved connections.",
     "noSaved": "No connections are saved on this device. Keys stay in memory and are gone when you close the tab."
   },
   "forget": {
@@ -574,8 +570,21 @@
     "recentLabel": "Recent files",
     "uploadsLabel": "Upload state",
     "uploads": {
-      "sub": "{count, plural, one {# unfinished upload} other {# unfinished uploads}} · no file contents"
-    }
+      "sub": "{count, plural, one {# unfinished upload.} other {# unfinished uploads.}}"
+    },
+    "creds": {
+      "sub": "{count, plural, one {# connection} other {# connections}}, encrypted with your passphrase."
+    },
+    "journal": {
+      "sub": "{count, plural, one {# interrupted move.} other {# interrupted moves.}}"
+    },
+    "starred": {
+      "sub": "{count, plural, one {# item.} other {# items.}}"
+    },
+    "recent": {
+      "sub": "{count, plural, one {# file.} other {# files.}}"
+    },
+    "local": "Starred and recent items are stored only in this browser."
   },
   "set": {
     "back": "Back to Settings"

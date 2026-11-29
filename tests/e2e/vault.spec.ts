@@ -475,8 +475,8 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
     for (const label of ["5 minutes", "15 minutes", "30 minutes", "60 minutes", "Never"]) await expect(security.getByRole("radio", { name: label, exact: true })).toBeVisible();
     await expect(security.getByRole("radio", { name: "15 minutes", exact: true })).toBeChecked();
     await security.getByRole("radio", { name: "Never", exact: true }).check();
-    await expect(security.getByText(/Without auto-lock, anyone who opens this browser/)).toBeVisible();
-    await expect(security.locator('[data-component="StoredOnDevice"]').getByText("1 connection · encrypted with your passphrase")).toBeVisible();
+    await expect(security.getByText("Anyone who uses this browser can open your saved connections.")).toBeVisible();
+    await expect(security.locator('[data-component="StoredOnDevice"]').getByText("1 connection, encrypted with your passphrase.")).toBeVisible();
     await expect(security.getByText("Coffer sends nothing to any server except your own storage provider.")).toBeVisible();
     expect(serious(await axeViolations(page))).toEqual([]);
   });

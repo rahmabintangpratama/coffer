@@ -44,7 +44,6 @@ export function StarredScreen({ connection, notify }: { connection: ConnectionSu
   return (
     <section data-component="StarredScreen">
       <h1 className="text-xl font-semibold">{t("nav.starred")}</h1>
-      <p className="mt-2 text-fg-muted">{t("star.note")}</p>
       {query.isPending && <Skeleton className="mt-6 h-14 w-full" />}
       {query.isSuccess && items.length === 0 && (
         <div data-component="EmptyState" className="mt-10 text-center">

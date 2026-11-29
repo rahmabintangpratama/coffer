@@ -1,6 +1,5 @@
 import { Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { t } from "@/lib/i18n";
 import { storedReport, type StoredReport } from "@/lib/storage/forget";
@@ -46,7 +45,7 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
             </label>
           ))}
         </div>
-        {autoLockMinutes === 0 && <Banner tone="warning" className="mt-2">{t("sec.autolockNeverWarn")}</Banner>}
+        {autoLockMinutes === 0 && <p className="mt-1 text-sm text-fg-muted">{t("sec.autolockNeverWarn")}</p>}
       </fieldset>
 
       <div className="mt-6">
@@ -84,7 +83,8 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
             </div>
           </dl>
         )}
-        <p className="mt-2 text-sm text-fg-muted">{t("stored.note")}</p>
+        <p className="mt-2 text-sm text-fg-muted">{t("stored.local")}</p>
+        <p className="mt-1 text-sm text-fg-muted">{t("stored.note")}</p>
       </div>
 
       <div className="mt-6">
