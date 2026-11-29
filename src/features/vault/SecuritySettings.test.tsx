@@ -201,13 +201,14 @@ describe("AC-11.4 and AC-102.1 Connections", () => {
 });
 
 describe("FR-11 the switcher", () => {
+  const provider = () => "Other S3-compatible";
   beforeEach(() => {
     vi.spyOn(vault, "saved").mockResolvedValue([one, two]);
     vi.spyOn(vault, "has").mockImplementation((id) => id === "photos");
   });
 
   it("names the active connection and its lock state, lists both with their state, and marks the current one", async () => {
-    const { container } = render(<ConnectionSwitcher active={one} variant="block" onSwitch={vi.fn()} onAdd={vi.fn()} />);
+    const { container } = render(<ConnectionSwitcher providerName={provider} active={one} variant="block" onSwitch={vi.fn()} onAdd={vi.fn()} />);
     const trigger = screen.getByRole("button", { name: `Switch connection: ${one.name}, Unlocked` });
     await userEvent.click(trigger);
     const list = await screen.findByRole("list", { name: "Connections" });
@@ -219,11 +220,20 @@ describe("FR-11 the switcher", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it("AC-11.5 takes each provider from the connection, not from the words of its name", async () => {
+    const named = { ...one, name: "photos" };
+    vi.spyOn(vault, "saved").mockResolvedValue([named]);
+    render(<ConnectionSwitcher providerName={provider} active={named} variant="block" onSwitch={vi.fn()} onAdd={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Switch connection:/ }));
+    const list = await screen.findByRole("list", { name: "Connections" });
+    expect(within(list).getByRole("listitem")).toHaveTextContent("Other S3-compatible · Unlocked");
+  });
+
   it("choosing another connection switches; the current one does nothing; Add connection and Lock are offered", async () => {
     const onSwitch = vi.fn();
     const onAdd = vi.fn();
     const onLock = vi.fn();
-    render(<ConnectionSwitcher active={one} variant="icon" onSwitch={onSwitch} onAdd={onAdd} onLock={onLock} />);
+    render(<ConnectionSwitcher providerName={provider} active={one} variant="icon" onSwitch={onSwitch} onAdd={onAdd} onLock={onLock} />);
     await userEvent.click(screen.getByRole("button", { name: /^Switch connection:/ }));
     await screen.findByRole("list", { name: "Connections" });
     await vi.waitFor(() => { expect(screen.getAllByRole("listitem")).toHaveLength(2); });
@@ -241,7 +251,7 @@ describe("FR-11 the switcher", () => {
   });
 
   it("without anything saved there is no Lock", async () => {
-    render(<ConnectionSwitcher active={one} variant="block" onSwitch={vi.fn()} onAdd={vi.fn()} />);
+    render(<ConnectionSwitcher providerName={provider} active={one} variant="block" onSwitch={vi.fn()} onAdd={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: /^Switch connection:/ }));
     await screen.findByRole("list", { name: "Connections" });
     expect(screen.queryByRole("button", { name: "Lock" })).toBeNull();

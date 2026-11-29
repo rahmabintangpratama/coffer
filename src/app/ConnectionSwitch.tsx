@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { CopyBoundary } from "@/components/CopyBoundary";
 import { ConnectionSwitcher, LockDialog } from "@/features/vault";
 import { vault } from "@/lib/storage/vault";
+import { connectionTools } from "./connection-tools";
 import { lockNow } from "./lock";
 import { useSession } from "./session";
 
@@ -37,6 +38,7 @@ export function ConnectionSwitch({ variant, className, part = "all" }: { variant
     <CopyBoundary groups={copyGroups} fallback={variant === "avatar" ? <span aria-hidden="true" className={`size-(--cf-size-touch-min) shrink-0 ${className ?? ""}`} /> : null} errorFallback={null}>
       <ConnectionSwitcher
         active={connection}
+        providerName={connectionTools.providerName}
         variant={variant}
         part={part}
         open={open}

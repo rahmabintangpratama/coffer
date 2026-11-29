@@ -497,7 +497,7 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
       await expect(avatar).toBeVisible();
       await expect.poll(async () => (await avatar.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
       await expect.poll(async () => (await avatar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-      await expect(avatar).toHaveAccessibleName(/Other S3-compatible · coffer-e2e-app, Unlocked$/);
+      await expect(avatar).toHaveAccessibleName(/: coffer-e2e-app, Unlocked$/);
     }
 
     await openSwitcher();

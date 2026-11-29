@@ -24,10 +24,14 @@ export interface EditConnectionFlowProps {
   onCancel: () => void;
 }
 
-/** The name to keep: a name Coffer made itself follows a new bucket. */
+/**
+ * The name to keep (AC-11.5): one Coffer made itself, the bucket or an earlier version's "provider · bucket", follows a
+ * new bucket. A saved name does not change by itself while the bucket stays.
+ */
 function nameFor(before: ConnectionSummary, typed: string, provider: string, bucket: string): string {
-  const generated = before.bucket !== undefined && before.name === t("conn.name", { provider, bucket: before.bucket });
-  return generated && typed === before.name ? t("conn.name", { provider, bucket }) : typed;
+  if (before.bucket === undefined || before.bucket === bucket || typed !== before.name) return typed;
+  const generated = before.name === before.bucket || before.name === t("conn.name", { provider, bucket: before.bucket });
+  return generated ? bucket : typed;
 }
 
 /**

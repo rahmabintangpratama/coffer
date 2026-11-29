@@ -57,6 +57,27 @@ describe("AC-11.6 Edit connection", () => {
     await expect(vault.credentialsFor(next?.id ?? "")).resolves.toEqual(saved);
   });
 
+  for (const [kept, before, bucket, after] of [
+    ["a name Coffer gave follows the new bucket", "docs", "reports", "reports"],
+    ["a name from an earlier version becomes the bucket once the bucket changes", "Other S3-compatible · docs", "reports", "reports"],
+    ["a name from an earlier version stays while the bucket does", "Other S3-compatible · docs", "docs", "Other S3-compatible · docs"],
+    ["a name the person chose stays", "Team docs", "reports", "Team docs"],
+  ] as const) {
+    it(`AC-11.5 ${kept}`, async () => {
+      const actions: EditActions = { plan: vi.fn(() => Promise.resolve({ kind: "same" as const })), save: vi.fn((next: ConnectionSummary) => Promise.resolve({ connection: next, oldRemoved: true })) };
+      render(<EditConnectionFlow connection={{ ...connection, name: before }} actions={actions} onDone={vi.fn()} onCancel={vi.fn()} />);
+      const field = screen.getByLabelText(/^Bucket/);
+      if (bucket !== "docs") {
+        await userEvent.clear(field);
+        await userEvent.type(field, bucket);
+      }
+      await test();
+      await userEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+      await vi.waitFor(() => { expect(actions.save).toHaveBeenCalled(); });
+      expect(vi.mocked(actions.save).mock.calls[0]?.[0].name).toBe(after);
+    });
+  }
+
   it("saves nothing when the test fails", async () => {
     mocks.runConnectionTest.mockResolvedValue(failed);
     const { actions } = setup();

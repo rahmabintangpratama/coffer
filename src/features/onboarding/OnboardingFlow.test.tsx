@@ -98,7 +98,8 @@ describe("OnboardingFlow", () => {
       endpoint: "https://s3.example-provider.test",
       bucket: "photos",
       access: "readWrite",
-      name: "Other S3-compatible · photos",
+      // AC-11.5: a new connection is named after its bucket; the provider is the line under it.
+      name: "photos",
     });
     expect(JSON.stringify(summary)).not.toContain("example-secret-value");
     expect(JSON.stringify(summary)).not.toContain("example-key-id");

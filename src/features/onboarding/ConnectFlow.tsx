@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { t } from "@/lib/i18n";
 import { effectiveBucket, getPreset } from "@/lib/providers";
 import { vault } from "@/lib/storage/vault";
 import type { ConnectionSummary, ProviderPreset } from "@/lib/types";
@@ -42,7 +41,8 @@ function summaryOf(step: KeyedStep, result: ConnectedResult, bucket: string): Co
   const { plan } = result;
   return {
     id: step.connectionId,
-    name: t("conn.name", { provider: step.preset.displayName, bucket }),
+    // Named after the bucket (AC-11.5); the provider is shown beside it from the connection itself.
+    name: bucket,
     providerId: step.preset.id,
     fields: step.values,
     endpoint: plan.endpoint,

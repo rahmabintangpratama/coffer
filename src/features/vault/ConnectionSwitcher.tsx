@@ -9,6 +9,8 @@ import type { ConnectionSummary } from "@/lib/types";
 
 export interface ConnectionSwitcherProps {
   active: ConnectionSummary;
+  /** The provider's display name, for each connection's second line. */
+  providerName: (connection: ConnectionSummary) => string;
   onSwitch: (connection: ConnectionSummary) => void;
   onAdd: () => void;
   /** Absent while nothing is saved: there is no passphrase to lock with. */
@@ -27,14 +29,13 @@ export interface ConnectionSwitcherProps {
 }
 
 const stateLabel = (connection: ConnectionSummary): string => (vault.has(connection.id) ? t("conn.state.unlocked") : t("conn.state.locked"));
-const providerOf = (connection: ConnectionSummary): string => connection.name.split(" · ")[0] ?? connection.name;
 
 /**
  * The connection switcher (FR-11, S37). Its button names the active connection and its lock state; the dialog lists the
  * connections with their state, and offers Add connection and, when something is saved, Lock. Choosing a connection
  * whose keys are not open sends the person to Unlock.
  */
-export function ConnectionSwitcher({ active, onSwitch, onAdd, onLock, variant, className, open: controlledOpen, onOpenChange, part = "all" }: ConnectionSwitcherProps) {
+export function ConnectionSwitcher({ active, providerName, onSwitch, onAdd, onLock, variant, className, open: controlledOpen, onOpenChange, part = "all" }: ConnectionSwitcherProps) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
@@ -79,7 +80,7 @@ export function ConnectionSwitcher({ active, onSwitch, onAdd, onLock, variant, c
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-base">{connection.name}</span>
-                    <span className="truncate text-sm text-fg-muted">{vault.has(connection.id) && !saved.some((entry) => entry.id === connection.id) ? t("conn.notSaved") : t("conn.meta", { provider: providerOf(connection), state: stateLabel(connection) })}</span>
+                    <span className="truncate text-sm text-fg-muted">{vault.has(connection.id) && !saved.some((entry) => entry.id === connection.id) ? t("conn.notSaved") : t("conn.meta", { provider: providerName(connection), state: stateLabel(connection) })}</span>
                   </span>
                   {current ? <Check aria-hidden="true" className="size-5 text-accent" /> : null}
                   {current ? <span className="sr-only">{t("conn.active")}</span> : null}
