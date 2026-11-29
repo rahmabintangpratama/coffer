@@ -551,6 +551,8 @@ After M5b the JavaScript that `index.html` loads was **118.4 KiB gzip** against 
 
 **M12b (0.1.3).** With the messages compiled at build time the parser left the bundle: the entry went from 83.9 to 76.9 KiB gzip, the first screen of Welcome from 105.0 to 98.2 KiB and of Unlock from 112.4 to 105.7 KiB (`pnpm size:check` and `tests/e2e/first-load.spec.ts`, Chromium, 2026-11-29). The copy group chunks grow a little, as an AST is larger than its string.
 
+**0.1.4.** The boot watchdog in `/theme-init.js` ([ADR-012](adr/ADR-012-no-spa-fallback.md)) raised what `index.html` loads from 76.9 to 78.5 KiB gzip (`pnpm size:check`, 2026-11-29).
+
 Enforcement: a bundle-size check (`size-limit` or Vite's report) in CI, Lighthouse CI against the preview deployment, and a Playwright performance test that renders a 5,000-item fixture and scrolls it.
 
 ---

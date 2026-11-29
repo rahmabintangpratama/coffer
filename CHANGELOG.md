@@ -14,6 +14,27 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 - The deploy guide suggests a bucket lifecycle rule that aborts unfinished uploads after 7 days.
 - AWS keys limited by a policy need `s3:ListMultipartUploadParts` to continue an upload.
 
+## [0.1.4] - 2026-11-29
+
+No more blank page after a deployment.
+
+### Fixed
+
+- A reload during or after a deployment could leave a blank white page: the host answered a missing script with the app's page, and the browser kept it for a year. A missing file is now a 404 that is not cached.
+
+### Added
+
+- If the app does not start, the page says so, offers `Reload` and says how to clear cached files without losing saved connections.
+
+### Changed
+
+- Every file under `assets/` has a new name, so a browser that kept a wrong answer asks again. The first visit after the update downloads the app anew.
+- An address that is not a file shows a "not found" page instead of the app.
+
+### Known gaps
+
+The gaps listed under 0.1.0 still apply. This build also contains the work on continuing an upload after a reload, listed under Unreleased. It has not been checked against any storage provider and is not released until 0.2.0.
+
 ## [0.1.3] - 2026-11-29
 
 A smaller first screen, and a clearer word on what protects your saved keys.
@@ -166,7 +187,8 @@ Changed and Fixed are relative to the builds that could be tried before this rel
 
 See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
-[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...v0.1.1
