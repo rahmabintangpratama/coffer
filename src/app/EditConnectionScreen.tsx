@@ -1,11 +1,9 @@
 import { lazy, Suspense, useMemo } from "react";
 import { loadEditConnectionFlow } from "@/features/onboarding";
-import { t } from "@/lib/i18n";
-import { vault } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { editActions } from "./edit-connection";
+import { finishEdit } from "./finish-edit";
 import { useSession } from "./session";
-import { useToasts } from "./toast";
 import { useAutoLock } from "./useAutoLock";
 
 const EditConnectionFlow = lazy(loadEditConnectionFlow);
@@ -22,18 +20,7 @@ export default function EditConnectionScreen({ connection }: { connection: Conne
             connection={connection}
             actions={actions}
             onCancel={() => { useSession.getState().stopEditing(); }}
-            onDone={({ connection: next, oldRemoved }) => {
-              void vault.saved().catch(() => null).then((saved) => {
-                const session = useSession.getState();
-                if (saved) session.setSaved(saved);
-                useToasts.getState().push({ message: t(oldRemoved ? "conn.edited" : "conn.editedOldKept", { name: next.name }) });
-                // The open connection follows its edit; another one stays open as it was.
-                if (session.connection?.id === connection.id) {
-                  session.connect(next);
-                }
-                session.stopEditing();
-              });
-            }}
+            onDone={(result) => { void finishEdit(connection, result); }}
           />
         </Suspense>
       </div>
