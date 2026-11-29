@@ -9,20 +9,20 @@ import { bucketChanged, clearInventory, LISTING_TTL_MS, noteCount, scopeOf } fro
 import type { ListPage } from "@/lib/s3/list";
 import type { ConnectionSummary } from "@/lib/types";
 import FilesAppBar from "./AppBarContent";
-import { SEARCH_DEBOUNCE_MS } from "./config";
 import { FilesScreen } from "./FilesScreen";
 import { useFilesChrome } from "./chrome";
 import { useSelection } from "./selection";
 
 const listPage = vi.fn<(client: unknown, options: { prefix: string; token?: string }) => Promise<ListPage>>();
 vi.mock("./client", () => ({ getClient: () => Promise.resolve({}) }));
+const head = vi.fn<(...args: unknown[]) => Promise<{ contentType: string }>>();
 /** The keys a bucket search reads; each call is one full scan. */
 const scans = vi.fn<(signal: AbortSignal) => AsyncGenerator<{ key: string; size: number; etag: string }[]>>();
 vi.mock("@/lib/s3", () => ({
   listPage: (client: unknown, options: { prefix: string; token?: string }) => listPage(client, options),
   clientFor: () => ({}),
   listUnder: (_client: unknown, options: { signal: AbortSignal }) => scans(options.signal),
-  headObject: vi.fn(),
+  headObject: (...args: unknown[]) => head(...args),
   presignDownload: vi.fn(),
 }));
 
@@ -62,6 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   listPage.mockReset();
   scans.mockReset();
+  head.mockReset();
   clearInventory();
   useSelection.getState().clear();
 });
@@ -312,7 +313,8 @@ describe("FR-23 search scope", () => {
     });
   };
   const results = () => screen.queryByRole("grid", { name: "Matches in all of photos" });
-  const rest = () => new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 100));
+  // Long enough for anything a key press might have scheduled.
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 600));
   const open = async () => {
     listPage.mockResolvedValue(page(["top.txt"], undefined, ["docs"]));
     renderScreen();
@@ -362,19 +364,27 @@ describe("FR-23 search scope", () => {
     expect(screen.getByRole("row", { name: /top\.txt/ })).toBeInTheDocument();
   });
 
-  it("AC-23.8 a bucket known to hold fewer than 5,000 objects is searched after typing rests", async () => {
+  it("AC-23.7 typing reads nothing while no listing is cached, however small the bucket is known to be", async () => {
     bucketHolds("docs/report.txt");
-    noteCount(scopeOf(connection), 4999);
-    await userEvent.type(await open(), "report");
-    expect(await screen.findByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
-    expect(scans).toHaveBeenCalledTimes(1);
-  });
-
-  it("AC-23.8 a bucket of 5,000 objects waits for Enter", async () => {
-    noteCount(scopeOf(connection), 5000);
+    noteCount(scopeOf(connection), 10);
     await userEvent.type(await open(), "report");
     await rest();
     expect(scans).not.toHaveBeenCalled();
+    expect(results()).toBeNull();
+  });
+
+  it("AC-23.8 a listing of 5,000 objects or more waits for Enter, also when cached", async () => {
+    scans.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield Array.from({ length: 5000 }, (_, index) => object(`docs/report-${index.toString()}.txt`));
+    });
+    const pill = await open();
+    await userEvent.type(pill, "report{Enter}");
+    await screen.findByRole("grid", { name: "Matches in all of photos" });
+    await userEvent.type(pill, "-1");
+    await rest();
+    expect(results()).toBeNull();
+    expect(scans).toHaveBeenCalledTimes(1);
   });
 
   it("AC-23.8 with the listing cached, every keystroke filters the results at once and the folder never comes back between", async () => {
@@ -444,6 +454,48 @@ describe("FR-23 search scope", () => {
     answer();
     expect(await screen.findByRole("row", { name: /report-new\.txt/ })).toBeInTheDocument();
     clock.mockRestore();
+  });
+
+  it("AC-23.13 results say how old they are, and Refresh reads the bucket again while they stay on screen", async () => {
+    bucketHolds("docs/report.txt");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const pill = await open();
+    await userEvent.type(pill, "report{Enter}");
+    await screen.findByRole("row", { name: /report\.txt/ });
+    expect(screen.getByText("Updated just now")).toBeInTheDocument();
+    clock.mockReturnValue(1_000_000 + 3 * 60_000 + 1);
+    await userEvent.type(pill, "{Backspace}t");
+    expect(screen.getByText("Updated 3 min ago")).toBeInTheDocument();
+    let answer: () => void = () => undefined;
+    scans.mockImplementation(async function* () {
+      await new Promise<void>((resolve) => { answer = resolve; });
+      yield [object("docs/report.txt"), object("docs/report-new.txt")];
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => { expect(scans).toHaveBeenCalledTimes(2); });
+    expect(screen.getByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
+    answer();
+    expect(await screen.findByRole("row", { name: /report-new\.txt/ })).toBeInTheDocument();
+    expect(screen.getByText("Updated just now")).toBeInTheDocument();
+    clock.mockRestore();
+  });
+
+  it("AC-23.14 a result that is gone from the bucket leaves the list with a notice instead of opening", async () => {
+    bucketHolds("docs/report.txt", "docs/report-old.txt");
+    const notify = vi.fn();
+    listPage.mockResolvedValue(page(["top.txt"]));
+    renderScreen("compact", { notify });
+    await screen.findByRole("row", { name: /top\.txt/ });
+    await userEvent.type(screen.getByRole("searchbox"), "report{Enter}");
+    head.mockRejectedValueOnce(new AppError("noSuchKey", { retryable: false }));
+    await userEvent.click(await screen.findByRole("row", { name: /report-old\.txt/ }));
+    await waitFor(() => { expect(screen.queryByRole("row", { name: /report-old\.txt/ })).toBeNull(); });
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/report-old\.txt.* is no longer in the bucket/));
+    expect(window.location.hash).not.toContain("preview");
+    // One that is still there opens.
+    head.mockResolvedValueOnce({ contentType: "" });
+    await userEvent.click(screen.getByRole("row", { name: /report\.txt/ }));
+    await waitFor(() => { expect(window.location.hash).toContain("preview=docs%2Freport.txt"); });
   });
 
   it("AC-23.9 the next search reuses the listing until Coffer changes the bucket", async () => {

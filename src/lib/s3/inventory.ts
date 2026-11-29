@@ -13,6 +13,9 @@ export interface BucketListing {
   capped: boolean;
 }
 
+/** Buckets with fewer objects than this are prefetched and searched as the person types (AC-23.8, AC-23.15): at most five listing requests. */
+export const SMALL_BUCKET_BELOW = 5000;
+
 /** A listing older than this still answers a search, and is read again behind the results (AC-23.9). */
 export const LISTING_TTL_MS = 5 * 60_000;
 
@@ -25,6 +28,14 @@ export const scopeOf = (connection: ConnectionSummary): string =>
   [connection.id, connection.endpoint, connection.bucket ?? "", connection.prefix ?? ""].join("\n");
 
 export const cachedListing = (scope: string): BucketListing | undefined => listings.get(scope)?.listing;
+/** When the cached listing was read, in ms (AC-23.13). */
+export const listingReadAt = (scope: string): number | undefined => listings.get(scope)?.readAt;
+
+/** An object turned out to be gone (AC-23.14): the cached listing forgets it, and keeps its age. */
+export function dropFromListing(scope: string, key: string): void {
+  const entry = listings.get(scope);
+  if (entry) listings.set(scope, { ...entry, listing: { ...entry.listing, objects: entry.listing.objects.filter((object) => object.key !== key) } });
+}
 
 export function listingIsStale(scope: string): boolean {
   const entry = listings.get(scope);

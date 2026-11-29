@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type BucketListing, cachedListing, changesTo, keepListing, listingIsStale, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { cachedListing, changesTo, keepListing, listingIsStale, listingReadAt, noteCount, scopeOf } from "@/lib/s3/inventory";
 import type { ObjectInfo } from "@/lib/s3/list-all";
 import type { ConnectionSummary } from "@/lib/types";
 import { SCAN_CAP } from "./searchAll";
@@ -9,11 +9,18 @@ export type ScanPhase = "running" | "done" | "capped" | "cancelled" | "error";
 export interface BucketScan {
   phase: ScanPhase;
   objects: readonly ObjectInfo[];
+  /** When a finished listing was read, in ms. */
+  readAt?: number;
 }
 
 const fresh: BucketScan = { phase: "running", objects: [] };
 const finished = (scan: BucketScan) => scan.phase === "done" || scan.phase === "capped";
-const scanOf = (listing: BucketListing): BucketScan => ({ phase: listing.capped ? "capped" : "done", objects: listing.objects });
+function scanOf(scope: string): BucketScan | undefined {
+  const listing = cachedListing(scope);
+  const readAt = listingReadAt(scope);
+  if (!listing) return undefined;
+  return { phase: listing.capped ? "capped" : "done", objects: listing.objects, ...(readAt === undefined ? {} : { readAt }) };
+}
 
 /**
  * The full listing a bucket search reads (AC-23.6): every key under the root with no delimiter, page by page, up to
@@ -25,7 +32,7 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
   const scope = scopeOf(connection);
   const [scan, setScan] = useState<BucketScan>(fresh);
   const controller = useRef<AbortController | null>(null);
-  const cached = active ? cachedListing(scope) : undefined;
+  const cached = active ? scanOf(scope) : undefined;
   // True from the first search after the listing grew old until the new one is kept, so typing on does not restart the read.
   const stale = active && listingIsStale(scope);
 
@@ -35,7 +42,7 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
     controller.current = abort;
     const bucket = connection.bucket ?? "";
     void (async () => {
-      const kept = cachedListing(scope);
+      const kept = scanOf(scope);
       const since = changesTo(bucket);
       let objects: ObjectInfo[] = [];
       // Read through a call: the signal changes while the scan awaits, which type narrowing cannot see.
@@ -45,7 +52,7 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       if (ended()) return;
       if (kept) {
         // Held in state too, so it stays on screen if the cache is dropped before a new listing is complete.
-        setScan(scanOf(kept));
+        setScan(kept);
         if (!stale) return;
       }
       const show = (next: BucketScan) => { setScan((current) => (finished(current) && !finished(next) ? current : next)); };
@@ -53,7 +60,7 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       const keep = (capped: boolean) => {
         keepListing(scope, bucket, { objects, capped }, since);
         noteCount(scope, objects.length);
-        setScan({ phase: capped ? "capped" : "done", objects });
+        setScan({ phase: capped ? "capped" : "done", objects, readAt: Date.now() });
       };
       try {
         const { clientFor, listUnder } = await import("@/lib/s3");
@@ -80,5 +87,5 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
     controller.current?.abort();
     setScan((current) => (current.phase === "running" ? { ...current, phase: "cancelled" } : current));
   };
-  return { ...(cached ? scanOf(cached) : scan), cancel };
+  return { ...(cached ?? scan), cancel };
 }

@@ -20,6 +20,7 @@ import { actionsFor, type ActionHandlers } from "./actions";
 import { Breadcrumb } from "./Breadcrumb";
 import { DetailsPanel } from "./DetailsPanel";
 import { EmptyActions } from "./EmptyActions";
+import { getClient } from "./client";
 import { downloadItems } from "./download";
 import { FileGrid } from "./FileGrid";
 import { FileList } from "./FileList";
@@ -38,9 +39,10 @@ import type { ItemShortcut } from "./shortcuts";
 const Preview = lazy(() => import("@/features/preview").then((module) => ({ default: module.Preview })));
 import { useListing } from "./useListing";
 import { useNavSlot } from "./useNavSlot";
-import { bucketChanged, cachedListing, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { toAppError } from "@/lib/s3/errors";
+import { bucketChanged, cachedListing, dropFromListing, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
 import { BucketSearchHeader } from "./BucketSearchHeader";
-import { AUTO_SEARCH_BELOW, SEARCH_DEBOUNCE_MS } from "./config";
+import { AUTO_SEARCH_BELOW } from "./config";
 import { matchingItems } from "./searchAll";
 import { useBucketScan } from "./useBucketScan";
 import { usePullToRefresh } from "./usePullToRefresh";
@@ -105,8 +107,8 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     return sortItems(filterItems(base, filters), settings.sort);
   }, [listing.items, settings.showHiddenFiles, settings.sort, filters]);
 
-  // Typing filters this folder; Enter, or a pause in a bucket known to be small, searches all of it (AC-23.7, AC-23.8).
-  // With the listing of a small bucket already in memory there is nothing to wait for: every key press filters it.
+  // Typing filters this folder and never lists the bucket; Enter or the button searches all of it (AC-23.7). With the
+  // listing of a small bucket already in memory there is nothing to read: every key press filters it (AC-23.8).
   // Otherwise the search is for the text it was asked with: new text ends it, which cancels a scan under way.
   const query = filters.query.trim();
   const scope = scopeOf(connection);
@@ -142,16 +144,6 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const flat = relative === "" && listing.mode === "complete" && listing.items.every((item) => item.kind === "file");
   const flatCount = listing.items.length;
   useEffect(() => { if (flat && knownCount(scope) === undefined) noteCount(scope, flatCount); }, [flat, flatCount, scope]);
-  useEffect(() => {
-    if (query === "" || dismissed) return;
-    const timer = setTimeout(() => {
-      const count = knownCount(scope);
-      // Never under an open viewer or over a selection: the rows they are about would change.
-      if (count === undefined || count >= AUTO_SEARCH_BELOW || readHashRoute().preview !== null || useSelection.getState().keys.size > 0) return;
-      setAsked((current) => (current?.query === query ? current : { query, attempt: 0 }));
-    }, SEARCH_DEBOUNCE_MS);
-    return () => { clearTimeout(timer); };
-  }, [query, scope, dismissed]);
   const results = useMemo(
     () => (everywhere ? sortItems(filterItems(matchingItems(scan.objects, root, query, settings.showHiddenFiles), filters), settings.sort) : []),
     [everywhere, scan.objects, root, query, settings.showHiddenFiles, settings.sort, filters],
@@ -273,6 +265,34 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     [navigate, root.length],
   );
 
+  // A search result may name an object that is gone since the listing was read (AC-23.14). It is asked for once, before
+  // the action, and dropped with a notice when the bucket no longer has it. Any other failure is the action's to report.
+  const present = useCallback(
+    async (item: Item): Promise<boolean> => {
+      if (!everywhere || item.kind !== "file") return true;
+      try {
+        const { headObject } = await import("@/lib/s3");
+        await headObject(await getClient(connection), { bucket, key: item.key });
+      } catch (error) {
+        if (toAppError(error).code !== "noSuchKey") return true;
+        dropFromListing(scope, item.key);
+        setRevision((current) => current + 1);
+        notify(t("search.everywhere.gone", { name: item.name }));
+        return false;
+      }
+      return true;
+    },
+    [everywhere, connection, bucket, scope, notify],
+  );
+  const whenPresent = useCallback(
+    (item: Item, action: () => void) => {
+      // A folder, and anything in the folder on screen, runs at once.
+      if (!everywhere || item.kind !== "file") action();
+      else void present(item).then((there) => { if (there) action(); });
+    },
+    [everywhere, present],
+  );
+
   const handlers: ActionHandlers = useMemo(
     () => ({
       // A menu opened on a selected item acts on the whole selection (AC-37.3).
@@ -280,20 +300,21 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
         const state = useSelection.getState();
         const first = items[0];
         const chosen = first && items.length === 1 && state.keys.has(first.key) && state.keys.size > 1 ? shown.filter((item) => state.keys.has(item.key)) : items;
-        void downloadItems(connection, chosen, notify);
+        if (!everywhere) void downloadItems(connection, chosen, notify);
+        else void Promise.all(chosen.map(present)).then((there) => downloadItems(connection, chosen.filter((_, index) => there[index]), notify));
       },
       open: (item) => {
         if (item.kind === "folder") openPath(item.key);
-        else openPreview(item.key);
+        else whenPresent(item, () => { openPreview(item.key); });
       },
-      preview: (item) => { if (item.kind === "file") openPreview(item.key); },
+      preview: (item) => { if (item.kind === "file") whenPresent(item, () => { openPreview(item.key); }); },
       details: (item) => { if (item.kind === "file") setDetailsKey(item.key); },
       copyKey: (item) => {
         void navigator.clipboard.writeText(item.key).then(() => { notify(t("toast.copied")); });
       },
-      share: (item) => { if (item.kind === "file") share({ key: item.key, name: item.name }); },
-      rename: (item) => { rename({ key: item.key, name: item.name, kind: item.kind }); },
-      makeCopy: (item) => { if (item.kind === "file") makeCopy({ key: item.key, name: item.name, kind: "file" }); },
+      share: (item) => { if (item.kind === "file") whenPresent(item, () => { share({ key: item.key, name: item.name }); }); },
+      rename: (item) => { whenPresent(item, () => { rename({ key: item.key, name: item.name, kind: item.kind }); }); },
+      makeCopy: (item) => { if (item.kind === "file") whenPresent(item, () => { makeCopy({ key: item.key, name: item.name, kind: "file" }); }); },
       // A menu opened on a selected item moves the whole selection, like Download.
       move: (items) => {
         const state = useSelection.getState();
@@ -323,7 +344,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
             },
           }),
     }),
-    [connection, shown, notify, rename, makeCopy, move, trash, share, inTrash, canTrash, openPath, everywhere, starredKeys, addStars, removeStars],
+    [connection, shown, notify, rename, makeCopy, move, trash, share, inTrash, canTrash, openPath, everywhere, starredKeys, addStars, removeStars, present, whenPresent],
   );
 
   // The selection bar is drawn by the app bar; it is told what is selected and which actions apply (AC-30.3).
@@ -548,7 +569,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
         )}
         {everywhere ? (
           <section data-component="BucketSearch" aria-labelledby="bucket-search-title" className="flex flex-col gap-3">
-            <BucketSearchHeader bucket={bucket} query={query} scan={scan} matches={results.length} showHidden={settings.showHiddenFiles} onCancel={scan.cancel} onBack={() => { setAsked(null); setDismissed(true); }} />
+            <BucketSearchHeader bucket={bucket} query={query} scan={scan} matches={results.length} showHidden={settings.showHiddenFiles} onCancel={scan.cancel} onBack={() => { setAsked(null); setDismissed(true); }} onRefresh={() => void refresh()} />
             {results.length > 0 && (
               <ContextMenuArea component="ContextMenu" groups={contextItem ? actionsFor(contextItem, handlers, readOnly) : []}>
                 <FileList

@@ -359,7 +359,12 @@
       "openFolder": "Open containing folder",
       "listLabel": "Matches in all of {bucket}",
       "inFolder": "In {folder}",
-      "hint": "Hidden files and the trash are not searched. Turn on hidden files in Settings to include them."
+      "hint": "Hidden files and the trash are not searched. Turn on hidden files in Settings to include them.",
+      "updatedNow": "Updated just now",
+      "updated": "Updated {minutes} min ago",
+      "refresh": "Refresh",
+      "refreshLabel": "Refresh results",
+      "gone": "{name} is no longer in the bucket. It was removed from the results."
     }
   },
   "share": {
