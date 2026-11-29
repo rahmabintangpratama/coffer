@@ -334,6 +334,22 @@ New and changed layout tests run at 375 and 1440.
 
 ---
 
+## M14: 0.1.2 backlog
+
+Opened after the tag `v0.1.1`. Not started and not estimated. Spec, copy keys and acceptance criteria are written before each item is built; a gap in `design/` goes to [open-questions.md](open-questions.md).
+
+| Item | Scope and constraints | Tracked in | Tests |
+|---|---|---|---|
+| Show and hide a passphrase | A toggle on passphrase fields (unlock, save, change, reveal). Hidden by default and again after the form closes; `autocomplete` values stay | FR-8, FR-9, FR-101, FR-102 | component tests; keyboard and axe at 375 and 1440 |
+| SD-7: no password manager fills the edit form | Check real browsers first; then clear the key fields when the server changes, under field names managers do not match | AC-11.6, [0.1.0 delta audit](security-audit-0.1.0-delta.md) section 4 | component tests; manual browser check |
+| SD-5: caching of previews and downloads | Provider matrix check first: what each provider sends as `Cache-Control`, and whether it accepts `ResponseCacheControl` on a signed link. Sign `no-store` only where verified or shown to be harmless | [0.1.0 delta audit](security-audit-0.1.0-delta.md) section 4, [manual-test-plan.md](manual-test-plan.md) section B | unit tests of the signed links; matrix rows |
+| SE-10: say that the passphrase was not changed | A note on the Unlock screen when a lock stopped a change before the swap. It holds no passphrase | AC-101.9, [0.1.1 delta audit](security-audit-0.1.1-delta.md) section 4 | storage and component tests; two-tab e2e |
+| SE-9: sweep orphan upload and journal rows | On unlock, delete rows of connections that no longer exist. Rows of a memory-only connection have no saved record and must survive; a row of a running transfer or operation (its Web Lock held) is left alone | AC-11.4, [0.1.1 delta audit](security-audit-0.1.1-delta.md) section 4 | storage tests with a removed, a memory-only and a running case |
+| More space under the search hint | Between the Enter hint and the filter chips, with tokens; the chips still do not move on focus | AC-23.11 | `tests/e2e/search-all.spec.ts` at 375 and 1440 |
+| M12: resume upload and ICU precompile | As described in M12 above | FR-42 | as in M12 |
+
+---
+
 ## Buffer and ordering notes
 
 - **Buffer:** 4 days for review fixes, provider quirks found in M10 and any milestone that overruns. If a milestone overruns by more than a day, stop and re-plan instead of absorbing it silently.
