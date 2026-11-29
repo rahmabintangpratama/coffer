@@ -1,7 +1,7 @@
-# Manual test plan for Coffer 0.1.0
+# Manual test plan for Coffer
 
 - **Purpose:** step-by-step checks that only the owner can do (real provider accounts, real devices, screen readers), each with an expected result and a place to record pass or fail.
-- **Status:** Draft (filled in during M10 phase B).
+- **Status:** Draft (filled in during M10 phase B; used again for each release, the version under test is recorded below).
 - **Last updated:** 2026-11-29
 - **Source files in `design/`:** none (derived from [technical-spec.md](technical-spec.md) sections 15.5, 15.6 and 15.7 and `design/providers.json`).
 - **Related:** [release-checklist.md](release-checklist.md), [deploy/cloudflare-pages.md](deploy/cloudflare-pages.md), [technical-spec.md](technical-spec.md), [implementation-plan.md](implementation-plan.md) (M10)
@@ -24,9 +24,9 @@ Record at the top of your copy:
 |---|---|
 | Date | |
 | Tester | |
-| Coffer version | `0.1.0` (About page shows it) |
+| Coffer version | the version About shows, such as `0.1.2` |
 | Deployed URL tested | `https://...pages.dev` |
-| Commit (About page, or the deployment page) | |
+| Commit (the deployment page; About shows no commit) | |
 
 ## Before you start
 
@@ -68,7 +68,7 @@ You need:
 | A1 | Open the deployed URL in a private window. | Welcome shows with the Coffer name, three facts and a "Connect a bucket" button. There is no "Explore with sample files". | | |
 | A2 | Open the browser's developer tools console and reload. | No red errors. No messages about Content-Security-Policy. | | |
 | A3 | Run `pnpm headers:check --url <deployed-url>` from the repo (see the deploy guide). | Prints `OK` and exits with code 0. | | |
-| A4 | Open Settings, then About. | The version is `0.1.0`, the origin is the deployed address, and the MIT text and the IBM Plex credit show. | | |
+| A4 | Open Settings, then About. | The version is the one under test, with the line "Free and open source. Runs entirely in your browser.", **View license (MIT)** (it opens the MIT text) and the IBM Plex credit. There is no link, no repository address and no app origin ([C-76](open-questions.md#owner-confirmed-decisions)). | | |
 
 Section A summary: Pass / Fail. Notes:
 
