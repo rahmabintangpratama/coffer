@@ -9,6 +9,8 @@ import { useToasts } from "./toast";
 // FR-42, D-55: what becomes of the stored uploads when a connection opens.
 let records: UploadRecord[] = [];
 let held: Set<string> | null = new Set<string>();
+/** What the store holds for an id when it is read again, alone. */
+let stored = (id: string): UploadRecord | undefined => records.find((record) => record.id === id);
 /** The ids of the connections saved on this device. */
 let saved: string[] = [];
 vi.mock("@/lib/storage/vault", () => ({ vault: { saved: () => Promise.resolve(saved.map((id) => ({ id }))), onUnlock: () => () => undefined } }));
@@ -16,10 +18,16 @@ const abortUpload = vi.fn<(client: unknown, target: { uploadId: string }) => Pro
 vi.mock("@/lib/storage/uploads", () => ({
   uploadStore: {
     list: () => Promise.resolve(records),
+    get: (id: string) => Promise.resolve(stored(id)),
     delete: (id: string) => { records = records.filter((record) => record.id !== id); return Promise.resolve(); },
   },
 }));
-vi.mock("@/lib/storage/locks", () => ({ heldUploadIds: () => Promise.resolve(held === null ? null : new Set(held)) }));
+/** Locks taken between the look at the held ones and the abort, by another tab. */
+let takenSince = new Set<string>();
+vi.mock("@/lib/storage/locks", () => ({
+  heldUploadIds: () => Promise.resolve(held === null ? null : new Set(held)),
+  tryUploadLock: async (id: string, task: () => Promise<unknown>) => (takenSince.has(id) ? { ran: false } : { ran: true, value: await task() }),
+}));
 vi.mock("@/lib/s3", () => ({
   clientFor: () => ({}),
   abortUpload: (client: unknown, target: { uploadId: string }) => abortUpload(client, target),
@@ -47,6 +55,8 @@ beforeEach(async () => {
   records = [];
   saved = [];
   held = new Set();
+  takenSince = new Set();
+  stored = (id) => records.find((record) => record.id === id);
   abortUpload.mockReset().mockResolvedValue(undefined);
   useTransfers.getState().reset();
   useToasts.setState({ toasts: [] });
@@ -179,6 +189,23 @@ describe("D-36 uploads that are running", () => {
     held = new Set(["a"]);
     await load({ sleep: () => { held = new Set(); return Promise.resolve(); } });
     expect(paused().map((row) => row.id)).toEqual(["a"]);
+  });
+
+  it("SE-6 one that another tab takes after the look at the locks is not aborted", async () => {
+    records = [record("a", { discard: true }), old("b")];
+    takenSince = new Set(["a", "b"]);
+    await load();
+    expect(aborted()).toEqual([]);
+    expect(records).toHaveLength(2);
+    expect(notices()).toEqual([]);
+  });
+
+  it("SE-6 one that is gone by the time its lock is held is not counted", async () => {
+    records = [old("b")];
+    stored = () => undefined;
+    await load();
+    expect(aborted()).toEqual([]);
+    expect(notices()).toEqual([]);
   });
 
   it("one this tab is running is not a paused one", async () => {

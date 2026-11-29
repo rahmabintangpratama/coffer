@@ -2,7 +2,7 @@ import { type PausedUpload, useTransfers } from "@/features/transfers";
 import { canWrite } from "@/features/readonly";
 import { loadCopyGroups, t } from "@/lib/i18n";
 import type { UploadRecord } from "@/lib/storage/db";
-import { heldUploadIds } from "@/lib/storage/locks";
+import { heldUploadIds, tryUploadLock } from "@/lib/storage/locks";
 import type { ConnectionSummary } from "@/lib/types";
 import { notifyToast } from "./toast";
 
@@ -50,8 +50,8 @@ function rowOf(record: UploadRecord, connection: ConnectionSummary, name: string
  * The stored uploads of the open connection (FR-42, D-55), once its keys are there: after an unlock, or when a connection
  * to the same endpoint and bucket is made again (D-36). An upload that was cancelled or failed, one from before 0.2.0 and
  * one older than 7 days are aborted at the provider; the rest become paused rows of the transfer panel, which opens. A
- * record whose upload lock is held belongs to an upload that is running, here or in another tab, and is left alone. An
- * abort that fails keeps its record for the next load.
+ * record whose upload lock is held belongs to an upload that is running, here or in another tab, and is left alone; an
+ * abort runs holding that lock. An abort that fails keeps its record for the next load.
  */
 export async function loadPausedUploads(connection: ConnectionSummary, options: PausedOptions = {}): Promise<void> {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
@@ -96,9 +96,16 @@ export async function loadPausedUploads(connection: ConnectionSummary, options: 
         continue;
       }
       try {
-        await s3.abortUpload(client, { bucket: record.bucket, key: record.key, uploadId: record.uploadId });
-        await uploadStore.delete(record.id);
-        if (fate !== "discard") cancelled[fate] += 1;
+        // Holding the lock, so another tab cannot start continuing it while it is aborted (SE-6).
+        const ended = await tryUploadLock(record.id, async () => {
+          const current = await uploadStore.get(record.id);
+          if (!current) return false;
+          await s3.abortUpload(client, { bucket: current.bucket, key: current.key, uploadId: current.uploadId });
+          await uploadStore.delete(current.id);
+          return true;
+        });
+        if (!ended.ran) next.push(record);
+        else if (ended.value && fate !== "discard") cancelled[fate] += 1;
       } catch {
         next.push(record);
       }
