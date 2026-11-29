@@ -133,6 +133,18 @@ describe("stopTransfersAndLock (C-38)", () => {
   });
 });
 
+describe("AC-101.5 after the passphrase changed", () => {
+  it("tells the other tabs to lock, keeping their running transfers, and leaves this one open", async () => {
+    const { lock, useSession } = await modules();
+    useSession.setState({ locked: null });
+    vault.put("c1", { accessKeyId: "AK", secretAccessKey: "SK" });
+    lock.passphraseChanged();
+    expect(posted).toEqual([{ type: "lock", stop: false }]);
+    expect(useSession.getState().locked).toBeNull();
+    await expect(vault.credentialsFor("c1")).resolves.toMatchObject({ accessKeyId: "AK" });
+  });
+});
+
 describe("a message from another tab", () => {
   it("lock locks this tab without telling the others again", async () => {
     const { lock, useSession } = await modules();

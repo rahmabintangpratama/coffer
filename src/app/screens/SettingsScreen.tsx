@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { vault } from "@/lib/storage/vault";
 import type { ConnectionSummary, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { forgetThisDevice, lockNow } from "../lock";
+import { forgetThisDevice, lockNow, passphraseChanged } from "../lock";
 import { connectionTools } from "../connection-tools";
 import { connectionRemoval } from "../removal";
 import { useSession } from "../session";
@@ -86,6 +86,10 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
             savedCount={saved.length}
             onLock={() => { lockNow("manual"); }}
             onForget={forgetThisDevice}
+            onPassphraseChanged={() => {
+              passphraseChanged();
+              notify(t("toast.passphraseChanged"));
+            }}
           />
         );
     }

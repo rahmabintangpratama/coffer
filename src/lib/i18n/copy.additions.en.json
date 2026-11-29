@@ -413,7 +413,8 @@
     "unstarred": "{count, plural, one {Removed # item from starred} other {Removed # items from starred}}",
     "folderCreated": "Folder {name} created",
     "movedTo": "{count, plural, one {Moved # item to {folder}} other {Moved # items to {folder}}}",
-    "showLocation": "Show location"
+    "showLocation": "Show location",
+    "passphraseChanged": "Passphrase changed"
   },
   "trash": {
     "deleted": "Deleted {when}",
@@ -557,7 +558,20 @@
     },
     "autolockNever": "Never",
     "autolockNeverWarn": "Anyone who uses this browser can open your saved connections.",
-    "noSaved": "No connections are saved on this device. Keys stay in memory and are gone when you close the tab."
+    "noSaved": "No connections are saved on this device. Keys stay in memory and are gone when you close the tab.",
+    "changeForm": {
+      "title": "Passphrase",
+      "sub": "Encrypts your saved connections with a new passphrase.",
+      "body": "Every saved connection is encrypted again. Other tabs of Coffer lock.",
+      "current": "Current passphrase",
+      "next": "New passphrase",
+      "again": "Repeat new passphrase",
+      "mismatch": "The two new passphrases don’t match.",
+      "wrong": "That isn’t your current passphrase.",
+      "unreadable": "One saved connection can’t be opened with this passphrase. Remove it in Connections, then try again. Nothing was changed.",
+      "failed": "The passphrase wasn’t changed. Your current one still works. Try again.",
+      "cta": "Change it"
+    }
   },
   "forget": {
     "typeLabel": "Type {count} to confirm",

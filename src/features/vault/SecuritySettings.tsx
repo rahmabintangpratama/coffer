@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { storedReport, type StoredReport } from "@/lib/storage/forget";
 import { vault } from "@/lib/storage/vault";
 import type { Settings } from "@/lib/types";
+import { ChangePassphraseDialog } from "./ChangePassphraseDialog";
 import { ForgetDialog } from "./ForgetDialog";
 import { LockDialog } from "./LockDialog";
 
@@ -18,10 +19,13 @@ export interface SecuritySettingsProps {
   savedCount: number;
   onLock: () => void;
   onForget: () => Promise<void>;
+  /** The passphrase was changed here: the app tells the other tabs and says so. */
+  onPassphraseChanged: () => void;
 }
 
-/** The Security page (FR-101): auto-lock choices, Lock now, What's stored on this device and Forget this device. */
-export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLock, onForget }: SecuritySettingsProps) {
+/** The Security page (FR-101): auto-lock choices, Lock now, Change passphrase, What's stored on this device and Forget this device. */
+export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLock, onForget, onPassphraseChanged }: SecuritySettingsProps) {
+  const [changing, setChanging] = useState(false);
   // Undefined while it is being counted, null when it could not be.
   const [report, setReport] = useState<StoredReport | null | undefined>(undefined);
   const [locking, setLocking] = useState(false);
@@ -55,6 +59,14 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
         <p className="text-sm text-fg-muted">{unlocked ? t("sec.lock.sub") : t("sec.noSaved")}</p>
         <Button variant="secondary" icon={<Lock aria-hidden="true" className="size-5" />} disabled={!unlocked} onClick={() => { setLocking(true); }} className="mt-2">
           {t("sec.lock.cta")}
+        </Button>
+      </div>
+
+      <div className="mt-6">
+        <h3 className="text-base font-medium">{t("sec.changeForm.title")}</h3>
+        <p id="change-passphrase-note" className="text-sm text-fg-muted">{report?.connections === 0 ? t("sec.noSaved") : t("sec.changeForm.sub")}</p>
+        <Button variant="secondary" aria-describedby="change-passphrase-note" disabled={(report?.connections ?? 0) === 0} onClick={() => { setChanging(true); }} className="mt-2">
+          {t("sec.change")}
         </Button>
       </div>
 
@@ -96,6 +108,7 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
         <Button ref={forgetButton} variant="danger-tonal" onClick={() => { setForgetting(true); }} className="mt-2">{t("sec.forget.btn")}</Button>
       </div>
 
+      <ChangePassphraseDialog open={changing} onClose={() => { setChanging(false); }} onChanged={onPassphraseChanged} />
       <LockDialog open={locking} onClose={() => { setLocking(false); }} onConfirm={onLock} />
       <ForgetDialog open={forgetting} onClose={() => { setForgetting(false); }} onForget={onForget} returnFocusRef={forgetButton} />
     </section>

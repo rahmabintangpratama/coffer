@@ -38,6 +38,14 @@ export function lockNow(reason: "manual" | "auto"): void {
   tabSync().post({ type: "lock", stop: false });
 }
 
+/**
+ * The passphrase was changed in this tab (AC-101.5): the others still hold the old key, so they lock. Their running
+ * transfers keep their leases; this tab stays open under the new key.
+ */
+export function passphraseChanged(): void {
+  tabSync().post({ type: "lock", stop: false });
+}
+
 /** "Stop transfers and lock" (C-38): abort every running transfer here and in the other tabs, then lock. */
 export function stopTransfersAndLock(): void {
   vault.stopLeases();
