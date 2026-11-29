@@ -245,12 +245,16 @@ The UI never hides these. Each one is surfaced where it affects the person.
 **Story:** As a user, I want familiar navigation on every screen size.
 **Acceptance**
 - AC-22.1 Given width below 768, Then the top app bar, bottom nav (Home, Starred, Files, More) and FAB show; More opens the sheet with Trash, Storage, Settings.
-- AC-22.2 Given 768 to 1023, Then the 80 px navigation rail and app bar show; from 1024, the 256 px collapsible sidebar.
+- AC-22.2 Given 768 to 1023, Then the 80 px navigation rail and app bar show; from 1024, the 256 px collapsible sidebar. Both start with the Coffer mark (the sidebar with the wordmark, and its collapse or expand button beside it; stacked when collapsed) and a compact `New` button under it, at the same place on every page; the app bar carries no logo from 768 px ([C-68](open-questions.md#owner-confirmed-decisions)).
 - AC-22.3 Given width below 768, Then there is no menu button and no drawer: the bottom nav, the More sheet and the connection switcher in the app bar reach every destination ([C-63](open-questions.md#owner-confirmed-decisions)).
 - AC-22.4 Given a nested folder, When the breadcrumb shows, Then at 375 it reads `Root › … › current ▾` and the ▾ menu offers the folder actions.
 - AC-22.5 Given any folder, Then its path is in the URL hash and a reload returns to it; no key names are sent to the host (NFR-8).
 - AC-22.6 Given a layout breakpoint, Then layout switches by container width, not viewport width.
 - AC-22.7 Given a folder was open earlier in the session, When `Files` is chosen from another screen, Then that folder opens again for the active connection; chosen on Files, it goes to the top. The memory is per connection, for the session only, and cleared on lock (M11).
+- AC-22.8 Given the navigation (rail, sidebar, bottom bar, More sheet) and the Settings section list, Then the current item is marked by one style, a highlight pill over the whole row or tile, and by `aria-current` (C-68).
+- AC-22.9 Given the sidebar's connection switcher, Then it shows the bucket name, cut with an ellipsis, with the connection's full name as its title; every icon-only control of the rail and the collapsed sidebar has an accessible name and a title (C-68).
+- AC-22.10 Given Home or Files from 768 px, Then `New` in the navigation creates in the folder on screen (Home: the connection root). On other pages, and with a read-only key, it is disabled and its title says why (C-68).
+- AC-22.11 Given any route while its code or copy loads, Then the page shows a labelled loading state, never an empty content area (C-71).
 
 **States:** current, hover, focus, More sheet open.
 **Screens:** `S10_FilesList`, `S18_BreadcrumbMenu`, `S38_MoreSheet` (`S40_NavDrawer` is retired by C-63)
@@ -264,12 +268,15 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-23.4 Given `/` is pressed with the list focused, Then the pill gets focus; Esc clears then blurs.
 - AC-23.5 Given a partial listing, When search runs, Then the app says results cover loaded items only and offers `Load all`.
 - AC-23.6 (v1, built in M11) Given a search in the pill, When a search of all of {bucket} runs, Then a bounded, cancellable scan of the bucket (no delimiter, up to 100,000 keys, names only) shows a progress count and the matches with their folder; reaching the cap shows the same incompleteness message as Load all.
-- AC-23.7 Given text in the pill, When `Enter` is pressed (or `Search all of {bucket}` is tapped, in the no-results state or above the results), Then Search all runs; typing alone only filters the current folder (AC-23.1). Unless the listing is cached (AC-23.8), new text ends the search, cancels a scan under way and shows the folder again ([C-64](open-questions.md#owner-confirmed-decisions)).
-- AC-23.8 Given the bucket's object count is known and below 5,000 (from a full listing this session: a search, a Storage count, or a root folder without subfolders listed to its end), When there is text in the pill, Then Search all runs by itself: with the full listing cached, every key press filters it at once, with no debounce and no folder list in between; without a cached listing, after typing rests for 400 ms. It does not start under an open viewer or over a selection. `Back to this folder` holds until the pill is cleared or a search is asked for again ([C-66](open-questions.md#owner-confirmed-decisions)).
-- AC-23.9 Given a finished full listing, When another search runs, Then it answers from the session's memory with no request. After 5 minutes the next search shows the cached names and reads the bucket again behind them. Any write or delete Coffer makes to the bucket, `Refresh` and a lock drop the listing at once.
+- AC-23.7 Given text in the pill, When `Enter` is pressed (or `Search all of {bucket}` is tapped, in the no-results state or above the results), Then Search all runs; typing alone only filters the current folder (AC-23.1) and makes no request to the bucket. Unless the listing is cached (AC-23.8), new text ends the search, cancels a scan under way and shows the folder again ([C-64](open-questions.md#owner-confirmed-decisions), [C-72](open-questions.md#owner-confirmed-decisions)).
+- AC-23.8 Given the full listing of a bucket with fewer than 5,000 objects is cached, When there is text in the pill, Then every key press shows Search all filtered from it at once, with no request. Without a cached listing, and for a larger bucket, only `Enter` or the button search the bucket. It does not start under an open viewer or over a selection. `Back to this folder` holds until the pill is cleared or a search is asked for again ([C-72](open-questions.md#owner-confirmed-decisions)).
+- AC-23.9 Given a finished full listing, When another search runs, Then it answers from the session's memory. After 5 minutes the next search shows the cached names and reads the bucket again behind them. Any write or delete Coffer makes to the bucket, `Refresh` and a lock drop the listing at once.
 - AC-23.10 Given search results, Then they are the file list's rows (context menu, ⋮, selection, star mark, the same sort and filter chips) with the folder under the name and `Open containing folder` in the menu; actions work in the item's own folder; items in the trash offer no Move to trash; closing a viewer opened from a result returns to the results at the same scroll position ([C-65](open-questions.md#owner-confirmed-decisions)).
-- AC-23.11 Given the pill, Then from 768 px its placeholder and name state both scopes; below 768 px they read `Search in {folder}` (the bucket's name at the top), and `Press Enter for all of {bucket}` shows above the folder's matches and in the no-results copy.
+- AC-23.11 Given the pill, Then at every width its placeholder and name read `Search in {folder}` (the bucket's name at the top). While it has focus and the folder is on screen, `Press Enter for all of {bucket}` shows under it, and nowhere else (C-72).
 - AC-23.12 Given a search of all of {bucket}, Then a folder matches by its own name whether it has a placeholder object or exists only as a key prefix (every `a/b/` part of a scanned key), shows once as a folder row, and opening it goes into the folder. Hidden folders follow the hidden-files setting; `.coffer-trash/` and what is under it give no folder rows.
+- AC-23.13 Given results of Search all, Then their header says `Updated just now` or `Updated {n} min ago` for the listing they come from, with `Refresh`, which reads the bucket again and keeps the results on screen until the new listing is complete (C-72).
+- AC-23.14 Given a result whose object is no longer in the bucket, When it is opened, previewed, downloaded, shared, renamed or copied, Then a notice says it is gone and the row leaves the results (C-72).
+- AC-23.15 Given a connection is opened or unlocked, Then Coffer reads the full listing in the background; it keeps it when the bucket holds fewer than 5,000 objects and stops at 5,000 otherwise, so at most five requests (C-72).
 
 **States:** idle, results, no results, partial scope.
 **Edge cases:** the design copy says "Search in {bucket}", which names neither scope; the additions file replaces it ([C-10](open-questions.md#owner-confirmed-decisions), [C-64](open-questions.md#owner-confirmed-decisions)). The bucket-wide search leaves out hidden names and `.coffer-trash/` unless hidden files are shown. A provider-side change made outside Coffer shows after `Refresh` or the next unlock. Results are a list in both views.
@@ -279,7 +286,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 **Story:** As a user, I want a starting page with my buckets.
 **Acceptance**
 - AC-24.1 Given Home, When it opens, Then a Buckets block lists the connection's bucket(s) with provider and object count when known.
-- AC-24.2 Given no recent items, Then the Recent section is hidden.
+- AC-24.2 Given no recent items, Then the Recent section is hidden. Otherwise it shows the 5 most recent, and `Show all` when there are more (AC-81.4).
 
 **Screens:** `S14_Home`
 
@@ -498,7 +505,8 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-50.2 Given siblings in the folder, Then previous and next work by swipe (mobile), arrows and ← → (desktop) and announce "2 of 10".
 - AC-50.3 Given any preview, Then the dialog is labelled "Preview of {name}" and focus returns to the row on close.
 - AC-50.4 Given the viewer is open, When ⓘ is pressed, Then the details of the file on screen (FR-27) open inside the viewer (a side panel from 1024 px, a bottom sheet below), and Previous and Next update them.
-- AC-50.5 Given the viewer is open, When it is closed by its Back button, Escape or the browser's Back, Then the folder it was opened from shows with its selection, and focus is on the row of the file last shown.
+- AC-50.5 Given the viewer is open, When it is closed by its Back button, Escape or the browser's Back, Then the folder or results it was opened from show, and focus is on the row of the file last shown.
+- AC-50.8 Given a layout from 768 px and at most one selected row, When the viewer closes, Then the file last shown is the selected one. A larger selection stays as it was, and on a phone closing selects nothing ([C-72](open-questions.md#owner-confirmed-decisions)).
 - AC-50.6 Given Details is open in the viewer from 768 px, Then it sits beside the file, which shrinks to the width left, and Previous and Next stay in view.
 - AC-50.7 Given a key that can write, Then the viewer's More menu has Rename, Move and Move to trash, using the list's dialogs. When the file on screen leaves the folder, the viewer shows the file that took its place, or closes after the last one.
 
@@ -597,7 +605,16 @@ The UI never hides these. Each one is surfaced where it affects the person.
 
 #### FR-81 Recent (v1, built in M11)
 **Story:** As a user, I want to reopen what I opened lately.
-**Acceptance:** AC-81.1 Given a file is opened in Preview, Then it is added to Recent locally (names only). AC-81.2 Given Home, Then Recent shows with `home.recent.note`. AC-81.3 Given `Forget this device`, Then Recent is cleared. **Edge cases:** capped at 50 items; items for other connections are hidden. **Screens:** `S14_Home`
+**Acceptance**
+- AC-81.1 Given a file is opened in Preview, Then it is added to Recent locally (names only).
+- AC-81.2 Given Home, Then Recent shows the 5 most recent files with no caption; `Show all` opens `#/recent` with the whole list. Where Recent is stored is said once, in Security ([C-70](open-questions.md#owner-confirmed-decisions)).
+- AC-81.3 Given `Forget this device`, Then Recent is cleared; removing a connection deletes its rows (AC-102.5).
+- AC-81.4 Given `#/recent`, Then up to 50 files of the connection and bucket show, newest first; with none, an empty state links to Files.
+- AC-81.5 Given `Clear recent`, Then the list is emptied at once and a notice offers `Undo`, which puts the same entries back with their times.
+- AC-81.6 Given an entry's remove button, Then only that entry leaves the list.
+- AC-81.7 Given any write or read, Then no more than 50 entries per connection are kept or returned.
+
+**Edge cases:** items for other connections are hidden. **Screens:** `S14_Home`
 
 ---
 
@@ -606,7 +623,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 #### FR-90 Calculate usage (v1, built in M11)
 **Story:** As a user, I want to know where my space goes.
 **Acceptance**
-- AC-90.1 Given Storage, Then nothing is calculated until the person taps `Calculate usage`, with the cost note `stor.idle.body` and an estimated request count (about one request per 1,000 objects; for a repeat run, based on the last object count).
+- AC-90.1 Given Storage, Then nothing is calculated until the person taps `Calculate usage`, with the cost note `stor.idle.body`. The estimated request count (about one request per 1,000 objects) shows only when the number of objects is known from this session ([C-69](open-questions.md#owner-confirmed-decisions)).
 - AC-90.2 Given running, Then the object count and the number of requests made update, the scan can be cancelled, and after 100,000 objects a "Still counting" hint shows.
 - AC-90.3 Given finished, Then total size, object count, time calculated and the largest folders show; `Calculate again` is offered.
 
@@ -621,16 +638,20 @@ The UI never hides these. Each one is surfaced where it affects the person.
 **Acceptance**
 - AC-100.1 Given Settings, Then Appearance (Theme System/Light/Dark, Density), Behavior (confirm trash, hidden files, parallel upload parts), Connections, Security and About are available; mobile shows a list that opens detail pages and 768 and above a section nav plus detail.
 - AC-100.2 Given Theme is `System`, Then the app follows `prefers-color-scheme` and updates live; Light and Dark override it and persist across reloads.
-- AC-100.3 Given About, Then it shows the version (from `package.json` at build time), the origin, a link to the source repository (`repository` in `package.json`), the MIT license text behind `View license` and the IBM Plex (OFL) credit.
+- AC-100.3 Given About, Then it shows the version (from `package.json` at build time), one small link to the source repository (`repository` in `package.json`), the MIT license text behind `View license` and the IBM Plex (OFL) credit (C-69).
 
 **Screens:** `S50_SettingsList`, `T50_SettingsPages`, `T50b_SettingsPages`
 
-#### FR-101 Security settings (MVP; change passphrase v1)
+#### FR-101 Security settings (MVP; change passphrase 0.1.1)
 **Story:** As a user, I want to see and control what's stored.
 **Acceptance**
-- AC-101.1 Given Security, Then auto-lock choices (5, 15, 30, 60 minutes and Never with a warning), Lock now, `What's stored on this device` and `Forget this device` show.
-- AC-101.2 Given `What's stored`, Then it lists saved connections, the journal (counting only interrupted operations: interrupted, paused, or running with no live lock; finished entries kept for the Undo window are not counted), starred and recent with counts, and states that Coffer sends nothing except to the provider. `Forget this device` is the only action that removes all of it; removing one connection deletes only that connection's rows (AC-102.5).
-- AC-101.3 Given `Change passphrase` (v1), Then the old passphrase is required, the new one must be at least 12 characters, and every saved connection is re-encrypted before the old key is dropped.
+- AC-101.1 Given Security, Then auto-lock choices (5, 15, 30, 60 minutes and Never, with one short note under Never), Lock now, `Change passphrase`, `What's stored on this device` and `Forget this device` show.
+- AC-101.2 Given `What's stored`, Then it lists saved connections, interrupted moves (interrupted, paused, or running with no live lock; finished entries kept for the Undo window are not counted), starred items, unfinished uploads and recent files, one short sentence each; it says once that starred and recent items are stored only in this browser, and that Coffer sends nothing except to the provider. `Forget this device` is the only action that removes all of it; removing one connection deletes only that connection's rows (AC-102.5).
+- AC-101.3 Given `Change passphrase`, Then the current passphrase, a new one of at least 12 characters (a hint from 16) and its confirmation are required; a wrong current passphrase, a short one or a mismatch says so and changes nothing ([C-73](open-questions.md#owner-confirmed-decisions)).
+- AC-101.4 Given a change, Then every saved record is sealed again under a new key and all of them are written in one transaction before the new key is used. A failure at any step leaves every record and the old passphrase working.
+- AC-101.5 Given a change under way, Then other tabs cannot unlock or write saved connections until it ends; after it they lock. A tab that still holds the old key cannot write with it.
+- AC-101.6 Given any step, Then neither passphrase is logged or stored.
+- AC-101.7 Given no saved connection, Then `Change passphrase` is disabled with the reason.
 
 **Screens:** `S50_SettingsList`, `S51_SettingsSecurity`
 
@@ -738,7 +759,7 @@ Connect (all 21 presets plus custom), browse, upload, download, preview (image, 
 
 ### v1
 
-FR-13 coach tips, FR-23 (Search all of {bucket}), FR-25 command palette, FR-26 keyboard shortcuts, FR-34 drag-to-move, FR-38 folder zip, FR-42 resume after reload, FR-80 Starred, FR-81 Recent, FR-90 Storage usage, FR-101 change passphrase, FR-120 demo workspace.
+FR-13 coach tips, FR-23 (Search all of {bucket}), FR-25 command palette, FR-26 keyboard shortcuts, FR-34 drag-to-move, FR-38 folder zip, FR-42 resume after reload, FR-80 Starred, FR-81 Recent, FR-90 Storage usage, FR-120 demo workspace. FR-101 change passphrase moved to 0.1.1 ([C-73](open-questions.md#owner-confirmed-decisions)).
 
 ### Out of scope
 

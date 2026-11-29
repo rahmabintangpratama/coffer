@@ -2,7 +2,7 @@
 
 - **Purpose:** Split the MVP into milestones of one to three days. Each milestone lists its requirements, deliverables, tests and an exit check that can be demoed.
 - **Status:** Approved. M0 to M9 are complete (2026-11-22). M10 phase A (everything that needs no accounts or devices) is complete (2026-11-22); phase B (provider matrix, real devices, screen readers, deploy, sign-off) is the owner's, in [manual-test-plan.md](manual-test-plan.md) and [release-checklist.md](release-checklist.md).
-- **Last updated:** 2026-11-21
+- **Last updated:** 2026-11-29
 - **Source files in `design/`:** [`HANDOFF.md`](../design/HANDOFF.md), [`screens.md`](../design/screens.md), [`components.md`](../design/components.md), [`tokens.json`](../design/tokens.json)
 - **Related:** [product-spec.md](product-spec.md) (FR, AC, release plan), [technical-spec.md](technical-spec.md), [open-questions.md](open-questions.md)
 
@@ -311,6 +311,26 @@ Total: 35 days plus buffer. Every MVP FR in the product spec appears in at least
 **Also in M12: precompile the ICU messages** (first-screen budget). Compile the copy groups to ICU ASTs at build time (`scripts/vite/copy-groups.ts`) so `intl-messageformat`'s parser is not shipped; estimated saving about 8 to 10 KiB of the Unlock screen's JavaScript. Check plural and select messages with the existing i18n tests and `tests/e2e/first-load.spec.ts`. About 1 day.
 
 **Risks:** providers that page or order `ListParts` differently (add to the compatibility matrix); a CORS rule without `ETag` exposed.
+
+---
+
+## M13: 0.1.1 polish (from a UI/UX audit of the live site)
+
+Decisions: [C-68 to C-73](open-questions.md#owner-confirmed-decisions). No version bump or release in this milestone.
+
+| Step | Files | Acceptance | Tests |
+|---|---|---|---|
+| Shell: mark, collapse, compact New, one active style, switcher, titles | `app/Shell.tsx`, `Sidebar.tsx`, `NavRail.tsx`, `NavLink.tsx`, `AppBar.tsx`, `components/navStyle.ts`, `features/files/NewMenu.tsx`, `FilesScreen.tsx`, `HomeScreen.tsx` | AC-22.2, AC-22.8 to AC-22.10 | shell component tests; `tests/e2e/polish.spec.ts` |
+| Quieter copy | `features/vault`, `library`, `storage`, `app/screens/settings`, additions copy | AC-90.1, AC-100.3, AC-101.1, AC-101.2 | component tests; polish e2e |
+| One search placeholder, hint on focus | `components/SearchPill.tsx`, `features/files` | AC-23.11 | component tests; search e2e |
+| Recent: 5 on Home, `#/recent`, clear and remove, cap | `lib/storage/library.ts`, `features/library`, `app/routes.ts` | AC-24.2, AC-81.2 to AC-81.7 | storage and component tests; polish e2e |
+| Loading states | `components/ScreenLoading.tsx`, `app` | AC-22.11 | component test; polish e2e |
+| Selection follows the viewer | `features/files/FilesScreen.tsx` | AC-50.8 | component tests |
+| Search: no request on typing, age and Refresh, gone results | `features/files`, `lib/s3/inventory.ts` | AC-23.7 to AC-23.9, AC-23.13, AC-23.14 | component tests; search e2e |
+| Prefetch of small buckets | `lib/s3/prefetch.ts`, `app/ConnectedApp.tsx` | AC-23.15 | unit tests; search e2e |
+| Change passphrase | `lib/storage/vault.ts`, `connection-store.ts`, `locks.ts`, `features/vault/ChangePassphraseDialog.tsx`, `app/lock.ts` | AC-101.3 to AC-101.7 | storage tests (wrong, short, injected failure, several records, other tab); polish e2e with two tabs |
+
+New and changed layout tests run at 375 and 1440.
 
 ---
 
