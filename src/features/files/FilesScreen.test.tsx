@@ -22,6 +22,7 @@ const scans = vi.fn<(signal: AbortSignal) => AsyncGenerator<{ key: string; size:
 vi.mock("@/lib/s3", () => ({
   listPage: (client: unknown, options: { prefix: string; token?: string }) => listPage(client, options),
   clientFor: () => ({}),
+  readAheadClientFor: () => ({}),
   listUnder: (_client: unknown, options: { signal: AbortSignal }) => scans(options.signal),
   prefetchListing: (...args: unknown[]) => prefetch(...args),
   headObject: (...args: unknown[]) => head(...args),

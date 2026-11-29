@@ -67,10 +67,10 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
   useEffect(() => {
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    void import("@/lib/s3").then(({ clientFor, connectionOpened, prefetchListing }) => {
+    void import("@/lib/s3").then(({ connectionOpened, prefetchListing, readAheadClientFor }) => {
       if (abort.signal.aborted) return;
       connectionOpened(scopeOf(connection));
-      timer = setTimeout(() => void prefetchListing(clientFor(connection), connection, abort.signal), PREFETCH_DELAY_MS);
+      timer = setTimeout(() => void prefetchListing(readAheadClientFor(connection), connection, abort.signal), PREFETCH_DELAY_MS);
     }).catch(() => undefined);
     return () => { clearTimeout(timer); abort.abort(); };
   }, [connection]);

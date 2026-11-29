@@ -4,17 +4,23 @@ import type { ConnectionSummary, Credentials } from "@/lib/types";
 import { createClient } from "./client";
 import type { S3Client } from "@aws-sdk/client-s3";
 
-// One client per connection (technical-spec 6.1), built on first use after connect.
+// One client per connection (technical-spec 6.1), built on first use after connect, and one without retries for reading ahead.
 const clients = new Map<string, S3Client>();
+const readers = new Map<string, S3Client>();
 
-/** The client for a connection. Its credentials are read from the vault per request, so a lock stops it. */
-export function clientFor(connection: ConnectionSummary): S3Client {
-  const existing = clients.get(connection.id);
+function cached(from: Map<string, S3Client>, connection: ConnectionSummary, extra: { maxAttempts?: number } = {}): S3Client {
+  const existing = from.get(connection.id);
   if (existing) return existing;
-  const created = createClient({ ...settingsOf(connection), credentials: () => currentKeys(connection.id) });
-  clients.set(connection.id, created);
+  const created = createClient({ ...settingsOf(connection), ...extra, credentials: () => currentKeys(connection.id) });
+  from.set(connection.id, created);
   return created;
 }
+
+/** The client for a connection. Its credentials are read from the vault per request, so a lock stops it. */
+export const clientFor = (connection: ConnectionSummary): S3Client => cached(clients, connection);
+
+/** The client for reading a listing ahead (AC-23.15): one try per request, so the request budget counts what is sent. */
+export const readAheadClientFor = (connection: ConnectionSummary): S3Client => cached(readers, connection, { maxAttempts: 1 });
 
 /**
  * The keys for one request, read from the vault each time. The SDK remembers a credentials function's answer unless it carries
@@ -54,6 +60,8 @@ export async function withLeasedClient<T>(
 
 // A lock drops the keys, so a client that outlives them is destroyed with them.
 vault.onLock(() => {
-  for (const client of clients.values()) client.destroy();
-  clients.clear();
+  for (const from of [clients, readers]) {
+    for (const client of from.values()) client.destroy();
+    from.clear();
+  }
 });

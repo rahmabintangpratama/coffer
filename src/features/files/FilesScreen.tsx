@@ -155,9 +155,9 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     const count = knownCount(scope);
     if (count === undefined || count >= AUTO_SEARCH_BELOW || cachedListing(scope) !== undefined) return;
     void (async () => {
-      const { prefetchListing } = await import("@/lib/s3");
+      const { prefetchListing, readAheadClientFor } = await import("@/lib/s3");
       // Drawn again, so results that can now be answered from memory show.
-      if (await prefetchListing(await getClient(connection), connection, new AbortController().signal)) setReadAhead((read) => read + 1);
+      if (await prefetchListing(readAheadClientFor(connection), connection, new AbortController().signal)) setReadAhead((read) => read + 1);
       // A convenience: code that does not load, or locked keys, leave the search to Enter.
     })().catch(() => undefined);
   }, [pillFocus, scope, connection]);

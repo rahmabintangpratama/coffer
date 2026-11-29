@@ -22,7 +22,7 @@ export { decodeS3Key, fileKindOf, isHiddenName, keyByteLength, MAX_KEY_BYTES, na
 export { listPage, PAGE_SIZE, type ListPage, type ListPageOptions } from "./list";
 export type { S3Client as S3Handle } from "@aws-sdk/client-s3";
 export { headObject, type ObjectHead } from "./head";
-export { clientFor, withLeasedClient } from "./connection-client";
+export { clientFor, readAheadClientFor, withLeasedClient } from "./connection-client";
 export { abortRecorded, abortStoredUploads, type AbortSummary } from "./abort-uploads";
 export { connectionOpened, prefetchListing } from "./prefetch";
 export { existingKeys, HEAD_LIMIT, putFolder } from "./conflicts";

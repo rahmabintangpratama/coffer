@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { vault } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
-import { clientFor, withLeasedClient } from "./connection-client";
+import { clientFor, readAheadClientFor, withLeasedClient } from "./connection-client";
+import { clearInventory, noteCount, scopeOf } from "./inventory";
+import { connectionOpened, prefetchListing } from "./prefetch";
 
 // C-27, ADR-005: a lock stops the shared clients at once, and a lease keeps its own client working.
 const connection: ConnectionSummary = {
@@ -51,5 +53,28 @@ describe("a leased client", () => {
 
   it("refuses to start while locked unless it waits", async () => {
     await expect(withLeasedClient(connection, () => Promise.resolve("ran"))).rejects.toMatchObject({ name: "LockedError" });
+  });
+});
+
+describe("AC-23.15 the client that reads ahead", () => {
+  it("sends each request once, so the budget of five counts what reaches the server", async () => {
+    vault.put(connection.id, { accessKeyId: "fake-key", secretAccessKey: "fake-secret" });
+    const client = readAheadClientFor(connection);
+    // A failure the SDK would try three times on the shared client.
+    const sent = vi.spyOn(client.config.requestHandler, "handle").mockRejectedValue(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+    connectionOpened(scopeOf(connection));
+    noteCount(scopeOf(connection), 10);
+    await expect(prefetchListing(client, connection, new AbortController().signal)).resolves.toBe(false);
+    expect(sent).toHaveBeenCalledTimes(1);
+    clearInventory();
+  });
+
+  it("stops signing on a lock like the shared one", async () => {
+    vault.put(connection.id, { accessKeyId: "fake-key", secretAccessKey: "fake-secret" });
+    const held = readAheadClientFor(connection);
+    expect(held).not.toBe(clientFor(connection));
+    vault.lock();
+    await expect(sign(held)).rejects.toMatchObject({ name: "LockedError" });
+    expect(readAheadClientFor(connection)).not.toBe(held);
   });
 });
