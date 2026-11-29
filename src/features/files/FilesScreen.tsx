@@ -86,7 +86,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const [focusRequest, setFocusRequest] = useState<{ index: number; nonce: number } | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const queryClient = useQueryClient();
-  const hasTransfers = useTransfers((state) => state.transfers.length + state.interrupted.length + state.operations.length > 0);
+  const hasTransfers = useTransfers((state) => state.transfers.length + state.paused.length + state.operations.length > 0);
   const writable = connection.access === "readWrite";
   const selection = useSelection();
   const [, navigate] = useLocation();

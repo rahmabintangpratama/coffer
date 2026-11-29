@@ -23,7 +23,7 @@ function RootFolderDialog({ connection, onClose, onCreate }: { connection: Conne
 export function HomeCreate({ connection, notify }: { connection: ConnectionSummary; notify: Notify }) {
   const writable = connection.access === "readWrite";
   const nav = useNavSlot();
-  const hasTransfers = useTransfers((state) => state.transfers.length + state.interrupted.length + state.operations.length > 0);
+  const hasTransfers = useTransfers((state) => state.transfers.length + state.paused.length + state.operations.length > 0);
   const queryClient = useQueryClient();
   const [folderOpen, setFolderOpen] = useState(false);
   const bucket = connection.bucket ?? "";

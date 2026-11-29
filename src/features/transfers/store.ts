@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import type { UploadRecord } from "@/lib/storage/db";
+import type { ConnectionSummary } from "@/lib/types";
 
 export type TransferStatus = "queued" | "waiting" | "running" | "done" | "failed";
 
@@ -12,12 +14,26 @@ export interface Transfer {
   status: TransferStatus;
   /** An AppError code when it failed. */
   error?: string;
+  /** Continues a stored upload (FR-42): removing its row does not discard it. */
+  resumed?: true;
+  /** The provider had lost the upload, so it started from the first part again (AC-42.5). */
+  restarted?: true;
 }
 
-/** An upload that was running when the page closed and has been aborted at the provider (C-43). */
-export interface InterruptedUpload {
+/** Why a paused upload could not be continued or discarded. */
+export type PausedProblem = "mismatch" | "busy" | "discardFailed";
+
+/** An upload a reload cut off, waiting for its file to be chosen again (FR-42). */
+export interface PausedUpload {
   id: string;
   name: string;
+  /** The folder it goes into, "" at the top. */
+  folder: string;
+  partsDone: number;
+  partsTotal: number;
+  connection: ConnectionSummary;
+  record: UploadRecord;
+  problem?: PausedProblem;
 }
 
 /** A move, rename or copy running in the background (FR-44: "Moving “{name}”" with progress). */
@@ -35,14 +51,18 @@ interface TransferState {
   setOperation: (row: OperationRow) => void;
   removeOperation: (id: string) => void;
   transfers: Transfer[];
-  interrupted: InterruptedUpload[];
+  paused: PausedUpload[];
   collapsed: boolean;
   add: (transfers: Transfer[]) => void;
   patch: (id: string, patch: Partial<Transfer>) => void;
   remove: (id: string) => void;
   clearDone: () => void;
-  addInterrupted: (items: InterruptedUpload[]) => void;
-  dismissInterrupted: (id: string) => void;
+  /** Add paused rows, once each, and open the panel (AC-42.10). */
+  addPaused: (rows: PausedUpload[]) => void;
+  patchPaused: (id: string, problem: PausedProblem) => void;
+  removePaused: (id: string) => void;
+  /** Forget the paused rows (a lock, another connection, or the removal of one). Their records stay. */
+  clearPaused: (connectionId?: string) => void;
   setCollapsed: (collapsed: boolean) => void;
   reset: () => void;
 }
@@ -52,14 +72,16 @@ export const useTransfers = create<TransferState>((set) => ({
   setOperation: (row) => { set((state) => ({ operations: state.operations.some((existing) => existing.id === row.id) ? state.operations.map((existing) => (existing.id === row.id ? row : existing)) : [...state.operations, row], collapsed: false })); },
   removeOperation: (id) => { set((state) => ({ operations: state.operations.filter((row) => row.id !== id) })); },
   transfers: [],
-  interrupted: [],
+  paused: [],
   collapsed: false,
   add: (transfers) => { set((state) => ({ transfers: [...state.transfers, ...transfers], collapsed: false })); },
   patch: (id, patch) => { set((state) => ({ transfers: state.transfers.map((transfer) => (transfer.id === id ? { ...transfer, ...patch } : transfer)) })); },
   remove: (id) => { set((state) => ({ transfers: state.transfers.filter((transfer) => transfer.id !== id) })); },
   clearDone: () => { set((state) => ({ transfers: state.transfers.filter((transfer) => transfer.status !== "done") })); },
-  addInterrupted: (items) => { set((state) => ({ interrupted: [...state.interrupted, ...items], collapsed: false })); },
-  dismissInterrupted: (id) => { set((state) => ({ interrupted: state.interrupted.filter((item) => item.id !== id) })); },
+  addPaused: (rows) => { set((state) => ({ paused: [...state.paused, ...rows.filter((row) => !state.paused.some((other) => other.id === row.id))], collapsed: false })); },
+  patchPaused: (id, problem) => { set((state) => ({ paused: state.paused.map((row) => (row.id === id ? { ...row, problem } : row)) })); },
+  removePaused: (id) => { set((state) => ({ paused: state.paused.filter((row) => row.id !== id) })); },
+  clearPaused: (connectionId) => { set((state) => ({ paused: connectionId === undefined ? [] : state.paused.filter((row) => row.connection.id !== connectionId && row.record.connectionId !== connectionId) })); },
   setCollapsed: (collapsed) => { set({ collapsed }); },
-  reset: () => { set({ transfers: [], interrupted: [], operations: [], collapsed: false }); },
+  reset: () => { set({ transfers: [], paused: [], operations: [], collapsed: false }); },
 }));

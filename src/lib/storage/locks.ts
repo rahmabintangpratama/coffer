@@ -17,6 +17,17 @@ export async function withUploadLock<T>(id: string, task: () => Promise<T>): Pro
 }
 
 /**
+ * Like `withUploadLock`, but never waits: when another tab (or this one) holds the lock the task does not run and the
+ * result says so. Continuing and discarding a paused upload use it, so two tabs cannot both act on one (AC-42.6). Without
+ * the Web Locks API the task runs, unprotected.
+ */
+export async function tryUploadLock<T>(id: string, task: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }> {
+  const manager = locks();
+  if (!manager) return { ran: true, value: await task() };
+  return manager.request(`${UPLOAD_LOCK_PREFIX}${id}`, { ifAvailable: true }, async (lock) => (lock ? { ran: true as const, value: await task() } : { ran: false as const }));
+}
+
+/**
  * Record ids whose upload lock is held right now, in this tab or another. Returns
  * null when the lock state cannot be read (no Web Locks API): the caller then
  * cannot tell a live upload from a dead one.

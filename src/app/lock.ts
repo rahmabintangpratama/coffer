@@ -3,6 +3,7 @@ import { tabSync, type TabMessage } from "@/lib/storage/tabsync";
 import { vault } from "@/lib/storage/vault";
 import { useFilesChrome } from "@/features/files/chrome";
 import { clearInterruptedOperations } from "@/features/operations";
+import { useTransfers } from "@/features/transfers";
 import { queryClient } from "./query";
 import { useSession } from "./session";
 import { useSettings } from "./settings";
@@ -24,6 +25,8 @@ function applyLock(reason: "manual" | "auto" | "remote"): void {
   queryClient.clear();
   // Names and keys of bucket objects held by the screens go with the keys; the interrupted list is read again from the journal.
   clearInterruptedOperations();
+  // Paused uploads name files; they are read again from the records after the unlock (AC-42.6).
+  useTransfers.getState().clearPaused();
   useToasts.setState({ toasts: [] });
   useFilesChrome.setState({ lastFolder: {} });
   // Already locked, or still in onboarding: the keys are gone and that is all. A form clears its own secret fields

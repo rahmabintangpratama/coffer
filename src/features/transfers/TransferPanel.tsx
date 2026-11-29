@@ -4,8 +4,9 @@ import { Button } from "@/components/Button";
 import { formatBytes } from "@/lib/format";
 import { isolate } from "@/lib/names";
 import { t, type CopyKey } from "@/lib/i18n";
-import { cancelTransfer, retryTransfer } from "./queue";
-import { type OperationRow, type Transfer, useTransfers } from "./store";
+import { discardPaused, resumePaused } from "./paused";
+import { dismissTransfer, cancelTransfer, retryTransfer } from "./queue";
+import { type OperationRow, type PausedProblem, type PausedUpload, type Transfer, useTransfers } from "./store";
 
 const errorCopy: Record<string, CopyKey> = {
   accessDenied: "upl.error.denied",
@@ -13,6 +14,7 @@ const errorCopy: Record<string, CopyKey> = {
   cors: "upl.error.cors",
   quota: "upl.error.quota",
   throttled: "upl.error.throttled",
+  busy: "upl.resume.busy",
 };
 
 function OperationProgress({ row }: { row: OperationRow }) {
@@ -62,6 +64,7 @@ function ProgressRow({ transfer }: { transfer: Transfer }) {
             <p className="mt-1 text-sm text-fg-muted">{text}</p>
           </>
         )}
+        {transfer.restarted === true && <p role="status" className="text-sm text-fg-muted">{t("upl.resume.restarted")}</p>}
       </div>
       {failed && <Button size="sm" onClick={() => { retryTransfer(transfer.id); }}>{t("act.retry")}</Button>}
       {transfer.status !== "done" && (
@@ -77,15 +80,46 @@ function ProgressRow({ transfer }: { transfer: Transfer }) {
   );
 }
 
+const problemCopy: Record<PausedProblem, CopyKey> = { mismatch: "upl.resume.mismatch", busy: "upl.resume.busy", discardFailed: "upl.resume.discardFailed" };
+
+/** A paused upload (FR-42): choose its file again, or discard it. */
+function PausedRow({ row }: { row: PausedUpload }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const part = Math.min(row.partsDone + 1, row.partsTotal);
+  return (
+    <li data-component="TransferRow" data-status="paused" className="py-2">
+      <p className="text-base font-semibold">{t("upl.resume.title")}</p>
+      <p className="text-sm break-words text-fg-muted">{t("upl.resume.body", { name: row.name, part, total: row.partsTotal })}</p>
+      {row.problem !== undefined && <p role="alert" className="mt-1 text-sm text-danger-fg">{t(problemCopy[row.problem], { name: row.record.file?.name ?? row.name })}</p>}
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        data-testid="resume-file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Emptied, so that choosing the same file again is heard.
+          event.target.value = "";
+          if (file) void resumePaused(row, file);
+        }}
+      />
+      <div className="mt-2 flex gap-2">
+        <Button size="sm" variant="primary" aria-label={`${t("upl.resume.cta")}: ${isolate(row.name)}`} onClick={() => { picker.current?.click(); }}>{t("upl.resume.cta")}</Button>
+        <Button size="sm" aria-label={`${t("upl.resume.discard")}: ${isolate(row.name)}`} onClick={() => { void discardPaused(row); }}>{t("upl.resume.discard")}</Button>
+      </div>
+    </li>
+  );
+}
+
 /**
- * Uploads and the uploads a reload interrupted (FR-44). Full width above the
+ * Uploads, background moves and the uploads a reload paused (FR-44, FR-42). Full width above the
  * bottom nav below 768 px; 360 px at the bottom right from 768 px. Progress is
  * a role=progressbar with a text value.
  */
 export function TransferPanel() {
-  const { transfers, interrupted, operations, collapsed, setCollapsed, clearDone, dismissInterrupted } = useTransfers();
+  const { transfers, paused, operations, collapsed, setCollapsed, clearDone } = useTransfers();
   const panel = useRef<HTMLElement>(null);
-  const visible = transfers.length > 0 || interrupted.length > 0 || operations.length > 0;
+  const visible = transfers.length > 0 || paused.length > 0 || operations.length > 0;
 
   // The panel is fixed over the bottom of the page (full width on a phone, a card at the right from 768 px). Its height goes to `--cf-tray-height`, which the page keeps as
   // bottom padding, so the last row or button can always be scrolled above it (a button under the panel could not be reached).
@@ -116,10 +150,11 @@ export function TransferPanel() {
         ? t("op.title", { name: first.name })
       : failed > 0
         ? t("upl.title.failed", { count: failed })
-        : done > 0
-          ? t("upl.title.done", { count: done })
-          : t("upl.interrupted.title");
-  const finished = busy === 0 && operations.length === 0;
+        : paused.length > 0
+          ? t("upl.title.paused")
+          : t("upl.title.done", { count: done });
+  // Paused uploads are not dismissed from here: each is continued or discarded.
+  const finished = busy === 0 && operations.length === 0 && done + failed > 0;
 
   return (
     <section
@@ -134,14 +169,19 @@ export function TransferPanel() {
     >
       <div className="flex items-center gap-2 px-4 py-2">
         <h2 aria-live="polite" className="flex-1 text-base font-semibold">{title}</h2>
+        {collapsed && paused.length > 0 && (
+          <span data-testid="paused-badge" className="rounded-full bg-accent-subtle px-2 text-sm font-semibold text-accent-fg">
+            <span aria-hidden="true">{paused.length}</span>
+            <span className="sr-only">{t("upl.resume.badge", { count: paused.length })}</span>
+          </span>
+        )}
         {finished && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
               clearDone();
-              for (const item of interrupted) dismissInterrupted(item.id);
-              for (const transfer of transfers) if (transfer.status === "failed") cancelTransfer(transfer.id);
+              for (const transfer of transfers) if (transfer.status === "failed") dismissTransfer(transfer.id);
             }}
           >
             {t("act.dismiss")}
@@ -158,15 +198,7 @@ export function TransferPanel() {
       </div>
       {!collapsed && (
         <ul className="max-h-64 overflow-y-auto px-4 pb-2">
-          {interrupted.map((item) => (
-            <li key={item.id} data-component="TransferRow" data-status="interrupted" className="flex items-start gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-base font-semibold">{t("upl.interrupted.title")}</p>
-                <p className="text-sm text-fg-muted">{t("upl.interrupted.body", { name: item.name })}</p>
-              </div>
-              <Button variant="ghost" iconOnly aria-label={t("act.dismiss")} icon={<X aria-hidden="true" className="size-4" />} onClick={() => { dismissInterrupted(item.id); }} />
-            </li>
-          ))}
+          {paused.map((row) => <PausedRow key={row.id} row={row} />)}
           {operations.map((row) => <OperationProgress key={row.id} row={row} />)}
           {transfers.map((transfer) => <ProgressRow key={transfer.id} transfer={transfer} />)}
         </ul>

@@ -441,9 +441,15 @@
     }
   },
   "upl": {
-    "interrupted": {
-      "body": "{name} was interrupted when the page closed. Start it again.",
-      "title": "Upload interrupted"
+    "resume": {
+      "discard": "Discard",
+      "mismatch": "That isn’t the same file. Choose {name} as it was: the same size, not changed since.",
+      "restarted": "Your provider no longer had this upload, so it started again.",
+      "busy": "This upload is running in another tab.",
+      "discardFailed": "Couldn’t discard it. Check your connection and try again.",
+      "abortedOld": "{count, plural, one {# upload from an earlier version of Coffer was cancelled. Start it again.} other {# uploads from an earlier version of Coffer were cancelled. Start them again.}}",
+      "expired": "{count, plural, one {# paused upload was more than 7 days old and was discarded.} other {# paused uploads were more than 7 days old and were discarded.}}",
+      "badge": "{count, plural, one {# paused upload} other {# paused uploads}}"
     },
     "waitingUnlock": "Waiting for unlock",
     "title": {

@@ -3,12 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferPanel } from "./TransferPanel";
-import { cancelTransfer } from "./queue";
-import { useTransfers, type Transfer } from "./store";
+import { discardPaused, resumePaused } from "./paused";
+import { cancelTransfer, dismissTransfer } from "./queue";
+import { type PausedUpload, useTransfers, type Transfer } from "./store";
 
-vi.mock("./queue", () => ({ cancelTransfer: vi.fn(), retryTransfer: vi.fn() }));
+vi.mock("./queue", () => ({ cancelTransfer: vi.fn(), retryTransfer: vi.fn(), dismissTransfer: vi.fn() }));
+vi.mock("./paused", () => ({ resumePaused: vi.fn(() => Promise.resolve()), discardPaused: vi.fn(() => Promise.resolve()) }));
 
 const transfer = (over: Partial<Transfer>): Transfer => ({ id: "t1", name: "movie.mp4", folder: "videos", size: 1024 * 1024 * 100, bytesDone: 0, status: "running", ...over });
+
+const paused = (over: Partial<PausedUpload> = {}): PausedUpload => ({
+  id: "u1", name: "big.iso", folder: "backups", partsDone: 2, partsTotal: 5,
+  connection: { id: "c1", name: "n", providerId: "custom", fields: {}, endpoint: "https://s3.example.test", region: "us-east-1", addressingStyle: "path", bucket: "b", access: "readWrite", createdAt: "2026-01-01T00:00:00Z" },
+  record: { id: "u1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "backups/big (1).iso", uploadId: "up", partSize: 8, size: 40, parts: [], startedAt: "2026-11-28T00:00:00Z", file: { name: "big.iso", lastModified: 1 } },
+  ...over,
+});
 
 const resizeObservers: { callback: () => void }[] = [];
 beforeEach(() => {
@@ -77,14 +86,6 @@ describe("FR-44 transfer panel", () => {
     expect(cancelTransfer).toHaveBeenCalledWith("t1");
   });
 
-  it("AC-44.5 an interrupted upload says so and how to continue", () => {
-    useTransfers.getState().addInterrupted([{ id: "u1", name: "big.iso" }]);
-    render(<TransferPanel />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Upload interrupted");
-    expect(screen.getByText("big.iso was interrupted when the page closed. Start it again.")).toBeInTheDocument();
-    expect(screen.queryByText(/Choose file/)).toBeNull();
-  });
-
   it("shows the finished count and Dismiss clears it", async () => {
     useTransfers.getState().add([transfer({ status: "done", bytesDone: 1024 * 1024 * 100 })]);
     render(<TransferPanel />);
@@ -101,10 +102,82 @@ describe("FR-44 transfer panel", () => {
 
   it("has no axe violations", async () => {
     useTransfers.getState().add([transfer({ bytesDone: 5 }), transfer({ id: "t2", name: "x", status: "failed", error: "network" })]);
-    useTransfers.getState().addInterrupted([{ id: "u1", name: "big.iso" }]);
+    useTransfers.getState().addPaused([paused()]);
     const { container } = render(<TransferPanel />);
     await act(async () => { await Promise.resolve(); });
     expect(await axe(container)).toHaveNoViolations();
     expect(within(container).getAllByRole("listitem").length).toBeGreaterThan(2);
+  });
+});
+
+describe("FR-42 paused uploads in the panel", () => {
+  it("AC-42.1 says where it stopped, with Choose file and Discard", async () => {
+    useTransfers.getState().addPaused([paused()]);
+    const { container } = render(<TransferPanel />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Upload paused");
+    expect(screen.getByText("Upload paused when the page reloaded")).toBeInTheDocument();
+    expect(screen.getByText(/stopped at part 3 of 5\. Choose the file again to continue\./)).toHaveTextContent("big.iso");
+    expect(screen.getByRole("button", { name: "Choose file: big.iso" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Discard: big.iso" }));
+    expect(discardPaused).toHaveBeenCalledWith(expect.objectContaining({ id: "u1" }));
+    // Nothing to dismiss: a paused upload is continued or discarded.
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("AC-42.2 Choose file opens the picker and hands the file over, the same one again too", async () => {
+    useTransfers.getState().addPaused([paused()]);
+    render(<TransferPanel />);
+    const input = screen.getByTestId<HTMLInputElement>("resume-file");
+    const opened = vi.spyOn(input, "click");
+    await userEvent.click(screen.getByRole("button", { name: "Choose file: big.iso" }));
+    expect(opened).toHaveBeenCalled();
+    const file = new File(["x"], "big.iso");
+    await userEvent.upload(input, file);
+    await userEvent.upload(input, file);
+    expect(resumePaused).toHaveBeenCalledTimes(2);
+    expect(resumePaused).toHaveBeenLastCalledWith(expect.objectContaining({ id: "u1" }), file);
+  });
+
+  it.each([
+    ["mismatch", /That isn’t the same file\. Choose .*big\.iso.* as it was/],
+    ["busy", /This upload is running in another tab\./],
+    ["discardFailed", /Couldn’t discard it\./],
+  ] as const)("AC-42.3 says why (%s)", (problem, message) => {
+    useTransfers.getState().addPaused([paused({ problem })]);
+    render(<TransferPanel />);
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("AC-42.10 collapsed, the header carries a badge with the number of paused uploads", async () => {
+    useTransfers.getState().addPaused([paused(), paused({ id: "u2", name: "b.bin" })]);
+    const { container } = render(<TransferPanel />);
+    expect(screen.queryByTestId("paused-badge")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(screen.getByTestId("paused-badge")).toHaveTextContent("2 paused uploads");
+    expect(screen.queryByRole("button", { name: /Choose file/ })).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("AC-42.10 adding paused uploads opens a collapsed panel, once for each upload", () => {
+    useTransfers.getState().setCollapsed(true);
+    useTransfers.getState().addPaused([paused()]);
+    useTransfers.getState().addPaused([paused()]);
+    expect(useTransfers.getState().collapsed).toBe(false);
+    expect(useTransfers.getState().paused).toHaveLength(1);
+  });
+
+  it("AC-42.5 says that an upload started again", () => {
+    useTransfers.getState().add([transfer({ resumed: true, restarted: true })]);
+    render(<TransferPanel />);
+    expect(screen.getByRole("status")).toHaveTextContent("Your provider no longer had this upload, so it started again.");
+  });
+
+  it("D-55 Dismiss takes failed rows out through dismissTransfer, which keeps a stored upload", async () => {
+    useTransfers.getState().add([transfer({ status: "failed", error: "network", resumed: true })]);
+    render(<TransferPanel />);
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(dismissTransfer).toHaveBeenCalledWith("t1");
+    expect(cancelTransfer).not.toHaveBeenCalled();
   });
 });

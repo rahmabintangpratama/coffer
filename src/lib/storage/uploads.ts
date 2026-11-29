@@ -25,6 +25,10 @@ export const uploadStore = {
     await tx.done;
   },
 
+  async get(id: string): Promise<UploadRecord | undefined> {
+    return (await db()).get("uploads", id);
+  },
+
   async delete(id: string): Promise<void> {
     await (await db()).delete("uploads", id);
   },

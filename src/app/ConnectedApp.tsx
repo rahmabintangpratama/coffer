@@ -5,7 +5,7 @@ import { InterruptedBanner, loadInterrupted } from "@/features/operations";
 import { configureTransfers } from "@/features/transfers";
 import { scopeOf } from "@/lib/s3/inventory";
 import type { ConnectionSummary } from "@/lib/types";
-import { abortInterruptedUploads } from "./abortOnLoad";
+import { loadPausedUploads } from "./paused-uploads";
 import { notifyToast, useToasts } from "./toast";
 import { CopyBoundary } from "@/components/CopyBoundary";
 import { ScreenLoading } from "@/components/ScreenLoading";
@@ -37,7 +37,11 @@ const settingsGroups = ["sec", "stored", "forget", "reveal", "conn", "ob", "beh"
 const PREFETCH_DELAY_MS = 800;
 
 // The upload queue reads how many parts may be in flight from the settings at the moment each part starts.
-configureTransfers({ getConcurrency: () => useSettings.getState().uploadConcurrency });
+// A continued upload has no screen waiting for it: its connection's listings are read again.
+configureTransfers({
+  getConcurrency: () => useSettings.getState().uploadConcurrency,
+  onContinued: (connection) => { void queryClient.resetQueries({ queryKey: ["list", connection.id] }); },
+});
 
 /** The interrupted-operation banner, with its copy loaded first; it draws nothing while nothing was interrupted. */
 function OperationsBanner(props: { connection: ConnectionSummary; notify: (message: string, action?: { label: string; run: () => void; about?: readonly string[] }) => void }) {
@@ -54,12 +58,15 @@ function OperationsBanner(props: { connection: ConnectionSummary; notify: (messa
  * form) does not carry TanStack Query, the shell, the transfer queue or the settings.
  */
 export default function ConnectedApp({ connection }: { connection: ConnectionSummary }) {
-  // Uploads that a reload cut off are aborted at the provider as soon as a connection to their bucket exists.
+  // Uploads that a reload cut off are offered to be continued, or aborted, as soon as a connection to their bucket exists
+  // (FR-42): after an unlock, or when the same endpoint and bucket are connected again.
   useEffect(() => {
-    // IndexedDB can be missing (some private modes); the abort is best effort and must never break the app.
-    void abortInterruptedUploads(connection).catch(() => undefined);
+    const gone = new AbortController();
+    // IndexedDB can be missing (some private modes); this is best effort and must never break the app.
+    void loadPausedUploads(connection, { signal: gone.signal }).catch(() => undefined);
     // Moves that were running when the page closed become "interrupted" and wait for Resume, Review or Discard (FR-45).
     void loadInterrupted(connection).catch(() => undefined);
+    return () => { gone.abort(); };
   }, [connection]);
   const push = useToasts((state) => state.push);
   // Opening a connection starts its prefetch budget. A bucket already known to be small this session is read ahead once

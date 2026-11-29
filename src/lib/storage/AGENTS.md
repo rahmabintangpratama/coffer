@@ -25,7 +25,7 @@ Vault, operation journal, upload state and IndexedDB. No React imports; must not
 - Resume re-lists from `cursor`; never trust in-memory state.
 - Upload state stores `uploadId`, `partSize`, `partsDone`; never file bytes.
 - Implement the `UploadStateStore` interface that `lib/s3` defines by shape; never import `lib/s3`.
-- MVP has no resume: on load (after unlock) `src/app` aborts every stored multipart upload through `lib/s3` (`abortUpload`) and marks the task `interrupted`, dropping records whose connection is gone. This module only stores and returns records. Resume is v1.
+- Resume (FR-42): on load (after unlock) `src/app/paused-uploads.ts` offers the stored uploads to be continued, or aborts them through `lib/s3` (`abortUpload`). This module only stores and returns records and holds the locks.
 
 ## IndexedDB
 

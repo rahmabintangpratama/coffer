@@ -56,6 +56,14 @@ describe("lockNow", () => {
     expect(useOperations.getState().interrupted).toEqual([]);
   });
 
+  it("AC-42.6 drops the paused upload rows, which name files, until the next unlock reads them again", async () => {
+    const { lock } = await modules();
+    const { useTransfers } = await import("@/features/transfers");
+    useTransfers.getState().addPaused([{ id: "u1", name: "secret-name.bin" } as never]);
+    lock.lockNow("manual");
+    expect(useTransfers.getState().paused).toEqual([]);
+  });
+
   it("an auto-lock records the setting that fired", async () => {
     const { lock, useSession, useSettings } = await modules();
     useSettings.setState({ autoLockMinutes: 30 });
