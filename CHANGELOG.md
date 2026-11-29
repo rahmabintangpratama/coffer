@@ -4,6 +4,33 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-29
+
+Showing what you type, and tighter handling of what the browser keeps.
+
+### Added
+
+- A button in each passphrase field, and in the secret key and session token fields, to show what you typed. It hides the text again on a lock, when the form closes, when you change page and when the tab goes to the background.
+- When a lock stops a change of passphrase, the Unlock screen says that the passphrase was not changed.
+
+### Changed
+
+- While you edit a saved connection, password managers are not offered the key fields, and the fields are emptied when the endpoint moves to another server.
+- More room between the line under the search box and the filter chips.
+
+### Fixed
+
+- Removing the open connection from a refused change of passphrase goes straight to the next screen.
+
+### Security
+
+- Preview and download links ask your provider to answer with `no-store`, so the browser keeps no copy of the file under the link. Share links are unchanged.
+- Records of uploads and moves that a removed connection left in this browser are deleted at the next unlock. Records written by earlier versions stay.
+
+### Known gaps
+
+The gaps listed under 0.1.0 still apply. The `no-store` request on preview and download links is verified on the RustFS test server only.
+
 ## [0.1.1] - 2026-11-29
 
 A round of polish after an audit of the live site, and change of passphrase.
@@ -109,6 +136,7 @@ Changed and Fixed are relative to the builds that could be tried before this rel
 
 See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
-[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rahmabintangpratama/coffer/releases/tag/v0.1.0

@@ -7,7 +7,7 @@ Coffer is a browser-only, mobile-first file manager for S3-compatible object sto
 - Keys never leave the browser except as SigV4-signed requests to the user's own provider endpoint.
 - Static hosting on any static host; Cloudflare Pages is the reference target ([ADR-010](docs/adr/ADR-010-deploy-portability.md)). No Functions, no secrets in config.
 
-Status: version 0.1.1. See [CHANGELOG.md](CHANGELOG.md) and [docs/product-brief.md](docs/product-brief.md).
+Status: version 0.1.2. See [CHANGELOG.md](CHANGELOG.md) and [docs/product-brief.md](docs/product-brief.md).
 
 ## Where things are
 
