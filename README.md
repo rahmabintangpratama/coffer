@@ -4,7 +4,7 @@ Coffer is a file manager for S3-compatible object storage that runs entirely in 
 
 ## Status
 
-**Alpha. The current version is 0.1.2.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
+**Alpha. The current version is 0.1.3.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
 
 ## How it works
 

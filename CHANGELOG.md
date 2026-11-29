@@ -4,9 +4,25 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-29
+
+A smaller first screen, and a clearer word on what protects your saved keys.
+
+### Added
+
+- Security says what the encryption of saved connections protects, and what it does not.
+
+### Changed
+
+- The first screen downloads less: about 7 KiB less JavaScript on Welcome and Unlock.
+
 ### Removed
 
 - The link to the source repository on About.
+
+### Known gaps
+
+The gaps listed under 0.1.0 still apply.
 
 ## [0.1.2] - 2026-11-29
 
@@ -140,7 +156,8 @@ Changed and Fixed are relative to the builds that could be tried before this rel
 
 See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
-[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rahmabintangpratama/coffer/releases/tag/v0.1.0
