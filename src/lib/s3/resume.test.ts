@@ -186,6 +186,24 @@ describe("AC-42.5 the provider no longer has the upload", () => {
   });
 });
 
+describe("AC-42.13 SE-4 the connection that continues an upload", () => {
+  it("is the one the record names from then on, also after a failure or a cancel that could not abort", async () => {
+    const denied = () => { throw Object.assign(new Error("denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }); };
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(fake({ UploadPart: denied }).client, store))).rejects.toBeDefined();
+    expect(records.get("t1")?.connectionId).toBe("c2");
+
+    const controller = new AbortController();
+    const { client } = fake({
+      UploadPart: () => { controller.abort(); throw Object.assign(new Error("x"), { name: "AbortError" }); },
+      AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); },
+    });
+    const second = memoryStore(record());
+    await expect(resumeUpload(options(client, second.store, { signal: controller.signal }))).rejects.toBeDefined();
+    expect(second.records.get("t1")).toMatchObject({ connectionId: "c2", discard: true });
+  });
+});
+
 describe("AC-42.5 SE-7 a 404 that is not proof the upload is gone", () => {
   const notFound = () => { throw Object.assign(new Error("nf"), { name: "NotFound", $metadata: { httpStatusCode: 404 } }); };
 

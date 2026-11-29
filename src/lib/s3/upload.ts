@@ -305,6 +305,8 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
   const count = Math.ceil(body.size / partSize);
   const sizeOf = (number: number) => Math.min(partSize, body.size - (number - 1) * partSize);
 
+  // The connection that continues an upload owns it from here on, so that removing it ends the upload too (SE-4).
+  const claimed: UploadRecord = { ...record, connectionId: options.connection.id };
   const stop = follow(signal);
   try {
     const noted = new Map(record.parts.map((part) => [part.partNumber, bare(part.etag)]));
@@ -313,7 +315,8 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
       if (part.number >= 1 && part.number <= count && part.size === sizeOf(part.number) && noted.get(part.number) === bare(part.etag)) there.set(part.number, part.etag);
     }
     const done: CompletedPart[] = [...there].map(([number, etag]) => ({ PartNumber: number, ETag: etag }));
-    await store.put({ ...record, parts: done.map((part) => ({ partNumber: part.PartNumber, etag: part.ETag })) });
+    claimed.parts = done.map((part) => ({ partNumber: part.PartNumber, etag: part.ETag }));
+    await store.put({ ...claimed });
     const bytesDone = done.reduce((sum, part) => sum + sizeOf(part.PartNumber), 0);
     options.onProgress?.(bytesDone);
     await sendParts({ options: target, uploadId, partSize, numbers: range(count).filter((number) => !there.has(number)), done, bytesDone, inner: stop.controller, recordId: record.id });
@@ -323,7 +326,7 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
   } catch (error) {
     stop.controller.abort();
     if (signal?.aborted) {
-      await giveUp(client, store, record);
+      await giveUp(client, store, claimed);
       throw new AppError("aborted");
     }
     if (toAppError(error).code !== "noSuchKey") throw toAppError(error);
