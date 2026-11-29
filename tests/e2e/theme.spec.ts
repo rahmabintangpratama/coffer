@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { enterApp } from "./helpers";
 
 const theme = (page: Page) =>
@@ -13,7 +13,7 @@ test.describe("theme", () => {
     expect(await theme(page)).toBe("dark");
     expect(await page.evaluate(() => localStorage.getItem("coffer:theme"))).toBe("dark");
 
-    await page.reload();
+    await reloadPage(page);
     expect(await theme(page)).toBe("dark");
     await enterApp(page, "/settings/appearance");
     await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();

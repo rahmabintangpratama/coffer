@@ -1,6 +1,6 @@
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { putMany } from "../integration/seed";
@@ -257,7 +257,7 @@ test("exit check: a 2,000-object folder move cut off by a reload resumes from th
   await moveSrcIntoDst(page);
   await journalDoneReaches(page, 150, 90_000);
   await page.unroute(/./);
-  await page.reload();
+  await reloadPage(page);
   await enterApp(page, "/files");
   await openFolder(page, folder);
   const banner = page.locator('[data-component="InterruptedBanner"]');
@@ -293,7 +293,7 @@ test("D-41 Resume clicked in two tabs runs the operation once, and the result ha
   await moveSrcIntoDst(page);
   await journalDoneReaches(page, 40, 60_000);
   await page.unroute(/./);
-  await page.reload();
+  await reloadPage(page);
 
   // Two tabs with their own memory-only sessions: both load the same interrupted entry.
   const other = await context.newPage();

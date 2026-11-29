@@ -5,7 +5,7 @@ import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
 import { enterApp, layoutFor } from "./helpers";
-import { expect, test } from "./test";
+import { downloadFrom, expect, test } from "./test";
 
 // AC-37.4, AC-50.9 (SD-5): the links Coffer signs for showing and saving a file ask the provider to answer with
 // no-store, so the browser keeps no copy. The objects here carry their own caching header, which the link must override.
@@ -21,9 +21,6 @@ async function seeded(): Promise<string> {
   await allowOrigin(s3, bucket);
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "picture.png", Body: picture, ContentType: "image/png", CacheControl: KEEP }));
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "note.txt", Body: "x", ContentType: "text/plain", CacheControl: KEEP }));
-  // A folder at the top keeps the bucket from counting as small, so nothing is read ahead: WebKit cancels a request that
-  // is under way when a download starts, and logs it as an error (OQ-46).
-  await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "folder/inside.txt", Body: "x" }));
   return bucket;
 }
 
@@ -39,10 +36,9 @@ test("AC-50.9 a picture shown from a signed link is answered with no-store", asy
 test("AC-37.4 a download link is answered with no-store", async ({ page }, testInfo) => {
   await enterApp(page, "/files", { bucket: await seeded() });
   await page.getByRole("button", { name: "More actions for note.txt" }).first().click();
-  const download = page.waitForEvent("download");
-  if (layoutFor(testInfo) === "compact") await page.getByRole("dialog").getByRole("button", { name: "Download" }).click();
-  else await page.getByRole("menuitem", { name: "Download" }).click();
-  const started = await download;
+  const entry = layoutFor(testInfo) === "compact" ? page.getByRole("dialog").getByRole("button", { name: "Download" }) : page.getByRole("menuitem", { name: "Download" });
+  // The read ahead of this small bucket may still be under way: WebKit cancels it as the download starts (OQ-46).
+  const started = await downloadFrom(page, () => entry.click());
   expect(started.suggestedFilename()).toBe("note.txt");
   // The link the browser was handed, asked once more to read the headers of its answer.
   const response = await page.request.get(started.url());

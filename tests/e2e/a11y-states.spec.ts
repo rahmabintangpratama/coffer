@@ -4,7 +4,7 @@ import { createClient } from "../integration/client";
 import { admin, testUsers } from "../integration/config";
 import { bareBucket, E2E_BUCKET } from "./fixture";
 import { allowBucketList, axeViolations, connectCustom, enterApp, enterReadOnlyApp, goToRoute, layoutFor, type Layout } from "./helpers";
-import { expect, PROVOKED_NETWORK_FAILURE, test } from "./test";
+import { expect, PROVOKED_NETWORK_FAILURE, reloadPage, test } from "./test";
 import { scratchPrefix } from "./scratch";
 
 // M10: axe on every screen and state, in both themes, at every width and in every engine the matrix runs (NFR-5, NFR-6).
@@ -76,12 +76,12 @@ test.describe("axe on every screen and state", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Your bucket needs a CORS rule" })).toBeVisible({ timeout: 30_000 });
       await check(page, "CORS help", failures);
 
-      await page.reload();
+      await reloadPage(page);
       await connectCustom(page, { secretAccessKey: "coffer-wrong-secret-not-real" });
       await expect(page.getByText("The signature didn’t match")).toBeVisible({ timeout: 30_000 });
       await check(page, "Wrong secret", failures);
 
-      await page.reload();
+      await reloadPage(page);
       // A provider that has CORS on a missing bucket answers NoSuchBucket; the fixture has no rule there and would answer as CORS.
       const cors = { "access-control-allow-origin": new URL(page.url()).origin, "access-control-allow-headers": "*", "access-control-allow-methods": "GET, PUT, POST, DELETE, HEAD", "access-control-expose-headers": "ETag, Date, x-amz-bucket-region" };
       await page.route((url) => url.pathname.startsWith("/coffer-no-such-bucket-a11y"), async (route) => {
@@ -95,12 +95,12 @@ test.describe("axe on every screen and state", () => {
       await expect(page.getByText(/Bucket not found/)).toBeVisible({ timeout: 30_000 });
       await check(page, "Bucket not found", failures);
 
-      await page.reload();
+      await reloadPage(page);
       await connectCustom(page, { ...testUsers.readOnly, bucket: E2E_BUCKET });
       await expect(page.getByText("This key can read but not write")).toBeVisible({ timeout: 30_000 });
       await check(page, "Read-only offer", failures);
 
-      await page.reload();
+      await reloadPage(page);
       await allowBucketList(page);
       await connectCustom(page, { bucket: "" });
       await page.getByRole("button", { name: "Choose a bucket" }).click({ timeout: 30_000 });
@@ -284,7 +284,7 @@ test.describe("axe on every screen and state", () => {
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(page.getByText("That passphrase doesn’t match.")).toBeVisible();
     await check(page, "Locked, wrong passphrase", failures);
-    await page.reload();
+    await reloadPage(page);
     await expect(page.getByRole("heading", { level: 1, name: "Unlock your connections" })).toBeVisible();
     await check(page, "Unlock", failures);
     await page.getByRole("button", { name: "Forget this device" }).click();

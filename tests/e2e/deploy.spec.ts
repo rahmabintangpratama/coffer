@@ -1,4 +1,4 @@
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { checkLive } from "../../scripts/headers/check.ts";
 import { collectErrors, connectCustom, cspViolations, goToRoute, openBucket, recordCspViolations } from "./helpers";
 
@@ -46,7 +46,7 @@ test("the app, its fonts, its icons and the PDF worker load from this path witho
   expect((await page.request.get(manifest ?? "")).status()).toBe(200);
   expect(await cspViolations(page)).toEqual([]);
   // Unlock, after a reload, says the same.
-  await page.reload();
+  await reloadPage(page);
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your connections" })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-component="SharedOriginWarning"]')).toHaveCount(underPath ? 1 : 0);
   expect(errors).toEqual([]);
@@ -61,7 +61,7 @@ test.describe("a host that sends no headers", () => {
     const response = await page.goto("./");
     expect(response?.headers()["content-security-policy"]).toBeUndefined();
     await recordCspViolations(page);
-    await page.reload();
+    await reloadPage(page);
     await page.evaluate(() => {
       const script = document.createElement("script");
       script.textContent = "window.__inline = true";

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin, s3Fixture } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
@@ -102,7 +102,7 @@ test.describe("settings persist (AC-100.2)", () => {
     await goToRoute(page, "/settings/security");
     await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
 
-    await page.reload();
+    await reloadPage(page);
     // The theme is on the page before anything else loads (the first paint), even while the app is locked.
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("heading", { level: 1, name: "Unlock your connections" })).toBeVisible();
@@ -255,7 +255,7 @@ test.describe("M11 Settings → Connections", () => {
     await expect(list.getByRole("listitem")).toHaveCount(1);
 
     // The new record is what a fresh session opens, with the keys that were never typed again.
-    await page.reload();
+    await reloadPage(page);
     await unlock(page);
     await goToRoute(page, "/files");
     await expect(page.getByText("inside.txt").first()).toBeVisible({ timeout: 15_000 });

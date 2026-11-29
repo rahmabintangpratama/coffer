@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { expect, expectConsole, test } from "./test";
+import { downloadFrom, expect, expectConsole, test } from "./test";
 import { parseColor, ratio } from "../../scripts/contrast/wcag.ts";
 import { axeFor, cspViolations, enterApp, recordCspViolations } from "./helpers";
 
@@ -116,9 +116,8 @@ test.describe("preview", () => {
     await openFile(page, "blob.bin");
     await expect(dialog(page).getByRole("heading", { name: "No preview for this file type" })).toBeVisible();
     await expect(dialog(page).getByText("BIN files can’t be shown in the browser. You can still download the file.")).toBeVisible();
-    const download = page.waitForEvent("download");
-    await dialog(page).locator("[data-component='NoPreview']").getByRole("button", { name: "Download" }).click();
-    expect((await download).suggestedFilename()).toBe("blob.bin");
+    const download = await downloadFrom(page, () => dialog(page).locator("[data-component='NoPreview']").getByRole("button", { name: "Download" }).click());
+    expect(download.suggestedFilename()).toBe("blob.bin");
   });
 
   test("FR-50 a file with no extension is read by its first bytes and shown as text", async ({ page }) => {

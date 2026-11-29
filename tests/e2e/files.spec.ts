@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { downloadFrom, expect, test } from "./test";
 import { BIG_BUCKET } from "./fixture";
 import { axeFor, collectErrors, enterApp, layoutFor, type Layout } from "./helpers";
 
@@ -97,9 +97,7 @@ test.describe("browse a big bucket", () => {
     await page.evaluate(() => { window.location.hash = "#/files/awkward"; });
     await expect(row(page, "hello.txt")).toBeVisible({ timeout: 30_000 });
     const layout = layoutFor(testInfo);
-    const downloadPromise = page.waitForEvent("download");
-    await openMenuItem(page, layout, "hello.txt", "Download");
-    const download = await downloadPromise;
+    const download = await downloadFrom(page, () => openMenuItem(page, layout, "hello.txt", "Download"));
     expect(download.suggestedFilename()).toBe("hello.txt");
     expect(download.url()).toContain("X-Amz-Signature");
   });

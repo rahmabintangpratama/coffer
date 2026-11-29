@@ -1,4 +1,4 @@
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { destinations, enterApp, goToRoute, hashFor, layoutFor, navigateTo } from "./helpers";
 
 test.describe("navigation shell", () => {
@@ -91,7 +91,7 @@ test.describe("navigation shell", () => {
   test("a reload keeps the route in the hash and returns to Welcome, because the session is memory-only", async ({ page }, testInfo) => {
     // Saved connections (M8) will bring the person back to this screen; until then the keys are gone after a reload.
     await navigateTo(page, layoutFor(testInfo), "Files");
-    await page.reload();
+    await reloadPage(page);
     await expect(page).toHaveURL(/#\/files$/);
     await expect(page.getByRole("button", { name: "Connect a bucket" })).toBeVisible();
   });

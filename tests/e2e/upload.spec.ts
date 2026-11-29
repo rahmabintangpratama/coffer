@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, expectConsole, PROVOKED_NETWORK_FAILURE, test } from "./test";
+import { expect, expectConsole, PROVOKED_NETWORK_FAILURE, reloadPage, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
@@ -188,7 +188,7 @@ test.describe("upload", () => {
         { timeout: 20_000 },
       )
       .toBe(1);
-    await page.reload();
+    await reloadPage(page);
     await connectCustom(page);
     await openBucket(page);
     await expect(page.getByText("interrupted.bin was interrupted when the page closed. Start it again.")).toBeVisible({ timeout: 30_000 });
@@ -211,7 +211,7 @@ test("D-36 reloading a second tab does not abort an upload that is still running
   await enterApp(other, "/files");
   await expect(other.getByRole("grid").or(other.getByRole("heading", { name: /This folder is empty|has no files yet/ }))).toBeVisible({ timeout: 30_000 });
   // The second tab found the stored record, saw its lock held and left it alone; a reload of that tab does the same.
-  await other.reload();
+  await reloadPage(other);
   await other.close();
 
   await expect(page.getByRole("heading", { level: 2, name: "Uploaded 1 item" })).toBeVisible({ timeout: 90_000 });

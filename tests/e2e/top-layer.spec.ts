@@ -3,7 +3,7 @@ import { type Page } from "@playwright/test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { enterApp, goToRoute } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
@@ -66,7 +66,7 @@ test("a dialog is in the page only while open and is promoted once per open, fro
   for (const name of ["a.txt", "b.txt", "c.txt"]) await s3.send(new PutObjectCommand({ Bucket: E2E_BUCKET, Key: `${folder}/${name}`, Body: "x" }));
   await enterApp(page, "/files", { passphrase: PASS });
   await watchTopLayer(page);
-  await page.reload();
+  await reloadPage(page);
 
   // Unlock: the screen, and the app that mounts behind it, add nothing to the top layer.
   await page.getByLabel("Passphrase", { exact: true }).fill(PASS);

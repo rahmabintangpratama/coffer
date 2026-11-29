@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ListMultipartUploadsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin, s3Fixture } from "../integration/config";
 import { allowOrigin, E2E_BUCKET } from "./fixture";
@@ -97,7 +97,7 @@ test.describe("save on this device (FR-8)", () => {
   test("AC-8.4 Not now keeps nothing: after a reload the app opens at Welcome", async ({ page }) => {
     await enterApp(page, "/files");
     expect(await dumpStorage(page)).not.toContain('"storage":"encrypted"');
-    await page.reload();
+    await reloadPage(page);
     await expect(page.getByRole("heading", { level: 1, name: /Connect|Welcome|your/i })).toBeVisible();
     await expect(unlockHeading(page)).toHaveCount(0);
   });
@@ -106,7 +106,7 @@ test.describe("save on this device (FR-8)", () => {
 test.describe("unlock, lock and auto-lock (FR-9)", () => {
   test("AC-9.1 and AC-9.2 a reload opens Unlock; a wrong passphrase says so and stays locked; the right one opens the app", async ({ page }) => {
     await enterApp(page, "/files", { passphrase: PASS });
-    await page.reload();
+    await reloadPage(page);
     await expect(unlockHeading(page)).toBeVisible();
     expect(serious(await axeViolations(page))).toEqual([]);
     await unlock(page, "not the right passphrase");
@@ -144,7 +144,7 @@ test.describe("unlock, lock and auto-lock (FR-9)", () => {
 
   test("a wrong passphrase three times in a row makes the button wait", async ({ page }) => {
     await enterApp(page, "/files", { passphrase: PASS });
-    await page.reload();
+    await reloadPage(page);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await page.getByLabel("Passphrase", { exact: true }).fill(`wrong passphrase ${attempt.toString()}`);
       await page.getByRole("button", { name: "Unlock", exact: true }).click();
@@ -159,7 +159,7 @@ test.describe("unlock, lock and auto-lock (FR-9)", () => {
     const context = await browser.newContext();
     const page = await context.newPage();
     await enterApp(page, "/files", { passphrase: PASS });
-    await page.reload();
+    await reloadPage(page);
     await expect(unlockHeading(page)).toBeVisible();
     const session = await context.newCDPSession(page);
     await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
@@ -408,7 +408,7 @@ test.describe("lock and forget reach every tab (C-27)", () => {
       expect(dump).not.toContain("coffer:saved");
       for (const secret of [admin.accessKeyId, admin.secretAccessKey]) expect(dump).not.toContain(secret);
     }
-    await first.reload();
+    await reloadPage(first);
     await expect(unlockHeading(first)).toHaveCount(0);
     await context.close();
   });
@@ -532,7 +532,7 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
     await page.getByRole("dialog", { name: new RegExp(`Remove .*${second}`) }).getByRole("button", { name: "Remove" }).click();
     await expect(page.getByRole("button", { name: new RegExp(`^Remove: `) })).toHaveCount(1);
     await expect(page.getByRole("button", { name: new RegExp(`^Remove: .*${E2E_BUCKET}`) })).toBeVisible();
-    await page.reload();
+    await reloadPage(page);
     await unlock(page);
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
   });

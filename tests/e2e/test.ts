@@ -1,5 +1,6 @@
-import { type BrowserContext, expect, type Page, test as base } from "@playwright/test";
+import { type BrowserContext, type Download, expect, type Page, type Request, test as base } from "@playwright/test";
 import { startScratch } from "./scratch";
+import { Cancellations } from "./webkit-cancel";
 
 /**
  * The `test` every spec uses. It adds one automatic guard (M10, C-31, NFR-2): in every test, in every page of every context
@@ -9,7 +10,9 @@ import { startScratch } from "./scratch";
  * The one thing let through without a word is the browser's own line for an HTTP error status from the S3 fixture
  * ("Failed to load resource: the server responded with a status of 404"): a HEAD for a key that does not exist, or the
  * connection test's probe of the endpoint root, is an answer the app expects and handles. A test that provokes a failure on
- * purpose (a CORS block, an offline endpoint) says so with `test.use({ expectedConsole: /pattern/ })`.
+ * purpose (a CORS block, an offline endpoint) says so with `test.use({ expectedConsole: /pattern/ })`. A reload and a
+ * download go through `reloadPage` and `downloadFrom`, which let through WebKit's own line for each request it cancels
+ * then (OQ-46), by its whole text, only in WebKit and only for that flow.
  */
 interface GuardOptions {
   /**
@@ -45,6 +48,39 @@ export function expectConsole(pattern: RegExp): void {
 }
 const STATUS_LINE = /^Failed to load resource: the server responded with a status of \d{3}/;
 
+/** For each guarded page: its fetches under way, and the cancellation messages a flow is allowed to cause. */
+const tracked = new WeakMap<Page, { underWay: Set<Request>; cancellations: Cancellations }>();
+
+/** Run a reload or a download, in which WebKit cancels what the page is still fetching (OQ-46). */
+async function cancelling<T>(page: Page, flow: () => Promise<T>): Promise<T> {
+  const state = tracked.get(page);
+  if (!state) throw new Error("This page is not guarded: use a page of the test's own browser.");
+  if (page.context().browser()?.browserType().name() !== "webkit") return flow();
+  state.cancellations.expect([...state.underWay].map((request) => request.url()));
+  const started = (request: Request) => { if (request.resourceType() === "fetch") state.cancellations.expect([request.url()]); };
+  page.on("request", started);
+  try {
+    const result = await flow();
+    // Two frames, so that what the flow cancelled has been reported before the allowance ends.
+    await page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve(); }); }); }));
+    return result;
+  } finally {
+    page.off("request", started);
+    state.cancellations.clear();
+  }
+}
+
+/** `page.reload()`, as every spec does it. */
+export const reloadPage = (page: Page) => cancelling(page, () => page.reload());
+
+/** Do what starts a download, and hand back the download. */
+export const downloadFrom = (page: Page, start: () => Promise<unknown>): Promise<Download> =>
+  cancelling(page, async () => {
+    const download = page.waitForEvent("download");
+    await start();
+    return download;
+  });
+
 /** The page-side recorder: every `securitypolicyviolation` is reported to the test as soon as it happens. */
 const recordViolations = () => {
   document.addEventListener("securitypolicyviolation", (event) => {
@@ -77,6 +113,10 @@ export const test = base.extend<GuardOptions & { guard: undefined; scratch: unde
       const attach = (page: Page) => {
         if (attached.has(page)) return;
         attached.add(page);
+        const state = { underWay: new Set<Request>(), cancellations: new Cancellations() };
+        tracked.set(page, state);
+        page.on("request", (request) => { if (request.resourceType() === "fetch") state.underWay.add(request); });
+        for (const done of ["requestfinished", "requestfailed"] as const) page.on(done as "requestfinished", (request) => { state.underWay.delete(request); });
         page.on("console", (message) => {
           if (message.type() !== "error") return;
           const text = message.text();
@@ -85,7 +125,7 @@ export const test = base.extend<GuardOptions & { guard: undefined; scratch: unde
           problems.push(`console error: ${text}`);
         });
         page.on("pageerror", (error) => {
-          if (allowed(error.message)) return;
+          if (allowed(error.message) || state.cancellations.take(error)) return;
           problems.push(`uncaught error: ${error.message}`);
         });
       };
