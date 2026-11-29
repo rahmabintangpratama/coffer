@@ -2,7 +2,7 @@ import type { ConnectionProfile, ConnectionSummary, Credentials } from "@/lib/ty
 import { connectionStore } from "./connection-store";
 import { assertSealed, bindingOf, deriveKey, type KdfParams, needsRehash, newKdfParams, open, paramsOf, passphraseProblem, type SealedCredentials, seal, toBase64Url, WrongPassphraseError } from "./crypto";
 import { setSavedHint } from "./hint";
-import { withVaultLock } from "./locks";
+import { webLocksAvailable, withVaultLock } from "./locks";
 
 /**
  * The only place decrypted credentials live (ADR-005). Memory-only connections keep their keys in `secrets` and lose
@@ -41,6 +41,14 @@ export class WeakPassphraseError extends Error {
   constructor() {
     super("passphrase too short");
     this.name = "WeakPassphraseError";
+  }
+}
+
+/** Other tabs cannot be kept out, so the change of passphrase is not started (AC-101.5). */
+export class LocksUnavailableError extends Error {
+  constructor() {
+    super("web locks unavailable");
+    this.name = "LocksUnavailableError";
   }
 }
 
@@ -336,11 +344,13 @@ export const vault = {
   },
 
   /**
-   * Seal every saved connection again under a new passphrase (FR-101, C-73). Other tabs wait while it runs. All records
+   * Seal every saved connection again under a new passphrase (FR-101, C-73). Other tabs wait while it runs, and it is
+   * refused where they cannot be made to. All records
    * are made and checked in memory, then swapped in one transaction; until that commits the old passphrase works, and a
    * lock that arrives first stops it. Neither passphrase is kept. The caller tells the other tabs to lock.
    */
   async changePassphrase(current: string, next: string): Promise<void> {
+    if (!webLocksAvailable()) throw new LocksUnavailableError();
     if (passphraseProblem(next) !== null) throw new WeakPassphraseError();
     const started = lockEpoch;
     await withVaultLock(() => resealAll(started, current, next));

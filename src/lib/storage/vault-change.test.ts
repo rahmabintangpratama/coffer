@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectionStore } from "./connection-store";
 import { bindingOf, deriveKey, KDF_ITERATIONS, newKdfParams, seal, WrongPassphraseError } from "./crypto";
 import { closeSharedDb, DB_NAME } from "./db";
-import { LockedError, UnreadableRecordError, vault, WeakPassphraseError } from "./vault";
+import { LocksUnavailableError, LockedError, UnreadableRecordError, vault, WeakPassphraseError } from "./vault";
 
 // FR-101, AC-101.3 to AC-101.6, C-73: changing the passphrase, against fake IndexedDB and real Web Crypto.
 const OLD = "correct horse battery staple";
@@ -42,6 +42,7 @@ function fakeLocks() {
 beforeEach(async () => {
   store.clear();
   (globalThis as { window?: unknown }).window = { localStorage: fakeStorage };
+  vi.stubGlobal("navigator", { locks: fakeLocks() });
   await closeSharedDb();
   await deleteDB(DB_NAME);
   for (const id of ["c1", "c2", "c3"]) {
@@ -187,6 +188,18 @@ describe("AC-101.6 neither passphrase is kept", () => {
   });
 });
 
+describe("AC-101.5 without Web Locks", () => {
+  it("refuses the change and touches nothing: other tabs could not be kept out", async () => {
+    const before = await records();
+    const derive = vi.spyOn(crypto.subtle, "deriveKey");
+    vi.stubGlobal("navigator", {});
+    await expect(vault.changePassphrase(OLD, NEW)).rejects.toBeInstanceOf(LocksUnavailableError);
+    expect(derive).not.toHaveBeenCalled();
+    expect(vault.isUnlocked()).toBe(true);
+    await unchanged(before);
+  });
+});
+
 describe("AC-101.5 other tabs", () => {
   /** A second tab: its own vault in memory, over the same stored records. */
   async function otherTab() {
@@ -195,7 +208,6 @@ describe("AC-101.5 other tabs", () => {
   }
 
   it("cannot unlock until the change is done, and then only with the new passphrase", async () => {
-    vi.stubGlobal("navigator", { locks: fakeLocks() });
     const tab = await otherTab();
     const order: string[] = [];
     const change = vault.changePassphrase(OLD, NEW).then(() => order.push("changed"));

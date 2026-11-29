@@ -4,6 +4,7 @@ import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { t } from "@/lib/i18n";
 import { storedReport, type StoredReport } from "@/lib/storage/forget";
+import { webLocksAvailable } from "@/lib/storage/locks";
 import { vault } from "@/lib/storage/vault";
 import type { Settings } from "@/lib/types";
 import { ChangePassphraseDialog, type RemoveConnection } from "./ChangePassphraseDialog";
@@ -34,6 +35,9 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
   const [forgetting, setForgetting] = useState(false);
   const forgetButton = useRef<HTMLButtonElement>(null);
   const unlocked = vault.isUnlocked();
+  const noSaved = report?.connections === 0;
+  // Without Web Locks other tabs cannot be kept out of a change (AC-101.5).
+  const noLocks = !webLocksAvailable();
 
   const load = useCallback(() => { void storedReport().then(setReport, () => { setReport(null); }); }, []);
   useEffect(load, [load, savedCount]);
@@ -66,8 +70,8 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
 
       <div className="mt-6">
         <h3 className="text-base font-medium">{t("sec.changeForm.title")}</h3>
-        <p id="change-passphrase-note" className="text-sm text-fg-muted">{report?.connections === 0 ? t("sec.noSaved") : t("sec.changeForm.sub")}</p>
-        <Button variant="secondary" aria-describedby="change-passphrase-note" disabled={(report?.connections ?? 0) === 0} onClick={() => { setChanging(true); }} className="mt-2">
+        <p id="change-passphrase-note" className="text-sm text-fg-muted">{noSaved ? t("sec.noSaved") : noLocks ? t("sec.changeForm.noLocks") : t("sec.changeForm.sub")}</p>
+        <Button variant="secondary" aria-describedby="change-passphrase-note" disabled={noLocks || (report?.connections ?? 0) === 0} onClick={() => { setChanging(true); }} className="mt-2">
           {t("sec.change")}
         </Button>
       </div>

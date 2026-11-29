@@ -573,7 +573,8 @@
       "remove": "Remove this connection",
       "removed": "{name} was removed. You can change the passphrase now.",
       "removeBlocked": "{name} has a move that isn’t finished. Resume or discard it in Connections, then try again.",
-      "removeFailed": "{name} couldn’t be removed. Try again."
+      "removeFailed": "{name} couldn’t be removed. Try again.",
+      "noLocks": "This browser can’t make other tabs wait during a change, so you can’t change the passphrase here."
     }
   },
   "forget": {

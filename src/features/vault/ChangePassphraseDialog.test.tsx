@@ -24,8 +24,10 @@ beforeEach(() => {
   removal.mockReset().mockResolvedValue("removed");
   vi.spyOn(vault, "changePassphrase").mockImplementation(change);
   vi.spyOn(vault, "isUnlocked").mockReturnValue(true);
+  // jsdom has no Web Locks; the browsers Coffer supports do.
+  Object.defineProperty(navigator, "locks", { value: {}, configurable: true });
 });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); Reflect.deleteProperty(navigator, "locks"); });
 
 async function openForm() {
   render(
@@ -46,6 +48,22 @@ const fill = async (dialog: HTMLElement, current: string, next: string, again = 
   }
 };
 const submit = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Change it" });
+
+describe("AC-101.5 a browser without Web Locks", () => {
+  it("keeps the button off and says why", async () => {
+    stored(2);
+    Reflect.deleteProperty(navigator, "locks");
+    render(
+      <LayoutContext value="compact">
+        <SecuritySettings autoLockMinutes={15} onAutoLock={vi.fn()} savedCount={2} onLock={vi.fn()} onForget={() => Promise.resolve()} onPassphraseChanged={changed} onRemoveConnection={removal} />
+      </LayoutContext>,
+    );
+    const button = screen.getByRole("button", { name: "Change passphrase" });
+    await screen.findByText("This browser can’t make other tabs wait during a change, so you can’t change the passphrase here.");
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/can’t change the passphrase here/);
+  });
+});
 
 describe("change passphrase", () => {
   beforeEach(() => { stored(2); });
