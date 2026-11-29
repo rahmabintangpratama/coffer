@@ -96,7 +96,7 @@ Imports point down only. Violations fail lint.
 
 | Package | Reason | Decision |
 |---|---|---|
-| `intl-messageformat` | `copy.en.json` uses ICU plural syntax (`{count, plural, one {…} other {…}}`) | Adopted (small, formatjs) |
+| `intl-messageformat` | `copy.en.json` uses ICU plural syntax (`{count, plural, one {…} other {…}}`) | Adopted (small, formatjs). Since 0.1.3 the messages are compiled to ICU ASTs at build time (`scripts/vite/copy-groups.ts` with `@formatjs/icu-messageformat-parser`, a build-only dependency) and the bundle gets the parser-free module, so no parser ships (M12b); `pnpm size:check` fails if it does |
 | `wouter` | Hash routing in about 2 KB gzip; replaces `@tanstack/react-router` (29 KB) ([C-50](open-questions.md#owner-confirmed-decisions)) | Adopted |
 | `zustand` | Tiny session store, no provider boilerplate | Adopted |
 | `fflate` | Streaming zip (decided: Q6) | Adopted, lazy chunk, v1 |
@@ -547,6 +547,8 @@ Target **WCAG 2.2 AA** ([`design/accessibility.md`](../design/accessibility.md))
 | Memory | 100,000 loaded keys must stay under about 150 MB of JS heap (store keys compactly) |
 
 After M5b the JavaScript that `index.html` loads was **118.4 KiB gzip** against the 120 KiB budget; it carried TanStack Query, the shell, the transfer queue and the settings, none of which the first screen needs. The connected app is now one lazy chunk (`ConnectedApp`), and `pnpm size:check` reports **81.6 KiB** (react-dom is 77% of the per-module sizes). The 120 KiB row of the table is the JavaScript transferred to render the first screen on a cold load (D-43). `tests/e2e/first-load.spec.ts` measures it with Playwright (gzip of every script requested before the screen shows) for Welcome: **128.7 KiB** before the connect step went lazy, **99.0 KiB** after; the Unlock screen is added to that spec when the vault lands in M8. `pnpm size:check` keeps its own limit of 90 KiB on the entry that `index.html` loads (81.6 KiB today). The provider list, the form and the S3 client load when `Connect a bucket` is pressed and are prefetched with `requestIdleCallback` after Welcome renders; the provider count on Welcome is a build-time constant. `pnpm size:analyze` writes per-module sizes (`bundle-stats.json`) and prints the breakdown. pdf.js (147.8 KiB), its worker (387.6 KiB), markdown-it (39.8 KiB) and DOMPurify (11.1 KiB) are lazy chunks. Measured after M1 follow-ups ([C-50](open-questions.md#owner-confirmed-decisions), [C-51](open-questions.md#owner-confirmed-decisions), [C-52](open-questions.md#owner-confirmed-decisions)): the first route is **100.0 KB gzip** of JavaScript (and 8.2 KB of CSS), inside the 120 KB budget. Copy for features loads as separate chunks.
+
+**M12b (0.1.3).** With the messages compiled at build time the parser left the bundle: the entry went from 83.9 to 76.9 KiB gzip, the first screen of Welcome from 105.0 to 98.2 KiB and of Unlock from 112.4 to 105.7 KiB (`pnpm size:check` and `tests/e2e/first-load.spec.ts`, Chromium, 2026-11-29). The copy group chunks grow a little, as an AST is larger than its string.
 
 Enforcement: a bundle-size check (`size-limit` or Vite's report) in CI, Lighthouse CI against the preview deployment, and a Playwright performance test that renders a 5,000-item fixture and scrolls it.
 

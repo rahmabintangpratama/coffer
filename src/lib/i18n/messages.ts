@@ -1,10 +1,13 @@
+import type { MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 import type design from "@design/copy.en.json";
 import coreTree from "virtual:copy/core";
 import loaders from "virtual:copy/loaders";
 import type additions from "./copy.additions.en.json";
 import type { CoreGroup } from "./groups";
 
-interface CopyTree { [key: string]: string | CopyTree }
+/** A message as the build delivers it: its ICU AST (M12b, scripts/vite/copy-groups.ts). */
+export type CompiledMessage = MessageFormatElement[];
+interface CopyTree { [key: string]: CompiledMessage | CopyTree }
 
 /** Dotted paths of every string in a copy tree: `"ob.cors.title"`. */
 type Leaves<T, Prefix extends string = ""> = {
@@ -16,13 +19,13 @@ export type CopyKey = Leaves<typeof design> | Leaves<typeof additions>;
 /** Groups that are not in the first bundle; load them with loadCopyGroups before rendering their screens. */
 export type LazyCopyGroup = Exclude<Extract<keyof typeof design | keyof typeof additions, string>, CoreGroup>;
 
-function flatten(tree: CopyTree, prefix = ""): [string, string][] {
-  return Object.entries(tree).flatMap(([key, value]): [string, string][] =>
-    typeof value === "string" ? [[`${prefix}${key}`, value]] : flatten(value, `${prefix}${key}.`),
+function flatten(tree: CopyTree, prefix = ""): [string, CompiledMessage][] {
+  return Object.entries(tree).flatMap(([key, value]): [string, CompiledMessage][] =>
+    Array.isArray(value) ? [[`${prefix}${key}`, value]] : flatten(value, `${prefix}${key}.`),
   );
 }
 
-const messages = new Map<string, string>();
+const messages = new Map<string, CompiledMessage>();
 const loaded = new Set<string>(Object.keys(coreTree));
 const inflight = new Map<string, Promise<void>>();
 
@@ -62,7 +65,7 @@ export async function loadCopyGroups(...groups: LazyCopyGroup[]): Promise<void> 
   );
 }
 
-export function messageFor(key: string): string {
+export function messageFor(key: string): CompiledMessage {
   const message = messages.get(key);
   if (message !== undefined) return message;
   const group = key.split(".")[0] ?? "";
@@ -73,6 +76,6 @@ export function messageFor(key: string): string {
 }
 
 /** Every message loaded so far. */
-export function allMessages(): ReadonlyMap<string, string> {
+export function allMessages(): ReadonlyMap<string, CompiledMessage> {
   return messages;
 }

@@ -53,4 +53,9 @@ describe("bundle budgets (technical-spec 14)", () => {
     const report = analyze(dist({ "index-a.js": "entry", "vendor-b.js": "v", ...lazy, "pdf.worker.min-d.mjs": noise }, HTML));
     expect(report.problems.join("\n")).toMatch(/pdf\.js worker is/);
   });
+
+  it("M12b fails when the ICU message parser is in any chunk: messages are compiled at build time", () => {
+    const report = analyze(dist({ "index-a.js": "entry", "vendor-b.js": "v", ...lazy, "copy-g.js": 'kind:"EXPECT_ARGUMENT_CLOSING_BRACE"' }, HTML));
+    expect(report.problems.join("\n")).toMatch(/ICU message parser is in assets\/copy-g\.js/);
+  });
 });

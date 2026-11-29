@@ -348,7 +348,7 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 
 **Bundle.** All of it is in lazy chunks: the S3 chunk gains `ListPartsCommand` and the resume path (estimate under 2 KiB gzip), the transfers chunk the paused row. The initial entry (83.9 of 90 KiB) and the first screen of Welcome and Unlock do not change; `pnpm size:check` and `first-load.spec.ts` show it.
 
-### M12b: compile the ICU messages at build time (about 1 day)
+### M12b: compile the ICU messages at build time (built 2026-11-29 for 0.1.3)
 
 **What changes.** Nothing a person sees. The copy groups are compiled to ICU message ASTs at build time (`scripts/vite/copy-groups.ts`), and `intl-messageformat` formats ASTs, so its message parser is not shipped.
 

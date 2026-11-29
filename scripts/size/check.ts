@@ -22,6 +22,11 @@ export const LAZY_MARKERS: Record<string, string> = {
   DOMPurify: "DOMPurify",
 };
 
+/** Text only the ICU message parser contains. Messages are compiled at build time (M12b), so no chunk may hold it. */
+export const FORBIDDEN_MARKERS: Record<string, string> = {
+  "ICU message parser": "EXPECT_ARGUMENT_CLOSING_BRACE",
+};
+
 export interface FileSize {
   file: string;
   raw: number;
@@ -67,6 +72,9 @@ export function analyze(dist: string, base = "/"): Report {
     const leaked = initial.find((entry) => readFileSync(join(dist, entry.file), "utf8").includes(marker));
     if (leaked) problems.push(`${name} is in the initial bundle (${leaked.file}); it must load on first use.`);
     if (!lazy.some((entry) => readFileSync(join(dist, entry.file), "utf8").includes(marker))) problems.push(`${name} was not found in any lazy chunk.`);
+  }
+  for (const [name, marker] of Object.entries(FORBIDDEN_MARKERS)) {
+    for (const entry of [...initial, ...lazy]) if (readFileSync(join(dist, entry.file), "utf8").includes(marker)) problems.push(`The ${name} is in ${entry.file}; it must not ship.`);
   }
   const worker = lazy.find((entry) => entry.file.includes("pdf.worker"));
   if (!worker) problems.push("The pdf.js worker file is not in dist/.");

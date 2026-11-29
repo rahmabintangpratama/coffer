@@ -18,7 +18,8 @@ function isolateValues(values: CopyValues): CopyValues {
 
 /**
  * Translate a copy key, filling ICU placeholders and plurals. Pass the key as a
- * string literal so `pnpm copy:check` can find it. Messages are compiled once.
+ * string literal so `pnpm copy:check` can find it. Messages arrive as ASTs compiled at build time (M12b), so no
+ * parser runs here; a formatter is made once per key.
  */
 export function t(key: CopyKey, values?: CopyValues): string {
   let format = compiled.get(key);

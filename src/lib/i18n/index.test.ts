@@ -45,6 +45,9 @@ describe("t", () => {
   });
 });
 
+/** A compiled message as text (M12b: the loader holds ASTs). */
+const text = (message: ConstructorParameters<typeof IntlMessageFormat>[0]) => String(new IntlMessageFormat(message, "en").format());
+
 describe("copy groups", () => {
   // Each test imports a fresh copy of the module, so nothing is loaded yet.
   const fresh = async () => {
@@ -63,7 +66,7 @@ describe("copy groups", () => {
     const messages = await fresh();
     expect(messages.isCopyGroupLoaded("nav")).toBe(true);
     expect(messages.isCopyGroupLoaded("ob")).toBe(false);
-    expect(messages.messageFor("nav.home")).toBe("Home");
+    expect(text(messages.messageFor("nav.home"))).toBe("Home");
   });
 
   it("explains how to fix a key from a group that is not loaded yet", async () => {
@@ -77,14 +80,14 @@ describe("copy groups", () => {
     const second = messages.loadCopyGroups("ob");
     await Promise.all([first, second]);
     expect(messages.isCopyGroupLoaded("ob")).toBe(true);
-    expect(messages.messageFor("ob.connect")).toBe("Connect a bucket");
+    expect(text(messages.messageFor("ob.connect"))).toBe("Connect a bucket");
     await expect(messages.loadCopyGroups("ob")).resolves.toBeUndefined();
   });
 
   it("keeps overrides from the additions file inside a lazy group", async () => {
     const messages = await fresh();
     await messages.loadCopyGroups("files");
-    expect(messages.messageFor("files.emptyBucket.body")).toBe(
+    expect(text(messages.messageFor("files.emptyBucket.body"))).toBe(
       "Upload your first file, drag a folder in, or create a folder with New.",
     );
   });

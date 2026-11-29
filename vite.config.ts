@@ -30,6 +30,8 @@ export default defineConfig({
     alias: {
       "@": root("./src"),
       "@design": root("./design"),
+      // M12b: messages are compiled at build time, so intl-messageformat gets the parser-free build of its parser module.
+      "@formatjs/icu-messageformat-parser": fileURLToPath(import.meta.resolve("@formatjs/icu-messageformat-parser/no-parser.js")),
     },
   },
   build: {

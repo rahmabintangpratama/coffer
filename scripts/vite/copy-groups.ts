@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { parse } from "@formatjs/icu-messageformat-parser";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { CORE_GROUPS } from "../../src/lib/i18n/groups.ts";
@@ -21,6 +22,26 @@ export function mergeTrees(base: Tree, override: Tree): Tree {
 
 const core: readonly string[] = CORE_GROUPS;
 
+/**
+ * Every message of a tree compiled to its ICU AST (M12b), the way `intl-messageformat` would parse it at run time, so the
+ * app ships no parser. A message that does not parse fails the build.
+ */
+export function compileTree(tree: Tree, path = ""): Tree {
+  const out: Tree = {};
+  for (const [key, value] of Object.entries(tree)) {
+    const at = path === "" ? key : `${path}.${key}`;
+    if (isTree(value)) out[key] = compileTree(value, at);
+    else if (typeof value === "string") {
+      try {
+        out[key] = parse(value, { locale: new Intl.Locale("en") });
+      } catch (error) {
+        throw new Error(`Copy: ${at} is not a valid ICU message (${error instanceof Error ? error.message : "unknown error"}).`, { cause: error });
+      }
+    } else throw new Error(`Copy: ${at} must be a string or a group.`);
+  }
+  return out;
+}
+
 /** Split a merged copy tree into the core groups and one entry per other group. */
 export function splitGroups(merged: Tree): { core: Tree; lazy: Record<string, Tree> } {
   const coreTree: Tree = {};
@@ -37,7 +58,7 @@ export function splitGroups(merged: Tree): { core: Tree; lazy: Record<string, Tr
 }
 
 /**
- * Serves the copy as virtual modules so each feature group becomes its own chunk:
+ * Serves the copy, compiled to ICU ASTs, as virtual modules so each feature group becomes its own chunk:
  * `virtual:copy/core` (in the first bundle), `virtual:copy/<group>` (one per other
  * group) and `virtual:copy/loaders` (a map of dynamic imports).
  */
@@ -63,7 +84,7 @@ export function copyGroups(root: string = process.cwd()): Plugin {
       this.addWatchFile(additionsPath);
       const name = id.slice(RESOLVED.length);
       const groups = read();
-      if (name === "core") return `export default ${JSON.stringify(groups.core)};`;
+      if (name === "core") return `export default ${JSON.stringify(compileTree(groups.core))};`;
       if (name === "loaders") {
         const entries = Object.keys(groups.lazy).map(
           (group) => `  ${JSON.stringify(group)}: () => import(${JSON.stringify(`${PREFIX}${group}`)}),`,
@@ -72,7 +93,7 @@ export function copyGroups(root: string = process.cwd()): Plugin {
       }
       const tree = groups.lazy[name];
       if (!tree) throw new Error(`Copy: unknown or core group "${name}" requested as ${id}.`);
-      return `export default ${JSON.stringify(tree)};`;
+      return `export default ${JSON.stringify(compileTree(tree, name))};`;
     },
   };
 }
