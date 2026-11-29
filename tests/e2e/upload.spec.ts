@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AbortMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import { AbortMultipartUploadCommand, CreateMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
 import { expect, reloadPage, test } from "./test";
 import { createClient } from "../integration/client";
@@ -270,6 +270,51 @@ test.describe("resume after a reload (FR-42)", () => {
     const head = await s3.send(new HeadObjectCommand({ Bucket: E2E_BUCKET, Key: record.key }));
     expect(head.ContentLength).toBe(content.length);
     expect(await incompleteIn(folder)).toBe(0);
+  });
+
+  test("AC-42.8 SE guard: the 7 day abort ends only uploads Coffer recorded", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    await startAndCut(page, folder, film("expired.bin").path);
+    // Another client's unfinished uploads in the same bucket: one beside Coffer's, one under the very same key.
+    const others: string[] = [];
+    for (const name of ["expired.bin", "theirs.bin"]) {
+      const { UploadId = "" } = await s3.send(new CreateMultipartUploadCommand({ Bucket: E2E_BUCKET, Key: `${folder}/${name}` }));
+      others.push(UploadId);
+    }
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("coffer");
+          open.onerror = () => { reject(new Error("open")); };
+          open.onsuccess = () => {
+            const transaction = open.result.transaction("uploads", "readwrite");
+            const all = transaction.objectStore("uploads").getAll();
+            all.onsuccess = () => {
+              for (const record of all.result as { startedAt: string }[]) transaction.objectStore("uploads").put({ ...record, startedAt: new Date(Date.now() - 8 * 86_400_000).toISOString() });
+              transaction.oncomplete = () => { resolve(); };
+            };
+          };
+        }),
+    );
+    const [ours] = await stored(page);
+    if (!ours) throw new Error("no record");
+    const aborted: string[] = [];
+    const listings: string[] = [];
+    page.on("request", (request) => {
+      const query = new URL(request.url()).searchParams;
+      if (request.method() === "DELETE" && query.has("uploadId")) aborted.push(query.get("uploadId") ?? "");
+      if (request.method() === "GET" && query.has("uploads")) listings.push(request.url());
+    });
+    await connectCustom(page);
+    await openBucket(page);
+    await expect(page.getByText("1 paused upload was more than 7 days old and was discarded.")).toBeVisible({ timeout: 30_000 });
+    const left = (await s3.send(new ListMultipartUploadsCommand({ Bucket: E2E_BUCKET, Prefix: `${folder}/` }))).Uploads ?? [];
+    expect(left.map((upload) => upload.UploadId).sort()).toEqual([...others].sort());
+    expect(listings).toEqual([]);
+    expect(aborted).toEqual([ours.uploadId]);
   });
 
   test("AC-42.7 an upload recorded without its file, as before 0.2.0, is cancelled with one notice", async ({ page }) => {
