@@ -5,9 +5,11 @@ commit-msg:
     commitlint:
       run: pnpm exec commitlint --edit {1}
 
-# Runs before a push. `pnpm gates` chains the local gates with && so a failing
-# step stops the push and no later step can hide it.
+# Runs before a push: the gates, the end-to-end specs the diff touches and the
+# app-bar layout spec in Chromium at 375 and 1440, and Lighthouse (C-75). It stops
+# at the first failure. It needs Docker for the S3 fixture.
 pre-push:
+  follow: true
   commands:
     checks:
-      run: pnpm gates
+      run: pnpm prepush

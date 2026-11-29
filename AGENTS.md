@@ -45,7 +45,8 @@ Package manager: **pnpm** 12 with Node 22 only (`engines` is `>=22 <23` and `eng
 | Typecheck | `pnpm typecheck` |
 | Lint | `pnpm lint` |
 | Unit and component tests | `pnpm test` |
-| Every local gate in order (typecheck, lint, copy keys, token CSS, unit tests), stopping at the first failure; the pre-push hook runs it | `pnpm gates` |
+| Every local gate in order (typecheck, lint, copy keys, token CSS, unit tests), stopping at the first failure | `pnpm gates` |
+| Before every push: the gates, the e2e specs the diff touches plus `layout-shift.spec.ts` in Chromium at 375 and 1440, then Lighthouse; add specs your source change affects as arguments (needs Docker; the pre-push hook runs it) | `pnpm prepush [spec ...]` |
 | Integration tests (needs the S3 fixture) | `pnpm test:integration` |
 | End-to-end tests (install browsers once: `pnpm exec playwright install chromium webkit`; the connection-test spec needs the S3 fixture running) | `pnpm test:e2e` |
 | Start the local S3 fixture (RustFS) | `docker compose -f tests/integration/docker-compose.yml up -d --wait` |
@@ -101,9 +102,10 @@ Package manager: **pnpm** 12 with Node 22 only (`engines` is `>=22 <23` and `eng
 
 - CI is the source of truth for the full gate set. Do not re-run all gates in a clean clone locally.
 - Locally, run only what the change touches: affected unit tests (`vitest related` or `--changed`) and the affected e2e specs, before pushing. Changing a shared component, menu or copy means its consumers' specs are affected (a new menu item affects every spec that opens that menu).
-- **Never run the full e2e suite locally.** Run only the affected specs, in one browser at one viewport. The full suite and the browser matrix run in CI only.
+- **Never run the full e2e suite locally.** Run only the affected specs, in Chromium at 375 and 1440. The full suite and the browser matrix run in CI only.
 - Exception: a new or changed test for UI that differs between mobile and desktop (navigation, menus, app bar, search, dialogs and sheets) runs locally at **375 and 1440** before pushing.
-- The pre-push hook runs `pnpm gates`. Do not repeat it by hand right before pushing.
+- **Before every push: `pnpm prepush`.** The pre-push hook runs it; never bypass it. It selects only the specs the diff touches. A change in `src/` or in a shared test file (helpers, fixtures, configuration) selects nothing by itself: name the affected specs, `pnpm prepush tests/e2e/<name>.spec.ts`, or run them directly before pushing. Do not run it by hand again right before a push that runs it.
+- A change to layout, CSP-relevant code or focus also runs its specs in WebKit (`--project=webkit-375 --project=webkit-1440`). Firefox does not start on the maintainer's Mac.
 - After pushing, wait for CI with this procedure, once per push, and never poll in loops:
   1. Get the run ID of the exact commit: `gh run list --commit <sha> --limit 1 --json databaseId -q '.[0].databaseId'`. The run can take a few seconds to appear; repeat only that command until it prints an ID.
   2. `gh run watch <id> --exit-status`. A non-zero exit means stop and diagnose (`gh run view <id> --log-failed`); do not start the next piece of work on a red run.
@@ -113,6 +115,7 @@ Package manager: **pnpm** 12 with Node 22 only (`engines` is `>=22 <23` and `eng
 - Record a D-entry only for decisions that change behavior, scope or contracts. Small implementation choices go in commit messages.
 - Run docs-checker once per milestone, not per commit.
 - Reports are short: CI run link, deviations, decisions needed, blockers. No tables of passing commands.
+- **Every report after a push states what was run locally and what was not, and why** (`pnpm prepush` prints the list). CI is the first run of those jobs, and the report says so.
 
 ## Quality gates
 
@@ -127,7 +130,7 @@ A gate is lint, typecheck, test, e2e, build or the size check.
 ## Git
 
 - Use Conventional Commits: `type(scope): subject` with `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`; imperative, lowercase start, no trailing period, header at most 72 characters; the body explains why.
-- A `commit-msg` hook (lefthook, installed by `pnpm install`) runs commitlint, and CI lints every commit in the pushed range. A `pre-push` hook runs `pnpm gates`. Never bypass the hooks (`--no-verify`).
+- A `commit-msg` hook (lefthook, installed by `pnpm install`) runs commitlint, and CI lints every commit in the pushed range. A `pre-push` hook runs `pnpm prepush`. Never bypass the hooks (`--no-verify`).
 - **Do not add a `Co-Authored-By` trailer or any other attribution** (tool or author credit lines) to commits.
 - **Every commit must be signed** (SSH signing is configured for the maintainer). Never disable signing: no `-c commit.gpgsign=false`, no `--no-gpg-sign`. If signing fails, stop and tell the maintainer.
 - Before the first commit of a session, check that `ssh-add -l` lists the signing key; if not, stop and ask.
