@@ -25,5 +25,6 @@
   "cache": [
     { "value": "public, max-age=31536000, immutable", "paths": ["/assets/*", "/fonts/*", "/icons/*", "/favicon.svg"] },
     { "value": "no-cache", "paths": ["/", "/index.html", "/theme-init.js"] }
-  ]
+  ],
+  "notFound": "no-store"
 }

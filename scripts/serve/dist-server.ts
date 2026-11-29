@@ -53,13 +53,30 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
   const omitted = new Set((options.omit ?? []).map((name) => name.toLowerCase()));
   const headersOf = (pathname: string) => Object.fromEntries(Object.entries(headersFor(rules, pathname)).filter(([name]) => !omitted.has(name)));
 
+  /** The 404.html of the asked folder or of the closest folder above it, inside the served directory. */
+  async function notFoundPage(pathname: string): Promise<Buffer | null> {
+    const folders = pathname.startsWith(base) ? normalize(pathname.slice(base.length - 1)).split(sep).filter((part) => part !== "").slice(0, -1) : [];
+    for (let depth = folders.length; depth >= 0; depth -= 1) {
+      const file = resolve(root, ...folders.slice(0, depth), "404.html");
+      if (!file.startsWith(root + sep)) continue;
+      try {
+        return await readFile(file);
+      } catch {
+        // The folder above may have one.
+      }
+    }
+    return null;
+  }
+
   const server = createServer((request, response) => {
     void (async () => {
       let headers: Record<string, string> = {};
+      let asked = base;
       try {
         // A malformed escape such as "/%" throws here; it must answer 404, not crash the server.
         const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
         headers = headersOf(pathname);
+        asked = pathname;
         if (!pathname.startsWith(base)) throw new Error("outside the base");
         const below = pathname.slice(base.length - 1);
         const relative = below === "/" ? "index.html" : normalize(below).replace(/^[/\\]+/, "");
@@ -75,8 +92,10 @@ export function startServer(dir: string, port: number, options: { gzip?: boolean
         response.writeHead(200, { ...headers, "content-type": type });
         response.end(body);
       } catch {
-        response.writeHead(404, { ...headers, "content-type": "text/plain; charset=utf-8" });
-        response.end("Not found");
+        // As Cloudflare Pages does (ADR-012): the nearest 404.html, and no cache rule of the path.
+        const page = await notFoundPage(asked);
+        response.writeHead(404, { ...headers, "cache-control": "no-store", "content-type": page === null ? "text/plain; charset=utf-8" : "text/html; charset=utf-8" });
+        response.end(page ?? "Not found");
       }
     })();
   });

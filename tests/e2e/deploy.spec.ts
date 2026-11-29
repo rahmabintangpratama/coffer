@@ -12,12 +12,29 @@ test("headers:check passes against this server", async ({ baseURL }) => {
   expect(await checkLive(baseURL ?? "")).toEqual([]);
 });
 
-test("a missing asset is not cached for a year, and the header file is not served", async ({ request }) => {
+// Incident of 2026-11-29: a missing asset answered with the app's page and a year of cache blanked the site (ADR-012).
+for (const path of ["assets/does-not-exist.js", "assets/does-not-exist.mjs", "assets/does-not-exist.css"]) {
+  test(`ADR-012 GET ${path} is a 404 with a body that is not a page`, async ({ request }) => {
+    const missing = await request.get(path);
+    expect(missing.status()).toBe(404);
+    expect(await missing.text()).not.toMatch(/<!doctype|<html|<script/i);
+    if (noHeaders) return;
+    expect(missing.headers()["cache-control"]).toBe("no-store");
+    expect(missing.headers()["content-security-policy"]).toContain("default-src 'none'");
+  });
+}
+
+test("ADR-012 an unknown address is a 404, never the app", async ({ request }) => {
+  for (const path of ["does-not-exist", "files/anything", "fonts/does-not-exist.woff2"]) {
+    const missing = await request.get(path);
+    expect(missing.status(), path).toBe(404);
+    expect(await missing.text(), path).not.toContain('id="root"');
+    if (!noHeaders) expect(missing.headers()["cache-control"], path).toBe("no-store");
+  }
+});
+
+test("the header file is not served", async ({ request }) => {
   test.skip(noHeaders, "This build is for a host that sends no headers.");
-  const missing = await request.get("assets/not-a-file-00000000.js");
-  expect(missing.status()).toBe(404);
-  expect(missing.headers()["cache-control"]).toBeUndefined();
-  expect(missing.headers()["content-security-policy"]).toContain("default-src 'none'");
   expect((await request.get("_headers")).status()).toBe(404);
 });
 

@@ -82,6 +82,35 @@ describe("headers:check --url", () => {
     });
   }
 
+  /** A host that answers every address it has no file for with the app's page, as Pages does without a 404.html. */
+  const fallback = (status: number, cacheControl: string): typeof fetch => async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (!url.pathname.includes("does-not-exist")) return fetch(input, init);
+    const page = await fetch(base);
+    const headers = new Headers(page.headers);
+    headers.set("cache-control", cacheControl);
+    return new Response(await page.text(), { status, headers });
+  };
+
+  it("ADR-012 rejects a missing asset answered with the page and a year of cache", async () => {
+    const text = (await checkLive(base, fallback(200, "public, max-age=31536000, immutable"))).join("\n");
+    expect(text).toContain("answered with status 200, expected 404");
+    expect(text).toContain("answered with an HTML page");
+    expect(text).toContain("may be cached");
+  });
+
+  it("ADR-012 rejects a 404 that is the page, or that may be cached", async () => {
+    expect(await checkLive(base, fallback(404, "no-store"))).toEqual([expect.stringContaining("answered with an HTML page")]);
+    const text = (await checkLive(base, fallback(404, "public, max-age=14400"))).join("\n");
+    expect(text).toContain("may be cached");
+  });
+
+  it("ADR-012 asks for the missing asset with a query no cache has seen", async () => {
+    const asked: string[] = [];
+    await checkLive(base, (input, init) => { asked.push(input instanceof Request ? input.url : input.toString()); return fetch(input, init); });
+    expect(asked.find((url) => url.includes("does-not-exist"))).toMatch(/\/assets\/does-not-exist\.js\?check=[0-9a-z]+$/);
+  });
+
   it("reports an unreachable address and a path that is not 200", async () => {
     expect((await checkLive("http://127.0.0.1:1")).join("\n")).toContain("Could not reach");
     const notFound: typeof fetch = (input) => {

@@ -8,6 +8,8 @@ export interface HeaderConfig {
   csp: Record<string, string>;
   headers: Record<string, string>;
   cache: { value: string; paths: string[] }[];
+  /** The cache rule of a 404, for a host whose configuration can name a status (ADR-012). */
+  notFound: string;
 }
 
 export const readConfig = (): HeaderConfig => JSON.parse(readFileSync(fileURLToPath(new URL("../../deploy/headers.json", import.meta.url)), "utf8")) as HeaderConfig;
@@ -47,6 +49,7 @@ export function renderNginx(config: HeaderConfig, base = "/"): string {
 
 map "$status:$uri" $coffer_cache_control {
     default "";
+    "~^404:" ${quoted(config.notFound)};
 ${entries.join("\n")}
 }
 
@@ -65,8 +68,21 @@ server {
 ${globalHeaders(config).map(([name, value]) => `    add_header ${name} ${quoted(value)} always;`).join("\n")}
     add_header Cache-Control $coffer_cache_control always;
 
+    # No fallback to the app: what is not a file is a 404 (ADR-012).
+    error_page 404 ${base}404.html;
+
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # A script or style that is missing gets a body that is not a page. "^~" keeps the rules below from taking it.
+    location ^~ ${base}assets/ {
+        error_page 404 ${base}assets/404.html;
+
+        location ~ \\.mjs$ {
+            types { }
+            default_type text/javascript;
+        }
     }
 
     # Types that older mime.types files do not list.
@@ -117,8 +133,14 @@ ${rules.join("\n\n")}
 	header @webmanifest Content-Type application/manifest+json
 
 	# The Cloudflare and Netlify header file is not part of the site here.
-	respond ${base}_headers 404
+	error ${base}_headers 404
 	file_server
+
+	# No fallback to the app: what is not a file is a 404 that no cache keeps (ADR-012).
+	handle_errors {
+		header Cache-Control ${quoted(config.notFound)}
+		respond "Not found" {err.status_code}
+	}
 }
 `;
 }

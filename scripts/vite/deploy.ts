@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Plugin } from "vite";
+import { MISSING_ASSET, renderNotFound } from "../boot/render.ts";
 import { metaTags, readConfig, renderHeadersFile } from "../deploy/render.ts";
 
 /** `COFFER_TARGET`: unset for a host that sends headers, or the one degraded tier. */
@@ -21,8 +22,8 @@ export function withMetaPolicy(html: string, tags: readonly string[]): string {
 }
 
 /**
- * What the host needs from a build (ADR-010): `dist/_headers` with the base in its paths and, for a host that sends no
- * headers, the policy inside the page.
+ * What the host needs from a build (ADR-010): `dist/_headers` with the base in its paths, the 404 pages that keep a host
+ * from answering unknown addresses with the app (ADR-012) and, for a host that sends no headers, the policy inside the pages.
  */
 export function deploy(base: string, target: DeployTarget): Plugin {
   let outDir = "dist";
@@ -39,6 +40,8 @@ export function deploy(base: string, target: DeployTarget): Plugin {
     // After Vite copied public/ into dist/.
     closeBundle() {
       writeFileSync(join(outDir, "_headers"), renderHeadersFile(readConfig(), base));
+      writeFileSync(join(outDir, "404.html"), renderNotFound(base, target === "github-pages" ? metaTags(readConfig()) : []));
+      writeFileSync(join(outDir, "assets", "404.html"), MISSING_ASSET);
     },
   };
 }

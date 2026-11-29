@@ -141,6 +141,33 @@ const redirectsToRoot = (response: Response, url: URL, base: URL): boolean => {
   return response.status >= 300 && response.status < 400 && location !== null && new URL(location, url).pathname === base.pathname;
 };
 
+/** The longest a 404 may be kept: long enough for a host's own short default, far from a release cycle. */
+const MAX_NOT_FOUND_SECONDS = 600;
+
+/**
+ * A script that is not there must be a 404 that is not a page and is not kept (ADR-012). A host that answers it with the
+ * app's page under the cache rule of /assets/* blanks the site in that browser for a year. The query is new on every run,
+ * so no cache between here and the host answers for it.
+ */
+async function missingAssetProblems(base: URL, fetcher: typeof fetch): Promise<string[]> {
+  const url = new URL(`assets/does-not-exist.js?check=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, base);
+  let response: Response;
+  let body: string;
+  try {
+    response = await fetcher(url, { redirect: "manual" });
+    body = await response.text();
+  } catch (error) {
+    return [`${url.pathname}: request failed (${error instanceof Error ? error.message : "unknown error"}).`];
+  }
+  const problems: string[] = [];
+  if (response.status !== 404) problems.push(`${url.pathname}: a missing asset answered with status ${response.status.toString()}, expected 404.`);
+  if (/<!doctype|<html|<script/i.test(body)) problems.push(`${url.pathname}: a missing asset answered with an HTML page.`);
+  const cache = response.headers.get("cache-control") ?? "";
+  const age = Number(/max-age=(\d+)/.exec(cache)?.[1] ?? "0");
+  if (/immutable/i.test(cache) || age > MAX_NOT_FOUND_SECONDS) problems.push(`${url.pathname}: a missing asset may be cached (Cache-Control is "${cache}").`);
+  return problems;
+}
+
 /**
  * Check a deployment, not a file: the headers a live URL really sends. Every response must carry the global headers and the
  * exact CSP, and each path its cache rule. A host that drops or rewrites a header (a dashboard rule, a proxy) fails here.
@@ -196,6 +223,7 @@ export async function checkLive(baseUrl: string, fetcher: typeof fetch = fetch):
       else if (cache !== expectedCache) problems.push(`${path}: Cache-Control is "${cache}", expected "${expectedCache}".`);
     }
   }
+  problems.push(...(await missingAssetProblems(base, fetcher)));
   return problems;
 }
 

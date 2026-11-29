@@ -2,13 +2,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeBase } from "../deploy/base.ts";
+import { ASSET_EPOCH } from "../vite/asset-names.ts";
 
 /**
  * dist/ ships what C-22 allows from public/ (`_headers`, `fonts/`, `theme-init.js`,
- * `manifest.webmanifest`, `icons/`, `favicon.svg`), `index.html`, and the hashed build
- * output in `assets/`. Nothing else: no agent docs, no source maps, no stray files.
+ * `manifest.webmanifest`, `icons/`, `favicon.svg`), `index.html`, the two 404 pages
+ * (ADR-012) and the hashed build output in `assets/`. Nothing else: no agent docs, no
+ * source maps, no stray files.
  */
-const TOP_LEVEL = new Set(["_headers", "assets", "favicon.svg", "fonts", "icons", "index.html", "manifest.webmanifest", "theme-init.js"]);
+const TOP_LEVEL = new Set(["404.html", "_headers", "assets", "favicon.svg", "fonts", "icons", "index.html", "manifest.webmanifest", "theme-init.js"]);
 const HASHED = /-[A-Za-z0-9_-]{8}\.(?:js|mjs|css|woff2?|png|svg|json|wasm)$/;
 const FONT = /^(?:ibm-plex-[a-z0-9-]+\.woff2|OFL\.txt)$/;
 const ICON = /\.(?:png|svg|ico)$/;
@@ -34,6 +36,11 @@ export function checkDist(dist: string, base = "/"): string[] {
   const pages = existsSync(dist) ? files(dist).filter((path) => /\.(?:html|css|webmanifest)$/.test(path)) : [];
   for (const path of pages) for (const address of outsideBase(readFileSync(path, "utf8"), base)) problems.push(`${relative(dist, path)} asks for ${address}, outside the base ${base}`);
   if (!existsSync(join(dist, "index.html"))) problems.push("index.html is missing.");
+  for (const page of ["404.html", "assets/404.html"]) {
+    if (!existsSync(join(dist, page))) problems.push(`${page} is missing: a host may answer an unknown address with the app (ADR-012).`);
+  }
+  const missingAsset = join(dist, "assets", "404.html");
+  if (existsSync(missingAsset) && /<!doctype|<html|<script/i.test(readFileSync(missingAsset, "utf8"))) problems.push("assets/404.html must not be a page.");
   for (const name of readdirSync(dist)) {
     if (!TOP_LEVEL.has(name)) problems.push(`Unexpected top-level entry: ${name}`);
   }
@@ -43,7 +50,10 @@ export function checkDist(dist: string, base = "/"): string[] {
     const name = rest.at(-1) ?? top;
     if (name.endsWith(".map")) problems.push(`Source map in dist: ${rel}`);
     if (/\.md$/i.test(name)) problems.push(`Markdown in dist: ${rel}`);
-    if (top === "assets" && !HASHED.test(name)) problems.push(`Unhashed file in assets/: ${rel}`);
+    if (top === "assets" && rel !== "assets/404.html") {
+      if (!HASHED.test(name)) problems.push(`Unhashed file in assets/: ${rel}`);
+      else if (!name.includes(`-${ASSET_EPOCH}-`)) problems.push(`File in assets/ without the ${ASSET_EPOCH} name part: ${rel}`);
+    }
     if (top === "assets" && rest.length > 1) problems.push(`Nested file in assets/: ${rel}`);
     if (top === "fonts" && !FONT.test(name)) problems.push(`Unexpected file in fonts/: ${rel}`);
     if (top === "icons" && !ICON.test(name)) problems.push(`Unexpected file in icons/: ${rel}`);

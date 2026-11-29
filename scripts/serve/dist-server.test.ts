@@ -29,6 +29,8 @@ describe("dist server", () => {
     writeFileSync(join(dir, "_headers"), "/*\n  X-Test: yes\n/assets/*\n  Cache-Control: immutable\n");
     writeFileSync(join(dir, "index.html"), "<h1>hi</h1>");
     writeFileSync(join(dir, "assets", "a.js"), "1");
+    writeFileSync(join(dir, "404.html"), "<h1>gone</h1>");
+    writeFileSync(join(dir, "assets", "404.html"), "Not found\n");
     server = await startServer(dir, 0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -53,6 +55,14 @@ describe("dist server", () => {
     expect((await fetch(`${base}/missing`)).status).toBe(404);
     const escape = await fetch(`${base}/..%2F..%2Fetc%2Fpasswd`);
     expect(escape.status).toBe(404);
+  });
+
+  it("ADR-012 answers a missing file as Pages does: 404, no-store, and the nearest 404.html", async () => {
+    const asset = await fetch(`${base}/assets/does-not-exist.js`);
+    expect([asset.status, asset.headers.get("cache-control"), await asset.text()]).toEqual([404, "no-store", "Not found\n"]);
+    expect(asset.headers.get("x-test")).toBe("yes");
+    const page = await fetch(`${base}/anywhere/else`);
+    expect([page.status, page.headers.get("cache-control"), await page.text()]).toEqual([404, "no-store", "<h1>gone</h1>"]);
   });
 
   it("answers a malformed escape with 404 and keeps serving", async () => {

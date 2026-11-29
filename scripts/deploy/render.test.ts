@@ -67,7 +67,16 @@ describe("host configurations from deploy/headers.json", () => {
     const text = renderNginx(config);
     expect(text).toContain('"~^(200|206|304):/$" "no-cache";');
     expect(text).toContain('"~^(200|206|304):/favicon\\\\.svg$"');
-    expect(text).not.toContain("404:");
+    expect(text).toContain('"~^404:" "no-store";');
+  });
+
+  it("ADR-012 nginx and Caddy answer what they do not have with a 404 that no cache keeps", () => {
+    const nginx = renderNginx(config, "/coffer/");
+    expect(nginx).toContain("error_page 404 /coffer/404.html;");
+    expect(nginx).toContain("error_page 404 /coffer/assets/404.html;");
+    const caddy = renderCaddy(config);
+    expect(caddy).toContain('handle_errors {\n\t\theader Cache-Control "no-store"\n\t\trespond "Not found" {err.status_code}\n\t}');
+    expect(caddy).toContain("error /_headers 404");
   });
 
   it("the meta policy leaves out frame-ancestors and nothing else", () => {

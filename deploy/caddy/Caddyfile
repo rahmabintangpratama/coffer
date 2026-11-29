@@ -33,6 +33,12 @@
 	header @webmanifest Content-Type application/manifest+json
 
 	# The Cloudflare and Netlify header file is not part of the site here.
-	respond /_headers 404
+	error /_headers 404
 	file_server
+
+	# No fallback to the app: what is not a file is a 404 that no cache keeps (ADR-012).
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "Not found" {err.status_code}
+	}
 }
