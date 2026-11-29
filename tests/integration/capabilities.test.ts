@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CopyObjectCommand,
   CreateMultipartUploadCommand,
@@ -9,6 +10,7 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListPartsCommand,
   PutBucketCorsCommand,
   PutObjectCommand,
   UploadPartCommand,
@@ -126,6 +128,27 @@ describe("multipart upload and UploadPartCopy", () => {
     );
     const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: "mp.bin" }));
     expect(head.ContentLength).toBe(part1.length + part2.length);
+  });
+
+  it("lists the parts of an unfinished upload page by page, with their sizes and ETags (FR-42)", async () => {
+    const { UploadId } = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: "mp-list.bin" }));
+    const sent: (string | undefined)[] = [];
+    for (const [index, body] of [part1, part1, part2].entries()) {
+      sent.push((await client.send(new UploadPartCommand({ Bucket: bucket, Key: "mp-list.bin", UploadId, PartNumber: index + 1, Body: body }))).ETag);
+    }
+    const listed: { number: number | undefined; size: number | undefined; etag: string | undefined }[] = [];
+    let marker: string | undefined;
+    let pages = 0;
+    do {
+      const page = await client.send(new ListPartsCommand({ Bucket: bucket, Key: "mp-list.bin", UploadId, MaxParts: 2, ...(marker === undefined ? {} : { PartNumberMarker: marker }) }));
+      for (const part of page.Parts ?? []) listed.push({ number: part.PartNumber, size: part.Size, etag: part.ETag });
+      marker = page.IsTruncated === true ? page.NextPartNumberMarker : undefined;
+      pages += 1;
+    } while (marker !== undefined);
+    expect(pages).toBe(2);
+    expect(listed).toEqual([part1, part1, part2].map((body, index) => ({ number: index + 1, size: body.length, etag: sent[index] })));
+    await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: "mp-list.bin", UploadId }));
+    await expect(client.send(new ListPartsCommand({ Bucket: bucket, Key: "mp-list.bin", UploadId }))).rejects.toMatchObject({ name: "NoSuchUpload", $metadata: { httpStatusCode: 404 } });
   });
 
   it("copies it with ranged UploadPartCopy and keeps the content", async () => {

@@ -1,9 +1,9 @@
-import { HeadObjectCommand, ListMultipartUploadsCommand, type S3Client } from "@aws-sdk/client-s3";
+import { AbortMultipartUploadCommand, CreateMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, type S3Client, UploadPartCommand } from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existingKeys, HEAD_LIMIT, putFolder } from "@/lib/s3/conflicts";
 import { listPage } from "@/lib/s3/list";
 import { RequestPool } from "@/lib/s3/pool";
-import { MIB, uploadObject, type UploadRecord, type UploadStateStore } from "@/lib/s3/upload";
+import { MIB, resumeUpload, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "@/lib/s3/upload";
 import { createBucket, createClient } from "./client";
 import { admin } from "./config";
 import { putMany } from "./seed";
@@ -146,4 +146,55 @@ describe("conflicts and folders (FR-35, FR-43)", () => {
     const found = await existingKeys(client, { bucket, keys: wanted });
     expect([...found].sort()).toEqual(existing.slice(1150).sort());
   }, 60_000);
+});
+
+describe("resume after a reload (FR-42)", () => {
+  const MODIFIED = Date.parse("2026-11-20T10:00:00Z");
+  /** 20 MiB that differ along the way, so a part put in the wrong place shows. */
+  const bytes = new Uint8Array(20 * MIB).map((_, index) => (index >> 20) + (index % 251));
+  const file = (name: string): UploadBody => ({ size: bytes.length, type: "application/octet-stream", name, lastModified: MODIFIED, slice: (start, end) => new Blob([bytes.slice(start, end)]) });
+  const content = async (key: string) => Buffer.from((await (await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body?.transformToByteArray()) ?? []);
+
+  /** What a page that closed after two of three parts leaves: the upload at the provider and the record in the browser. */
+  async function cutOff(key: string): Promise<UploadRecord> {
+    const partSize = 8 * MIB;
+    const { UploadId = "" } = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key }));
+    for (const number of [1, 2]) await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: number, Body: bytes.slice((number - 1) * partSize, number * partSize) }));
+    return { id: key, connectionId: "c1", endpoint: connection.endpoint, bucket, key, uploadId: UploadId, partSize, size: bytes.length, parts: [], startedAt: new Date().toISOString(), file: { name: "film.mp4", lastModified: MODIFIED } };
+  }
+
+  it("AC-42.2 sends only the missing part and the object holds the file's bytes", async () => {
+    const record = await cutOff("resume/film.mp4");
+    const { store, records } = memoryStore();
+    records.set(record.id, record);
+    const target = createClient(admin);
+    const requests = failParts(target, 0, "none", 200);
+    const progress: number[] = [];
+    await expect(resumeUpload({ client: target, bucket, key: record.key, body: file("film.mp4"), pool: new RequestPool(() => 4), store, connection, record, onProgress: (n) => progress.push(n) })).resolves.toBe("resumed");
+    expect(requests()).toBe(1);
+    expect(progress[0]).toBe(16 * MIB);
+    expect((await content(record.key)).equals(Buffer.from(bytes))).toBe(true);
+    expect(records.size).toBe(0);
+    expect(await incomplete()).not.toContain(record.key);
+    target.destroy();
+  });
+
+  it("AC-42.3 refuses a changed file and leaves the upload as it was", async () => {
+    const record = await cutOff("resume/changed.mp4");
+    const { store, records } = memoryStore();
+    records.set(record.id, record);
+    await expect(resumeUpload({ client, bucket, key: record.key, body: { ...file("film.mp4"), lastModified: MODIFIED + 1 }, pool: new RequestPool(() => 4), store, connection, record })).rejects.toMatchObject({ name: "DifferentFileError" });
+    expect(records.has(record.id)).toBe(true);
+    expect(await incomplete()).toContain(record.key);
+  });
+
+  it("AC-42.5 starts again when the provider has aborted the upload", async () => {
+    const record = await cutOff("resume/aborted.mp4");
+    await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: record.key, UploadId: record.uploadId }));
+    const { store, records } = memoryStore();
+    records.set(record.id, record);
+    await expect(resumeUpload({ client, bucket, key: record.key, body: file("film.mp4"), pool: new RequestPool(() => 4), store, connection, record })).resolves.toBe("restarted");
+    expect((await content(record.key)).equals(Buffer.from(bytes))).toBe(true);
+    expect(await incomplete()).not.toContain(record.key);
+  });
 });
