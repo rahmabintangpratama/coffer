@@ -6,7 +6,8 @@ import type { ConnectionSummary, FileItem } from "@/lib/types";
  * fetched through a presigned GET (connect-src allows the provider), decoded and scaled by
  * `createImageBitmap` (off the main thread where the browser can), drawn to a small canvas and kept
  * as a blob: URL for the session. At most THUMB_CONCURRENCY run at once; a failure falls back to
- * the type icon. No backend, nothing stored on the device; the cache goes on lock.
+ * the type icon. No backend, nothing stored on the device: the request bypasses the HTTP cache, and
+ * the pictures in memory go on lock, also the ones still on their way.
  */
 export const THUMB_MAX_BYTES = 8 * 1024 * 1024;
 export const THUMB_CONCURRENCY = 4;
@@ -25,7 +26,10 @@ const cache = new Map<string, Promise<string | null>>();
 const made = new Set<string>();
 const cacheKey = (connection: ConnectionSummary, file: FileItem) => `${connection.id}|${connection.bucket ?? ""}|${file.key}|${file.etag}`;
 
+/** Counts locks: a picture still being made when one arrives is dropped. */
+let locks = 0;
 vault.onLock(() => {
+  locks += 1;
   cache.clear();
   for (const url of made) URL.revokeObjectURL(url);
   made.clear();
@@ -47,7 +51,8 @@ async function slot<T>(task: () => Promise<T>): Promise<T> {
 async function render(connection: ConnectionSummary, file: FileItem): Promise<string | null> {
   const { clientFor, mimeOf, presignView, sniffKind } = await import("@/lib/s3");
   const url = await presignView(clientFor(connection), { bucket: connection.bucket ?? "", key: file.key, name: file.name, seconds: PRESIGN_SECONDS });
-  const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+  // no-store: the browser's disk cache would keep the signed link and the picture, past a lock and "Forget this device".
+  const response = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
   if (!response.ok) return null;
   const raw = await response.blob();
   // Only bytes that start like an image are decoded; a text file named .png keeps its icon (FR-58 does the same in the viewer).
@@ -92,7 +97,13 @@ export function thumbnailFor(connection: ConnectionSummary, file: FileItem): Pro
   const key = cacheKey(connection, file);
   const known = cache.get(key);
   if (known) return known;
-  const job = slot(() => render(connection, file)).catch(() => null);
+  const started = locks;
+  const job = slot(() => render(connection, file)).then((url) => {
+    if (url === null || locks === started) return url;
+    URL.revokeObjectURL(url);
+    made.delete(url);
+    return null;
+  }).catch(() => null);
   cache.set(key, job);
   if (cache.size > CACHE_LIMIT) {
     const oldest = cache.keys().next().value;
