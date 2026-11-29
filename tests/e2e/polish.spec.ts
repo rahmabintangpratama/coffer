@@ -226,10 +226,12 @@ test("AC-101.8 a saved connection the passphrase cannot open is named, and remov
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   expect(serious(await axeViolations(page))).toEqual([]);
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-  // Removing the open connection ends its session; either way the change can then be made.
+  // Removing the open connection (the one just added, named after its bucket) ends its session; removing the other keeps
+  // the dialog open. Either way the change can then be made. Which one broke depends on the store's order, so the test
+  // asks instead of racing the dialog, which shows the form for a moment before the session ends.
   const unlock = page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ });
-  await expect(unlock.or(dialog.getByRole("button", { name: "Change it" })).first()).toBeVisible({ timeout: 15_000 });
-  if (await unlock.isVisible()) {
+  if (broken === other) {
+    await expect(unlock).toBeVisible({ timeout: 15_000 });
     await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await goToRoute(page, "/settings/security");
@@ -237,6 +239,8 @@ test("AC-101.8 a saved connection the passphrase cannot open is named, and remov
     await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
     await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
     await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
+  } else {
+    await expect(dialog.getByRole("status")).toContainText(broken, { timeout: 15_000 });
   }
   await dialog.getByRole("button", { name: "Change it" }).click();
   await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible({ timeout: 15_000 });
