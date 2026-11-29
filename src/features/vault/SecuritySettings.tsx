@@ -106,6 +106,8 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
         )}
         <p className="mt-2 text-sm text-fg-muted">{t("stored.local")}</p>
         <p className="mt-1 text-sm text-fg-muted">{t("stored.note")}</p>
+        {/* The vault's limits (ADR-005, ADR-011), told where what is stored is listed. */}
+        <p className="mt-1 text-sm text-fg-muted">{t("stored.limits")}</p>
       </div>
 
       <div className="mt-6">

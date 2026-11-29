@@ -598,6 +598,7 @@
     "failed": "Couldn’t read the saved key. Try again."
   },
   "stored": {
+    "limits": "Encryption protects the saved keys if someone copies this browser’s data without your passphrase. It doesn’t protect against malware or browser extensions on this device, a bug in Coffer while it’s unlocked, or a passphrase that’s easy to guess.",
     "recentLabel": "Recent files",
     "uploadsLabel": "Upload state",
     "uploads": {

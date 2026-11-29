@@ -63,6 +63,13 @@ describe("AC-101.1 and AC-101.2 Security", () => {
     expect(container.textContent).not.toMatch(/names only|not encrypted|no file contents/);
   });
 
+  it("AC-101.12 says once, under What's stored, what the encryption does not protect against (ADR-011)", async () => {
+    render(<SecuritySettings {...props()} />);
+    const limits = await screen.findAllByText(/doesn’t protect against malware or browser extensions on this device, a bug in Coffer while it’s unlocked, or a passphrase that’s easy to guess/);
+    expect(limits).toHaveLength(1);
+    expect(limits[0]?.closest('[data-component="StoredOnDevice"]')).not.toBeNull();
+  });
+
   it("AC-9.4 Lock now asks first, then locks", async () => {
     const onLock = vi.fn();
     render(<SecuritySettings {...props({ onLock })} />);

@@ -478,6 +478,8 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
     await expect(security.getByText("Anyone who uses this browser can open your saved connections.")).toBeVisible();
     await expect(security.locator('[data-component="StoredOnDevice"]').getByText("1 connection, encrypted with your passphrase.")).toBeVisible();
     await expect(security.getByText("Coffer sends nothing to any server except your own storage provider.")).toBeVisible();
+    // AC-101.12, ADR-011: where the vault's limits are told.
+    await expect(security.locator('[data-component="StoredOnDevice"]').getByText(/doesn’t protect against malware or browser extensions/)).toBeVisible();
     expect(serious(await axeViolations(page))).toEqual([]);
   });
 
