@@ -164,4 +164,4 @@ The server log of the `COOP=1` run has 8,000 `answered /` lines for 8,000 loads,
 ### Notes
 
 - A guess, not shown: the header moves the page to another browsing context group, and the stall is in that process switch.
-- Not known: whether Safari on macOS or iOS does the same.
+- Not known: whether Safari on macOS or iOS does the same. 30 reloads in Safari 27.2 on macOS showed none, too few to rule it out.

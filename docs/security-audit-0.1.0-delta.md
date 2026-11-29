@@ -62,6 +62,8 @@ No critical, high or medium finding.
 
 ## 4. Needs validation
 
+Both are in the [post-release backlog](release-checklist.md#4-post-release-backlog).
+
 | ID | Question and reason it is not fixed | Check | Smallest fix if confirmed |
 |---|---|---|---|
 | SD-5 | `<img>`, `<video>`, `<audio>` and download links load signed URLs without a say over caching (present since the viewer, before this range). Do real providers answer with headers that let the browser keep them on disk? Not changed: the fix is a signed response override, and provider support must not be guessed. | In the provider matrix, read `Cache-Control` of a preview response, or look at the disk cache after Forget. | Sign `ResponseCacheControl: "no-store"` in `presignView` and `presignDownload`. |

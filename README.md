@@ -4,9 +4,7 @@ Coffer is a file manager for S3-compatible object storage that runs entirely in 
 
 ## Status
 
-**Pre-alpha, specification phase. Nothing is usable yet.** The repository holds the design package, the product and technical specifications and a plan for the first milestones. The application code has not been written. Progress is tracked in the [implementation plan](docs/implementation-plan.md).
-
-Everything below describes what Coffer is planned to do, not what it does today.
+**Alpha. Version 0.1.0 is the first release.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
 
 ## How it works
 
@@ -20,9 +18,9 @@ flowchart LR
 
 The consequence is that your bucket must allow requests from the app's origin (CORS). Coffer shows the exact rule to add when a connection is blocked.
 
-## Planned features
+## Features
 
-**MVP** (see the [product spec](docs/product-spec.md#release-plan)):
+In 0.1.0 (see the [product spec](docs/product-spec.md#release-plan)):
 
 - Connect with 21 provider presets (one of them a generic option with your own endpoint), with a connection test that explains what failed
 - Browse folders in list or grid view (with image thumbnails), with sorting, a name filter for the current folder and a search across the whole bucket
@@ -36,7 +34,7 @@ The consequence is that your bucket must allow requests from the app's origin (C
 - Storage usage, calculated on request
 - Keyboard shortcuts (press `?` in the file list)
 
-**v1:** command palette, folder download as .zip, resume of interrupted uploads, drag-to-move, coach tips, changing the passphrase, editing a saved connection's endpoint and a demo workspace.
+**Planned for v1:** command palette, folder download as .zip, resume of interrupted uploads, drag-to-move, coach tips, changing the passphrase and a demo workspace.
 
 **Not planned:** a backend, a database, accounts, server-side search, a sync client, or bucket administration such as policies and lifecycle rules.
 
@@ -88,7 +86,7 @@ Current and previous major versions of Chrome, Edge and Firefox. Safari 16.4 or 
 
 ## Development
 
-Prerequisites: Node 22 (`>=22 <23`; run `nvm use` or `fnm use` to read `.nvmrc`; pnpm refuses other Node versions), pnpm 12 (enable it with `corepack enable`) and Docker (for the local S3 test server). `pnpm install` also installs the Git hooks. The commands below exist as of M0, the first milestone of the [implementation plan](docs/implementation-plan.md). The CI workflow in `.github/workflows/ci.yml` runs them on every push and pull request. There is still no usable application: the app is a placeholder page until M1.
+Prerequisites: Node 22 (`>=22 <23`; run `nvm use` or `fnm use` to read `.nvmrc`; pnpm refuses other Node versions), pnpm 12 (enable it with `corepack enable`) and Docker (for the local S3 test server). `pnpm install` also installs the Git hooks. The CI workflow in `.github/workflows/ci.yml` runs the checks on every push and pull request. All commands are listed in [AGENTS.md](AGENTS.md#commands).
 
 | Task | Command |
 |---|---|

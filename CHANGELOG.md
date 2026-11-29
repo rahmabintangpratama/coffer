@@ -4,58 +4,70 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
-### Added
-
-- **Starred and Recent.** Add to or remove from starred in the row menu, the selection bar and the viewer; a Starred view with each item's folder; Recent files on Home. Both are kept in this browser only.
-- **Storage usage.** Calculate usage on request: total size, object count and the largest folders, cancellable.
-- **Search all of the bucket.** From a search in the current folder, scan the whole bucket by name, with each match's folder.
-- **Keyboard shortcuts.** F2, M, S, I, Delete on the list, `/` and Ctrl/⌘+K for search, `?` for the shortcut sheet; hints in the menus.
-- **Grid thumbnails** for images.
-- **Any static host.** Generated configurations for Cloudflare Pages, Netlify, Vercel, nginx and Caddy from one header file, hosting under a path, and GitHub Pages as a documented weaker option.
-- **Connections.** Add, test and edit connections in Settings. Editing tests the connection first and keeps the keys you leave empty.
-- **Shell.** New at the top of the sidebar, a Details toggle in Files, the Files link reopens the last folder, Upload and New folder in an empty folder, an Open item for folders, a link to the source on About.
-
-### Fixed
-
-- The viewer's buttons were invisible in the dark theme, its More menu did not open, Details opened behind it with the previous file, and its Back button could land on the bucket root.
-- What's stored counted finished operations as interrupted moves.
-- Editing a connection to another server never uses the saved keys there.
-- Double-click on a file now opens it.
-- Toasts: Undo closes the toast and says what was restored, moves name their folder, and toasts no longer cover the sidebar.
-- Trash shows a trashed folder as one entry.
-- The Move dialog sorts folders like the file list; filter menus open at their chip; the Share dialog names the file.
-
-## [0.1.0] - not yet released
+## [0.1.0] - 2026-11-29
 
 First public release. Coffer is a browser-only, mobile-first file manager for S3-compatible object storage. It is a static site: there is no backend, database or account, and the browser signs every request with the keys you enter and talks directly to your provider.
 
+Changed and Fixed are relative to the builds that could be tried before this release.
+
 ### Added
 
-- **Connect.** Guided connection for 21 provider presets plus any custom S3-compatible endpoint, with a step-by-step connection test and a ready-to-paste CORS rule for the address you are using.
-- **Browse.** Folder navigation with breadcrumbs, a virtualized list and grid, sorting, filtering by name, and a "Load all" mode with a cap.
-- **Upload and download.** Multi-file and folder upload, large-file multipart upload with a transfer panel, download, and cancel and retry.
-- **Preview.** Images, video, audio, PDF, text and code, SVG, Markdown and HTML. HTML is shown as source, SVG as an image and Markdown is sanitized.
-- **File operations.** Rename, move, copy and delete, with a Trash you can restore from and an undo for the last action. Operations are journaled so an interrupted move can be recovered.
+- **Connect.** Guided connection for 21 provider presets (one of them for any other S3-compatible endpoint), with a step-by-step connection test and a ready-to-paste CORS rule for the address you are using. A key that can only read connects read-only.
+- **Browse.** Folder navigation with breadcrumbs, a list and a grid with image thumbnails, sorting, type and date filters, and "Load all" with a cap.
+- **Search.** Typing filters the current folder. Enter searches the whole bucket by file and folder name; a small bucket is searched as you type. Results have the same menus and selection as the file list.
+- **Upload and download.** Files and folders, large files in parts, a transfer panel with cancel and retry, and download.
+- **Preview.** Images, video, audio, PDF, text and code, SVG, Markdown and HTML, with Details, rename, move and trash from the viewer.
+- **File operations.** Rename, copy, move and delete, with a Trash you can restore from and Undo. An interrupted move can be resumed or discarded.
 - **Share links.** Presigned links with a chosen expiry, shown once in the dialog and never stored.
-- **Save on this device.** Optional encrypted storage of a connection behind a passphrase (PBKDF2, AES-GCM, non-extractable key), auto-lock, cross-tab lock and "Forget this device".
-- **Settings.** Appearance, security, connection and about pages.
-- **Read-only connections.** A key that cannot write is detected and the app hides every write action.
-- **Accessibility.** Keyboard path for every flow, visible focus, 44 px touch targets on mobile, light and dark themes, reduced-motion support.
+- **Starred, Recent and Storage.** Starred items and recent files kept in this browser, and storage usage calculated on request.
+- **Connections.** Save a connection on this device behind a passphrase, with auto-lock and cross-tab lock. Add, test, edit and remove connections, and "Forget this device".
+- **Keyboard shortcuts** on the file list, `/` and Ctrl/⌘+K for search, and `?` for the shortcut sheet.
+- **Any static host.** Configurations for Cloudflare Pages, Netlify, Vercel, nginx and Caddy from one header file, hosting under a path, and GitHub Pages as a documented weaker option.
+- **Accessibility.** A keyboard path for every flow, visible focus, 44 px touch targets on mobile, light and dark themes and reduced motion.
+
+### Changed
+
+- On phones the menu button and drawer are gone: the bottom bar, the More sheet and the connection switcher cover them.
+- The search box on phones has a shorter hint, and the read-only label moved to the filter row on Files.
+- "Forget this device" removes only what Coffer stored, so other apps on a shared address keep their data. A shared address is announced on the first screen.
+
+### Fixed
+
+- Viewer: buttons visible in the dark theme, its More menu opens, Details opens beside the right file, Back returns to the folder, and notices show inside it.
+- Double-click opens a file, and focus returns to the list after dialogs, panels and notices.
+- Trash shows a trashed folder as one entry and picks up changes made elsewhere.
+- Notices leave on time, Undo closes them and names what was restored, and they no longer cover the sidebar.
+- Recovering an interrupted move does not overwrite newer files, and only interrupted operations count as interrupted.
+- Search finds folders that exist only as part of file names, and results no longer flicker while typing.
+- A read-only key is offered read-only access also when the bucket's listed file is empty or already gone.
 
 ### Security
 
-- A strict Content-Security-Policy, set in `public/_headers`, with no inline script, no `unsafe-eval` and no third-party origin. Fonts are self-hosted.
-- Keys, session tokens, passphrases and presigned links are never logged, put in a URL or stored unencrypted.
+- A strict Content-Security-Policy with no inline script, no `unsafe-eval` and no third-party script. Fonts are self-hosted. Hosts that can send headers also send `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and related headers.
+- Keys, session tokens and passphrases are never logged, put in a URL or stored unencrypted. Coffer never logs or stores presigned links.
+- Saved keys open only for the server, region, bucket and folder they were saved for, and an edited connection never sends saved keys to another server.
+- Restoring a folder from the Trash asks before it overwrites files.
+- A lock that arrives during an unlock, or while an edited connection is being saved, wins. Thumbnails and storage usage keep nothing after a lock.
+- The browser is told not to cache the signed links and pictures behind thumbnails.
+- Invisible and text-direction characters in object names cannot disguise a name.
 - No analytics, telemetry or error-reporting SDK.
 
 ### Known limits
 
 - Providers that do not allow browser access (for example Oracle OCI) cannot be used. Coffer says so during the connection test.
-- Search, folder zip, drag-to-move, resume after reload, Starred, Recent, Storage usage, change passphrase and the demo workspace are planned for v1.
+- Not in this release: command palette, folder download as .zip, resume of interrupted uploads, drag to move, coach tips, changing the passphrase and a demo workspace.
+
+### Known gaps
+
+- Providers are verified only on Cloudflare R2 and the RustFS test server. The other presets are untested.
+- No manual screen-reader pass (VoiceOver or NVDA).
+- Not tried on a real iPhone.
+- Local Network Access and temporary credentials were not checked by hand.
+- Six security questions depend on provider or browser behaviour and are open: see section 4 of [the audit](docs/security-audit-0.1.0.md) and of [the later review](docs/security-audit-0.1.0-delta.md).
 
 ### Verification
 
-See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release and [docs/security-audit-0.1.0.md](docs/security-audit-0.1.0.md) for the security audit.
+See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
 [Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/rahmabintangpratama/coffer/releases/tag/v0.1.0

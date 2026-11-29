@@ -105,7 +105,7 @@ Answered by the project owner. The **From** column gives the question that was o
   | Python `http.server`, HTTP/1.1 | none | 0 of 6,000 |
 
   One CI run of the three WebKit jobs against `vite preview`, which sends the same headers, passed without a stall ([run 46167680169](https://github.com/rahmabintangpratama/coffer/actions/runs/46167680169)); at this rate one run proves nothing either way. COOP makes the browser move the page to another process group, so the likely place is that switch inside this WebKit build; that part is not shown.
-- **Not known:** whether Safari on macOS or iOS does it for a real visitor.
+- **Not known:** whether Safari on macOS or iOS does it for a real visitor. 30 reloads in Safari 27.2 on macOS 27.2.1 showed none (manual test D4-1, 2026-11-29), too few to rule out a stall this rare; no iPhone was tried.
 - **Question:** How should the e2e run deal with it, and does production keep the header?
 - **Recommended:** Keep COOP in `deploy/headers.json`: it is part of the security design and a stalled load in a test browser is no reason to drop it. For the e2e run only, serve the WebKit projects without COOP (a second port of the dist server, leaving every other header), keep it in Chromium and Firefox, and keep `pnpm headers:check` and the deploy-host jobs as the proof that hosts send it. Add repeated reloads in Safari on macOS and iOS to the manual test plan, and report the bug to Playwright with the Python reproduction.
 - **Resolution:** As recommended. Production headers are unchanged.

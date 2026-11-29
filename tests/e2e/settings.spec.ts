@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
 import { expect, test } from "./test";
@@ -163,7 +164,8 @@ test.describe("the settings do what they say", () => {
 test.describe("About (AC-100.3)", () => {
   test("shows the version, the origin, the MIT text and the IBM Plex credit", async ({ page, baseURL }) => {
     await enterApp(page, "/settings/about");
-    await expect(page.getByText(/^Coffer \d+\.\d+\.\d+/)).toBeVisible();
+    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+    await expect(page.getByText(`Coffer ${version}`, { exact: true })).toBeVisible();
     await expect(page.getByText(new URL(baseURL ?? "").origin)).toBeVisible();
     // M11: a link to the source, and the license text closed until asked for.
     const source = page.getByRole("link", { name: "github.com/rahmabintangpratama/coffer" });
