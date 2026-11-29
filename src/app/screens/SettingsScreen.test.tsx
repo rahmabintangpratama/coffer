@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { Router } from "wouter";
@@ -6,10 +6,13 @@ import { useHashLocation } from "wouter/use-hash-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutContext, type LayoutMode } from "@/components/layout";
 import * as forget from "@/lib/storage/forget";
+import { loadCopyGroups } from "@/lib/i18n";
+import { UnreadableRecordError, vault } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { defaultSettings, SETTINGS_KEY, useSettings } from "../settings";
 import { useSession } from "../session";
 import { useTheme } from "../theme";
+import { connectionRemoval } from "../removal";
 import { SettingsScreen } from "./SettingsScreen";
 
 // FR-100: the Settings list and pages (S50, T50), their persistence, and About.
@@ -157,5 +160,67 @@ describe("Connections and Security pages", () => {
     expect(screen.getByRole("button", { name: /^Forget$/ })).toBeInTheDocument();
     await act(async () => { await userEvent.click(screen.getByRole("radio", { name: "30 minutes" })); });
     expect(useSettings.getState().autoLockMinutes).toBe(30);
+  });
+});
+
+describe("AC-101.11 removing the open connection from Change passphrase", () => {
+  afterEach(() => { Reflect.deleteProperty(navigator, "locks"); });
+
+  /** Up to the confirmation, for a change that the open connection's record stands in the way of. */
+  async function confirming(count: () => Promise<number>) {
+    await loadCopyGroups("sec", "stored", "forget", "reveal", "conn", "ob");
+    // jsdom has no Web Locks; the browsers Coffer supports do.
+    Object.defineProperty(navigator, "locks", { value: {}, configurable: true });
+    useSession.setState({ saved: [connection], connection, locked: null });
+    vi.spyOn(vault, "isUnlocked").mockReturnValue(true);
+    vi.spyOn(vault, "changePassphrase").mockRejectedValue(new UnreadableRecordError([connection]));
+    vi.spyOn(connectionRemoval, "inspect").mockResolvedValue({ unfinished: [], transfers: 0, uploads: 0, starred: 0, recent: 0 });
+    const removed = vi.spyOn(connectionRemoval, "remove").mockResolvedValue({ aborted: 0, failed: 0 });
+    const counted = vi.spyOn(vault, "savedCount").mockImplementation(count);
+    renderSettings("rail", "#/settings/security");
+    const open = await screen.findByRole("button", { name: "Change passphrase" });
+    await waitFor(() => { expect(open).toBeEnabled(); });
+    await userEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Change passphrase" });
+    for (const label of ["Current passphrase", "New passphrase", "Repeat new passphrase"]) await userEvent.type(within(dialog).getByLabelText(label), "a passphrase of enough length");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change it" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Remove this connection" }));
+    await within(dialog).findByRole("button", { name: "Remove" });
+    return { dialog, removed, counted };
+  }
+
+  /** Every form added to the page from now on, however briefly. */
+  function watchForForms() {
+    const drawn: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (node instanceof Element && (node.matches('[data-component="ChangePassphrase"]') || node.querySelector('[data-component="ChangePassphrase"]'))) drawn.push(node);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { drawn, stop: () => { observer.disconnect(); } };
+  }
+
+  it("never draws the form again: the confirmation stays until the session ends", async () => {
+    let answer: (count: number) => void = () => undefined;
+    const pending = new Promise<number>((resolve) => { answer = resolve; });
+    const { dialog, counted } = await confirming(() => pending);
+    const forms = watchForForms();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    // The removal is done and the app is still asking how many connections are left: the moment the form used to show.
+    await waitFor(() => { expect(counted).toHaveBeenCalled(); });
+    await act(() => Promise.resolve());
+    expect(forms.drawn).toEqual([]);
+    expect(within(dialog).getByRole("button", { name: "Remove" })).toHaveAttribute("aria-busy", "true");
+    await act(async () => { answer(1); await Promise.resolve(); });
+    forms.stop();
+    expect(forms.drawn).toEqual([]);
+    expect(useSession.getState()).toMatchObject({ connection: null, locked: { reason: "start" } });
+  });
+
+  it("still ends the session when the saved connections cannot be counted", async () => {
+    const { dialog } = await confirming(() => Promise.reject(new Error("no storage")));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(useSession.getState()).toMatchObject({ connection: null, locked: { reason: "start" } }); });
   });
 });

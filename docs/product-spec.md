@@ -661,6 +661,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-101.7 Given no saved connection, Then `Change passphrase` is disabled with the reason.
 - AC-101.8 Given a saved connection that the current passphrase cannot open, Then the change is refused, the message names it and offers `Remove this connection` and `Cancel`. `Remove this connection` first shows the confirmation of AC-102.5 with `Cancel` focused; only its `Remove` removes, and the second click of a double click does not. While the connection has an unfinished move, a message says so instead. After a removal the change can be made (C-74, D-53).
 - AC-101.10 Given a lock that stopped a change before the swap (AC-101.9), Then the Unlock screen of that tab says `Your passphrase was not changed.` until the next unlock ([D-54](open-questions.md#decisions-made-on-the-owners-behalf), SE-10).
+- AC-101.11 Given the connection removed from the refused change is the open one, Then the confirmation stays, busy, until Unlock or Welcome replaces the screen; the form is not drawn again ([C-75](open-questions.md#owner-confirmed-decisions)).
 
 **Screens:** `S50_SettingsList`, `S51_SettingsSecurity`
 

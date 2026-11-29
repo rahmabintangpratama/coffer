@@ -179,72 +179,85 @@ test("AC-11.4 removing a connection locks the other tab, which cannot open it ag
   await context.close();
 });
 
-test("AC-101.8 a saved connection the passphrase cannot open is named, and removing it lets the change through", async ({ page }) => {
-  // Up to six derivations of 600,000 iterations (save, change, unlock, change again): WebKit in CI went past 30 s.
-  test.setTimeout(90_000);
-  const other = await bucketWith(["b.txt"]);
-  await enterApp(page, "/files", { passphrase: PASS });
-  await goToRoute(page, "/settings/connections");
-  await page.getByRole("button", { name: "Add connection" }).click();
-  await page.getByRole("button", { name: "Other S3-compatible service" }).click();
-  await fillCustomForm(page, { bucket: other });
-  await page.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
-  // The vault is open, so saving asks for nothing.
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
-  // One stored record is pointed elsewhere, so its sealed keys no longer open (D-49). Not the first one, which unlock reads.
-  const broken = await page.evaluate(
-    () =>
-      new Promise<string>((resolve, reject) => {
-        const open = indexedDB.open("coffer");
-        open.onsuccess = () => {
-          const transaction = open.result.transaction("connections", "readwrite");
-          const store = transaction.objectStore("connections");
-          const all = store.getAll();
-          all.onsuccess = () => {
-            const record = (all.result as { name: string; region: string }[]).at(-1);
-            if (!record) { reject(new Error("no record")); return; }
-            store.put({ ...record, region: "eu-west-9" });
-            transaction.oncomplete = () => { resolve(record.name); };
+for (const which of ["another", "the open"] as const) {
+  test(`AC-101.8 and AC-101.11 ${which} connection the passphrase cannot open is named, and removing it lets the change through`, async ({ page }) => {
+    // Up to six derivations of 600,000 iterations (save, change, unlock, change again).
+    test.setTimeout(90_000);
+    const other = await bucketWith(["b.txt"]);
+    await enterApp(page, "/files", { passphrase: PASS });
+    await goToRoute(page, "/settings/connections");
+    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Other S3-compatible service" }).click();
+    await fillCustomForm(page, { bucket: other });
+    await page.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
+    // The vault is open, so saving asks for nothing.
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
+    // One stored record is pointed elsewhere, so its sealed keys no longer open (D-49). The connection just added is the
+    // open one and is named after its bucket.
+    const broken = await page.evaluate(
+      ({ added, open }) =>
+        new Promise<string>((resolve, reject) => {
+          const request = indexedDB.open("coffer");
+          request.onsuccess = () => {
+            const transaction = request.result.transaction("connections", "readwrite");
+            const store = transaction.objectStore("connections");
+            const all = store.getAll();
+            all.onsuccess = () => {
+              const record = (all.result as { name: string; region: string }[]).find((entry) => (entry.name === added) === open);
+              if (!record) { reject(new Error("no record")); return; }
+              store.put({ ...record, region: "eu-west-9" });
+              transaction.oncomplete = () => { resolve(record.name); };
+            };
           };
-        };
-        open.onerror = () => { reject(new Error("cannot open")); };
-      }),
-  );
-  await goToRoute(page, "/settings/security");
-  await page.getByRole("button", { name: "Change passphrase" }).click();
-  const dialog = page.getByRole("dialog", { name: "Change passphrase" });
-  await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
-  await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
-  await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
-  await dialog.getByRole("button", { name: "Change it" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(broken, { timeout: 15_000 });
-  expect(serious(await axeViolations(page))).toEqual([]);
-  await dialog.getByRole("button", { name: "Remove this connection" }).click();
-  // Nothing goes before the confirmation (AC-102.5).
-  await expect(dialog.getByText("Its saved keys")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  expect(serious(await axeViolations(page))).toEqual([]);
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-  // Removing the open connection (the one just added, named after its bucket) ends its session; removing the other keeps
-  // the dialog open. Either way the change can then be made. Which one broke depends on the store's order, so the test
-  // asks instead of racing the dialog, which shows the form for a moment before the session ends.
-  const unlock = page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ });
-  if (broken === other) {
-    await expect(unlock).toBeVisible({ timeout: 15_000 });
-    await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+          request.onerror = () => { reject(new Error("cannot open")); };
+        }),
+      { added: other, open: which === "the open" },
+    );
     await goToRoute(page, "/settings/security");
     await page.getByRole("button", { name: "Change passphrase" }).click();
-    await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
-    await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
-    await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
-  } else {
-    await expect(dialog.getByRole("status")).toContainText(broken, { timeout: 15_000 });
-  }
-  await dialog.getByRole("button", { name: "Change it" }).click();
-  await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible({ timeout: 15_000 });
-});
+    const dialog = page.getByRole("dialog", { name: "Change passphrase" });
+    const fillForm = async () => {
+      await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
+      await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
+      await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
+    };
+    await fillForm();
+    await dialog.getByRole("button", { name: "Change it" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(broken, { timeout: 15_000 });
+    expect(serious(await axeViolations(page))).toEqual([]);
+    await dialog.getByRole("button", { name: "Remove this connection" }).click();
+    // Nothing goes before the confirmation (AC-102.5).
+    await expect(dialog.getByText("Its saved keys")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    expect(serious(await axeViolations(page))).toEqual([]);
+    // Notes any form that is added to the page from here on, however briefly.
+    await page.evaluate(() => {
+      const page_ = window as unknown as { __formDrawn: boolean };
+      page_.__formDrawn = false;
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) if (node instanceof Element && (node.matches('[data-component="ChangePassphrase"]') || node.querySelector('[data-component="ChangePassphrase"]'))) page_.__formDrawn = true;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    if (which === "the open") {
+      // The session ends with the open connection: straight to Unlock, without the form in between (AC-101.11).
+      await expect(page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ })).toBeVisible({ timeout: 15_000 });
+      expect(await page.evaluate(() => (window as unknown as { __formDrawn: boolean }).__formDrawn)).toBe(false);
+      await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
+      await page.getByRole("button", { name: "Unlock", exact: true }).click();
+      await goToRoute(page, "/settings/security");
+      await page.getByRole("button", { name: "Change passphrase" }).click();
+      await fillForm();
+    } else {
+      await expect(dialog.getByRole("status")).toContainText(broken, { timeout: 15_000 });
+    }
+    await dialog.getByRole("button", { name: "Change it" }).click();
+    await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible({ timeout: 15_000 });
+  });
+}
 
 test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size button, and hides it on a lock and a hidden page", async ({ page }, testInfo) => {
   await enterApp(page, "/files", { passphrase: PASS });

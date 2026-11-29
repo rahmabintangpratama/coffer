@@ -22,10 +22,13 @@ export function ChangePassphraseDialog({ open, onClose, ...form }: { open: boole
   );
 }
 
-/** Taking a saved connection out of this browser (C-55): what would go, then the removal; "blocked" while it has an unfinished move. */
+/**
+ * Taking a saved connection out of this browser (C-55): what would go, then the removal; "blocked" while it has an
+ * unfinished move, "leaving" when it was the open one and the app is replacing this screen.
+ */
 export interface Removal {
   inspect: (connection: ConnectionSummary) => Promise<RemovalPlan>;
-  remove: (connection: ConnectionSummary) => Promise<"removed" | "blocked">;
+  remove: (connection: ConnectionSummary) => Promise<"removed" | "blocked" | "leaving">;
 }
 
 type Failure = "wrong" | "failed" | { unreadable: ConnectionSummary };
@@ -79,17 +82,20 @@ function ChangeForm({ working, setWorking, onClose, onChanged, removal }: { work
   const remove = async (connection: ConnectionSummary) => {
     setWorking(true);
     try {
-      if ((await removal.remove(connection)) === "blocked") setRefusal("sec.changeForm.removeBlocked");
+      const outcome = await removal.remove(connection);
+      // The session is ending: the confirmation stays, busy, until the next screen replaces it. Drawing the form again
+      // would only flash it (AC-101.11).
+      if (outcome === "leaving") return;
+      if (outcome === "blocked") setRefusal("sec.changeForm.removeBlocked");
       else {
         setFailure(null);
         setRemoved(connection.name);
       }
     } catch {
       setRefusal("sec.changeForm.removeFailed");
-    } finally {
-      setPlan(null);
-      setWorking(false);
     }
+    setPlan(null);
+    setWorking(false);
   };
 
   // The change was refused because of one connection (AC-101.8): name it and offer to take it out, or to stop.

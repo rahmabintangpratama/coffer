@@ -14,7 +14,7 @@ import { SecuritySettings } from "./SecuritySettings";
 const OLD = "correct horse battery staple";
 const change = vi.fn<(current: string, next: string) => Promise<void>>();
 const changed = vi.fn();
-const removal = vi.fn<(connection: ConnectionSummary) => Promise<"removed" | "blocked">>();
+const removal = vi.fn<(connection: ConnectionSummary) => Promise<"removed" | "blocked" | "leaving">>();
 const inspect = vi.fn<(connection: ConnectionSummary) => Promise<RemovalPlan>>();
 const plan: RemovalPlan = { unfinished: [], transfers: 0, uploads: 0, starred: 2, recent: 3 };
 const odd: ConnectionSummary = { id: "odd", name: "old-photos", providerId: "custom", fields: {}, endpoint: "https://s3.example.test", region: "us-east-1", addressingStyle: "path", bucket: "old-photos", access: "readWrite", createdAt: "2026-01-01T00:00:00Z" };
@@ -210,6 +210,15 @@ describe("AC-101.8 a saved connection the passphrase cannot open", () => {
     expect(within(dialog).getByLabelText("Current passphrase")).toHaveValue(OLD);
     await userEvent.click(submit(dialog));
     await waitFor(() => { expect(changed).toHaveBeenCalled(); });
+  });
+
+  it("AC-101.11 keeps the busy confirmation when the app is leaving this screen", async () => {
+    removal.mockResolvedValueOnce("leaving");
+    const dialog = await asked();
+    await userEvent.click(button(dialog, "Remove"));
+    expect(removal).toHaveBeenCalledWith(odd);
+    expect(button(dialog, "Remove")).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).queryByRole("button", { name: "Change it" })).toBeNull();
   });
 
   it("says when unfinished moves block the removal, before asking and after, and when it fails", async () => {

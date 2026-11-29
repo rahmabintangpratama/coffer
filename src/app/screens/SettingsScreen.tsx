@@ -48,7 +48,8 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
     session.setSaved(saved.filter((entry) => entry.id !== removed.id));
     // Removing the connection that is open ends the session with it; another saved one opens through Unlock.
     if (removed.id !== connection.id) return;
-    void vault.savedCount().then((count) => {
+    // A count that cannot be read still ends the session; Unlock finds out what is there.
+    void vault.savedCount().catch(() => 1).then((count) => {
       session.disconnect();
       if (count > 0) session.lock({ reason: "start" });
       else session.leaveLock();
@@ -94,7 +95,7 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
                 if ((await connectionRemoval.inspect(target)).unfinished.length > 0) return "blocked";
                 await connectionRemoval.remove(target);
                 afterRemoval(target);
-                return "removed";
+                return target.id === connection.id ? "leaving" : "removed";
               },
             }}
             onPassphraseChanged={() => {
