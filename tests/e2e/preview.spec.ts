@@ -402,7 +402,7 @@ test.describe("PDF, Markdown and HTML (M5b)", () => {
     }
   });
 
-  test("AC-50.5 the viewer's Back button returns to the folder, keeps the selection and focuses the row", async ({ page }) => {
+  test("AC-50.5 and AC-50.8 the viewer's Back button returns to the folder, and focus and selection are on the file last shown", async ({ page }) => {
     const target = row(page, "code.ts");
     await expect(target).toBeVisible();
     // A click selects from 768 px; on a phone a tap opens, so selection is checked only there.
@@ -419,7 +419,10 @@ test.describe("PDF, Markdown and HTML (M5b)", () => {
     await expect(dialog(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("#/files/preview");
     await expect(row(page, "hostile.html")).toBeFocused();
-    if (wide) await expect(target).toHaveAttribute("aria-selected", "true");
+    if (wide) {
+      await expect(row(page, "hostile.html")).toHaveAttribute("aria-selected", "true");
+      await expect(target).toHaveAttribute("aria-selected", "false");
+    }
   });
 
   test("AC-30.6 a double-click on a file opens the preview", async ({ page }) => {

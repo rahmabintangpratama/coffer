@@ -178,14 +178,19 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     if (next) stepPreview(next.key);
     else closePreview();
   }, [previewKey, previewIndex, previewFiles, listing.isPending, everywhere]);
-  // Once the viewer has closed, the row of the file it was showing takes focus, even if the list scrolled while moving between files.
+  // Once the viewer has closed, the row of the file it was showing takes focus, even if the list scrolled while moving
+  // between files, and the selection follows it (AC-50.8). Not on a phone, where a selection turns taps into toggles, and
+  // not over a selection of several, which was made on purpose.
   const viewerClosed = useCallback(
     (previewed: number) => {
       const key = previewFiles[previewed]?.key;
       const index = shown.findIndex((item) => item.key === key);
-      if (index >= 0) setFocusRequest((current) => ({ index, nonce: (current?.nonce ?? 0) + 1 }));
+      if (key === undefined || index < 0) return;
+      setFocusRequest((current) => ({ index, nonce: (current?.nonce ?? 0) + 1 }));
+      const selected = useSelection.getState();
+      if (layout !== "compact" && selected.keys.size <= 1) selected.set(key);
     },
-    [previewFiles, shown],
+    [previewFiles, shown, layout],
   );
   // After a toast's action (Undo puts the item back a moment later), the selected row takes focus once it is listed.
   // Adjusted while rendering, so it happens as soon as the row is in the list.
