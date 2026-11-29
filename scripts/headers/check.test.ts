@@ -40,6 +40,11 @@ describe("_headers check", () => {
     expect(checkHeaders(parseHeaders(noCache)).join("\n")).toContain("/index.html");
   });
 
+  it("requires no-cache for theme-init.js in the file itself, whatever a host or zone adds later", () => {
+    const missing = headersFile.replace("/theme-init.js\n  Cache-Control: no-cache\n", "");
+    expect(checkHeaders(parseHeaders(missing))).toEqual(["Missing Cache-Control rule for /theme-init.js."]);
+  });
+
   it("requires a long cache for icons", () => {
     const noIcons = headersFile.replace("/icons/*\n  Cache-Control: public, max-age=31536000, immutable\n", "");
     expect(checkHeaders(parseHeaders(noIcons)).join("\n")).toContain("/icons/*");

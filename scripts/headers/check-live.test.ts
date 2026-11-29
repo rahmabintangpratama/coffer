@@ -68,6 +68,20 @@ describe("headers:check --url", () => {
     expect(text).toContain('Cache-Control is "public, max-age=60"');
   });
 
+  for (const [source, value] of [["the Pages default, with no rule for the file", "public, max-age=0, must-revalidate"], ["a zone's browser cache setting", "max-age=14400"]] as const) {
+    it(`rejects theme-init.js served with ${source}`, async () => {
+      const real = fetch;
+      const rewriting: typeof fetch = async (input, init) => {
+        const response = await real(input, init);
+        if (!new URL(input instanceof Request ? input.url : input.toString()).pathname.endsWith("/theme-init.js")) return response;
+        const copy = new Headers(response.headers);
+        copy.set("cache-control", value);
+        return new Response(await response.arrayBuffer(), { status: response.status, headers: copy });
+      };
+      expect(await checkLive(base, rewriting)).toEqual([`/theme-init.js: Cache-Control is "${value}", expected "no-cache".`]);
+    });
+  }
+
   it("reports an unreachable address and a path that is not 200", async () => {
     expect((await checkLive("http://127.0.0.1:1")).join("\n")).toContain("Could not reach");
     const notFound: typeof fetch = (input) => {

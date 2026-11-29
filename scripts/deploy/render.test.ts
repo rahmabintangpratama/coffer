@@ -33,6 +33,20 @@ describe("host configurations from deploy/headers.json", () => {
     }
   });
 
+  it("every target asks for the page and theme-init.js to be revalidated", () => {
+    const paths = ["/", "/index.html", "/theme-init.js"];
+    const file = parseHeaders(renderHeadersFile(config));
+    const nginx = renderNginx(config);
+    const caddy = renderCaddy(config);
+    const vercel = (JSON.parse(renderVercel(config)) as { headers: { source: string; headers: { key: string; value: string }[] }[] }).headers;
+    for (const path of paths) {
+      expect(file[path]).toEqual({ "cache-control": "no-cache" });
+      expect(nginx).toContain(`"~^(200|206|304):${path.replaceAll(".", "\\\\.")}$" "no-cache";`);
+      expect(vercel.filter((rule) => rule.source === path).map((rule) => rule.headers)).toEqual([[{ key: "Cache-Control", value: "no-cache" }]]);
+    }
+    expect(caddy).toContain('path /index.html /theme-init.js\n\t}\n\theader @cache1 Cache-Control "no-cache"\n\theader / Cache-Control "no-cache"');
+  });
+
   it("a base prefixes every path", () => {
     expect(renderHeadersFile(config, "/coffer/")).toContain("\n/coffer/assets/*\n");
     expect(renderNginx(config, "/coffer/")).toContain('"~^(200|206|304):/coffer/assets/"');

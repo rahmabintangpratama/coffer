@@ -90,7 +90,9 @@ What it checks, on `/`, `/index.html`, `/theme-init.js`, `/favicon.svg`, a font 
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` and `Strict-Transport-Security: max-age=63072000; includeSubDomains`;
 - `Cache-Control` is `no-cache` for `/`, `/index.html` and `/theme-init.js`, and `public, max-age=31536000, immutable` for `/assets/*`, `/fonts/*` and `/favicon.svg`.
 
-Pass a custom domain the same way. The command also works against a local `pnpm preview` or `node scripts/serve/dist-server.ts` server.
+Pass a custom domain the same way, and run both: the `pages.dev` address shows what `_headers` does on its own, and the custom domain shows what its zone settings change. A custom domain whose zone has **Caching**, **Browser Cache TTL** set to a duration replaces `no-cache` on files the zone caches (seen as `max-age=14400` on `/theme-init.js`). Set it to **Respect Existing Headers**. A pass on the custom domain alone does not show that the file in the repo is right; `pnpm headers:check` without `--url` and the `pages.dev` run do.
+
+The command also works against a local `pnpm preview` or `node scripts/serve/dist-server.ts` server.
 
 If it fails, each line names the path and the header, for example `/: missing header referrer-policy.` Compare with `dist/_headers` in the build output of that deployment (Pages, **Deployments**, **View build**). A header missing on every path means `_headers` was not deployed; one missing on a single path means a path rule does not match.
 
