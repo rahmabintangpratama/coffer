@@ -146,6 +146,39 @@ Setup:
 | B1-1 | Run B-core with the read/write token (core-17 with the read-only token). | Every core row passes. | | |
 | B1-2 | Check that Region shows `auto` and that you were not asked for one. | The form has no region field; the endpoint shown is `https://<account>.r2.cloudflarestorage.com`. | | |
 
+### B1a. Resume on R2: core-20 and core-21 (about 10 minutes)
+
+These two decide whether resume is released as 0.2.0. They need the deployed build (0.1.4 or later holds the code), Chrome on a computer, the R2 connection of B1 with a key that can write, the CORS rule Coffer shows (it exposes `ETag`), and `large-200mib.bin` from [Before you start](#before-you-start). A 200 MiB file is 25 parts of 8 MiB. Uploading it twice, in part, takes a few minutes; do not create the file again between steps, because its modified time must stay the same.
+
+**Prepare**
+
+1. Open the deployment, connect the bucket (saving it or not both work), open an empty folder named `resume-test`.
+2. Open the developer tools, **Network**, tick **Preserve log**, and type `uploadId` in the filter.
+3. Make a second copy of the file, which has a new modified time: `mkdir -p other && cp large-200mib.bin other/`
+
+**core-20: continue after a reload**
+
+| Step | Do | Expected | Look at |
+|---|---|---|---|
+| 1 | **New**, **Upload files**, choose `large-200mib.bin`. | The transfer panel shows the upload moving. | `PUT` requests with `partNumber=` and `uploadId=`, status 200. |
+| 2 | When the progress is between a quarter and a half, reload the page (`F5` or `Cmd+R`). | The page reloads. No `DELETE` request with `uploadId=` appears. | **A `DELETE` here is a failure**: the upload was cancelled instead of paused. |
+| 3 | Unlock, or connect the same endpoint and bucket again. | The panel opens by itself: `Upload paused when the page reloaded`, with the file name and `stopped at part N of 25`, N above 1. | Write N in the notes. |
+| 4 | **Choose file**, pick `other/large-200mib.bin`. | `That isn’t the same file.` Nothing is uploaded. | No new `PUT`. |
+| 5 | **Choose file**, pick the original `large-200mib.bin`. | The upload continues from where it was and ends with `Uploaded 1 item`. | First a `GET ...?uploadId=` with status 200 (the list of parts). Then `PUT`s only for parts the list lacks: no `partNumber=1`. Last a `POST ...?uploadId=` with status 200. |
+| 6 | Look at the file in the list, download it, compare: `shasum -a 256 large-200mib.bin ~/Downloads/large-200mib.bin` | 200.0 MiB; the two sums are equal. | |
+
+**core-21: discard**
+
+| Step | Do | Expected | Look at |
+|---|---|---|---|
+| 1 | Delete `large-200mib.bin` from `resume-test`, upload it again, and reload in the same way. | The paused row shows after unlock or connect. | |
+| 2 | **Discard**. | The row goes. No file appears in `resume-test`. | A `DELETE ...?uploadId=` with status 204. |
+| 3 | Optional, with the AWS CLI and your own key: `aws s3api list-multipart-uploads --bucket BUCKET --prefix resume-test/ --endpoint-url https://ACCOUNT_ID.r2.cloudflarestorage.com` | No `Uploads` entry. | |
+
+**If a step fails**, write down the step, the text on screen, and the method, status and response body of the failing request. Remove the `X-Amz-` parts of any address before you copy it: a signed address gives access.
+
+Record `Pass` or `Fail` in the rows core-20 and core-21 and in the resume table above.
+
 ### B2. Backblaze B2
 
 Setup:
