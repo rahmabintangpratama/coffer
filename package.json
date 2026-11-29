@@ -1,6 +1,6 @@
 {
   "name": "coffer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Browser-only, mobile-first file manager for S3-compatible object storage.",
   "license": "MIT",

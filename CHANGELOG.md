@@ -4,6 +4,10 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
+A round of polish after an audit of the live site, and change of passphrase.
+
 ### Added
 
 - **Change passphrase** in Settings, Security. Every saved connection is encrypted again; other tabs lock.
@@ -30,6 +34,10 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 ### Security
 
 - The limit of 50 recent files also holds when the list is read.
+
+### Known gaps
+
+The gaps listed under 0.1.0 still apply.
 
 ## [0.1.0] - 2026-11-29
 
@@ -96,5 +104,6 @@ Changed and Fixed are relative to the builds that could be tried before this rel
 
 See [docs/release-checklist.md](docs/release-checklist.md) for the evidence behind this release.
 
-[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/rahmabintangpratama/coffer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rahmabintangpratama/coffer/releases/tag/v0.1.0

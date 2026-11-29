@@ -4,7 +4,7 @@ Coffer is a file manager for S3-compatible object storage that runs entirely in 
 
 ## Status
 
-**Alpha. Version 0.1.0 is the first release.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
+**Alpha. The current version is 0.1.1.** Versions below `1.0.0` may change without notice. Use a throwaway bucket and a key limited to it. See the [changelog](CHANGELOG.md) and the [release checklist](docs/release-checklist.md), which lists the checks that are still open.
 
 ## How it works
 
@@ -20,7 +20,7 @@ The consequence is that your bucket must allow requests from the app's origin (C
 
 ## Features
 
-In 0.1.0 (see the [product spec](docs/product-spec.md#release-plan)):
+In this version (see the [product spec](docs/product-spec.md#release-plan)):
 
 - Connect with 21 provider presets (one of them a generic option with your own endpoint), with a connection test that explains what failed
 - Browse folders in list or grid view (with image thumbnails), with sorting, a name filter for the current folder and a search across the whole bucket
