@@ -34,6 +34,11 @@ A round of polish after an audit of the live site, and change of passphrase.
 ### Security
 
 - The limit of 50 recent files also holds when the list is read.
+- Removing the connection that blocks a passphrase change now asks first and lists what goes.
+- The passphrase change is refused in a browser that cannot make other tabs wait, never lowers the work factor, and no longer takes a passing error for a wrong passphrase.
+- Undo of Clear recent puts nothing back after a later clear or after the connection was removed. Removing a connection locks the other tabs.
+- Typing never reads the bucket, also when the cached list is old. Reading ahead no longer retries past its five requests.
+- Findings: [security audit of 0.1.1](docs/security-audit-0.1.1-delta.md).
 
 ### Known gaps
 

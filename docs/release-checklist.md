@@ -1,7 +1,7 @@
 # Release checklist for Coffer 0.1.0
 
 - **Purpose:** every release-gate item for 0.1.0, with its status and where the evidence is, so the owner can see what is done by machine, what waits for them, and sign off.
-- **Status:** Signed off for 0.1.0 with the gaps of section 3 accepted by the owner. G-1 failed on one header and is still open.
+- **Status:** Signed off for 0.1.0 with the gaps of section 3 accepted by the owner. G-1 failed on one header at sign-off and was closed on 2026-11-29.
 - **Last updated:** 2026-11-29
 - **Source files in `design/`:** none
 - **Related:** [technical-spec.md](technical-spec.md) section 16 (release gate), [implementation-plan.md](implementation-plan.md) (M10), [manual-test-plan.md](manual-test-plan.md), [deploy/cloudflare-pages.md](deploy/cloudflare-pages.md), [security-audit-0.1.0.md](security-audit-0.1.0.md), [security-audit-0.1.0-delta.md](security-audit-0.1.0-delta.md), [contrast-report.md](contrast-report.md), [../CHANGELOG.md](../CHANGELOG.md), [release-notes-0.1.0.md](release-notes-0.1.0.md)
@@ -22,9 +22,9 @@
 
 | # | Gate | Status | Evidence |
 |---|---|---|---|
-| G-1 | Headers verified on the deployment | Open: failed | `pnpm headers:check --url <deployed-url>` against the live custom domain on 2026-11-29 exited 1 with one problem: `/theme-init.js: Cache-Control is "max-age=14400", expected "no-cache".` Every other header on every checked path matched. The repository's `_headers` says `no-cache` and CI checks it, so the value comes from the host's side; the likely place is a zone cache setting of the custom domain (not confirmed). Until it is fixed a browser may keep an old `theme-init.js` for four hours after a deploy. Fix it in the host, then run the check again. |
+| G-1 | Headers verified on the deployment | Done (closed after sign-off) | At sign-off, `pnpm headers:check --url <deployed-url>` against the live custom domain exited 1: `/theme-init.js: Cache-Control is "max-age=14400", expected "no-cache".` The cause was the zone's Browser Cache TTL of four hours; the owner set it to "Respect Existing Headers". On 2026-11-29 the same command against the custom domain and against the production `pages.dev` address printed `OK (headers match the spec on every path checked)`, exit 0 ([0.1.1 delta audit](security-audit-0.1.1-delta.md) section 5). To be run again after the 0.1.1 deploy. |
 | G-2 | Bundle budgets met | Done | `pnpm size:check` and `tests/e2e/first-load.spec.ts` in CI. Entry 83.5 of 90 KiB gzip; first screen 104.5 KiB (Welcome) and 110.1 KiB (Unlock) of 120 KiB. |
-| G-3 | Security audit done | Done, with checks for the owner | [security-audit-0.1.0.md](security-audit-0.1.0.md) and, for everything changed since, [security-audit-0.1.0-delta.md](security-audit-0.1.0-delta.md): no critical, high or medium finding; the confirmed ones are fixed or recorded with a reason. S-4, S-5, S-9, S-11, SD-5 and SD-7 need a provider or browser check. Both audits read the source without executing it for the review. `pnpm audit --prod` is clean. |
+| G-3 | Security audit done | Done, with checks for the owner | [security-audit-0.1.0.md](security-audit-0.1.0.md) and, for everything changed since, [security-audit-0.1.0-delta.md](security-audit-0.1.0-delta.md) and [security-audit-0.1.1-delta.md](security-audit-0.1.1-delta.md): no critical, high or medium finding; the confirmed ones are fixed or recorded with a reason. S-4, S-5, S-9, S-11, SD-5 and SD-7 need a provider or browser check. Both audits read the source without executing it for the review. `pnpm audit --prod` is clean. |
 | G-4 | Provider compatibility matrix run | Accepted gap | Verified only on Cloudflare R2 (owner) and the RustFS fixture (CI). The matrix of [manual-test-plan.md](manual-test-plan.md) section B is not filled in. |
 | G-5 | Manual accessibility pass | Accepted gap | VoiceOver (macOS and iOS) and NVDA passes not done. axe and keyboard runs are automated (H-1, H-2). |
 | G-6 | Real-iPhone Safari pass | Accepted gap | Not done: no iPhone. Section E1 is open. |
@@ -78,3 +78,5 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 | Role | Name | Date | Notes |
 |---|---|---|---|
 | Owner | Maintainer | 2026-11-29 | Signed off with the accepted gaps G-4, G-5, G-6, H-9, H-11 and D4-2. G-1 failed on `/theme-init.js` and stays open. |
+
+After sign-off: G-1 was closed on 2026-11-29 (section 1).
