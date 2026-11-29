@@ -348,6 +348,17 @@ Opened after the tag `v0.1.1`. Not started and not estimated. Spec, copy keys an
 | More space under the search hint | Between the Enter hint and the filter chips, with tokens; the chips still do not move on focus | AC-23.11 | `tests/e2e/search-all.spec.ts` at 375 and 1440 |
 | M12: resume upload and ICU precompile | As described in M12 above | FR-42 | as in M12 |
 
+**Plan (2026-11-29, [D-54](open-questions.md#decisions-made-on-the-owners-behalf)).** In this order, one signed commit per item, each with its tests.
+
+| Step | Files | Acceptance | Tests |
+|---|---|---|---|
+| a. Show and hide | `components/Field.tsx` (`PasswordInput`), `features/onboarding/UnlockScreen.tsx`, `SaveDeviceScreen.tsx`, `CredentialsScreen.tsx`, `features/vault/ChangePassphraseDialog.tsx`, `RevealDialog.tsx` | AC-9.9 | component tests (name, pressed, type, attributes, each reset); `tests/e2e/vault.spec.ts` and `polish.spec.ts` at 375 and 1440 with axe |
+| b. SD-7 | `features/onboarding/CredentialsScreen.tsx`, `form-model.ts` | AC-3.11 | component tests; `settings.spec.ts` |
+| c. SE-10 | `lib/storage/vault.ts`, `features/onboarding/UnlockScreen.tsx` | AC-101.10 | storage test (before and during the swap); component test |
+| d. SE-9 | `lib/storage/vault.ts`, `journal-store.ts`, `uploads.ts`, a sweep module, `app` | AC-45.6 | storage tests: removed connection, memory-only, held lock, old row |
+| e. Search hint | `features/files/AppBarContent.tsx` or `components/SearchPill.tsx` | AC-23.11 | `search-all.spec.ts` at 375 and 1440, screenshots light and dark |
+| f. SD-5 | none until the report | report only | the fixture by hand; R2 and S3 need the owner |
+
 ---
 
 ## Buffer and ordering notes
