@@ -306,7 +306,7 @@ Playwright's WebKit build sometimes never shows a page served with the `Cross-Or
 | # | Do | Expected | Result | Notes |
 |---|---|---|---|---|
 | D4-1 | In Safari (macOS), open the deployed URL and reload it (Cmd+R) 20 to 30 times, each time after the page has appeared. | Every load shows the app within a few seconds. No blank page and no loading bar that never finishes. Write how many reloads you did and how many hung. | Pass | 2026-11-29: macOS 27.2.1, Safari 27.2 (22625.2.8.11.9). 30 reloads, 0 stalls. |
-| D4-2 | In Safari (macOS), open the URL in a new private window, and repeat 20 to 30 times (close the window each time). | Same. | | |
+| D4-2 | In Safari (macOS), open the URL in a new private window, and repeat 20 to 30 times (close the window each time). | Same. | Not done | Accepted gap for 0.1.0 (owner, 2026-11-29). |
 | D4-3 | In Safari on an iPhone (iOS), open the deployed URL and reload it 20 to 30 times. | Same. | Not done | No iPhone. |
 
 Section D summary: Chrome / Edge / Firefox / Safari: Pass or Fail. Notes:

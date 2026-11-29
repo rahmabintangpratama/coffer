@@ -1,7 +1,7 @@
 # Release checklist for Coffer 0.1.0
 
 - **Purpose:** every release-gate item for 0.1.0, with its status and where the evidence is, so the owner can see what is done by machine, what waits for them, and sign off.
-- **Status:** Accepted for the tag `v0.1.0`, with the gaps of section 3 accepted by the owner. Items marked "Owner" are still open.
+- **Status:** Signed off for 0.1.0 with the gaps of section 3 accepted by the owner. G-1 failed on one header and is still open.
 - **Last updated:** 2026-11-29
 - **Source files in `design/`:** none
 - **Related:** [technical-spec.md](technical-spec.md) section 16 (release gate), [implementation-plan.md](implementation-plan.md) (M10), [manual-test-plan.md](manual-test-plan.md), [deploy/cloudflare-pages.md](deploy/cloudflare-pages.md), [security-audit-0.1.0.md](security-audit-0.1.0.md), [security-audit-0.1.0-delta.md](security-audit-0.1.0-delta.md), [contrast-report.md](contrast-report.md), [../CHANGELOG.md](../CHANGELOG.md), [release-notes-0.1.0.md](release-notes-0.1.0.md)
@@ -22,7 +22,7 @@
 
 | # | Gate | Status | Evidence |
 |---|---|---|---|
-| G-1 | Headers verified on the deployment | Owner | After deploying the tagged commit, run `pnpm headers:check --url <deployed-url>` ([deploy guide](deploy/cloudflare-pages.md) section 5). The same check on `dist/_headers` runs in CI and every e2e test runs under the real `_headers` (WebKit without the opener policy, C-67). |
+| G-1 | Headers verified on the deployment | Open: failed | `pnpm headers:check --url <deployed-url>` against the live custom domain on 2026-11-29 exited 1 with one problem: `/theme-init.js: Cache-Control is "max-age=14400", expected "no-cache".` Every other header on every checked path matched. The repository's `_headers` says `no-cache` and CI checks it, so the value comes from the host's side; the likely place is a zone cache setting of the custom domain (not confirmed). Until it is fixed a browser may keep an old `theme-init.js` for four hours after a deploy. Fix it in the host, then run the check again. |
 | G-2 | Bundle budgets met | Done | `pnpm size:check` and `tests/e2e/first-load.spec.ts` in CI. Entry 83.5 of 90 KiB gzip; first screen 104.5 KiB (Welcome) and 110.1 KiB (Unlock) of 120 KiB. |
 | G-3 | Security audit done | Done, with checks for the owner | [security-audit-0.1.0.md](security-audit-0.1.0.md) and, for everything changed since, [security-audit-0.1.0-delta.md](security-audit-0.1.0-delta.md): no critical, high or medium finding; the confirmed ones are fixed or recorded with a reason. S-4, S-5, S-9, S-11, SD-5 and SD-7 need a provider or browser check. Both audits read the source without executing it for the review. `pnpm audit --prod` is clean. |
 | G-4 | Provider compatibility matrix run | Accepted gap | Verified only on Cloudflare R2 (owner) and the RustFS fixture (CI). The matrix of [manual-test-plan.md](manual-test-plan.md) section B is not filled in. |
@@ -31,7 +31,7 @@
 | G-7 | `LICENSE` (MIT) present | Done | [../LICENSE](../LICENSE). |
 | G-8 | Version `0.1.0` and its notes | Done | `package.json`, shown on About (`tests/e2e/settings.spec.ts`), [../CHANGELOG.md](../CHANGELOG.md), [release-notes-0.1.0.md](release-notes-0.1.0.md). |
 
-Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-test-plan.md) D4-1, owner, 2026-11-29): macOS 27.2.1, Safari 27.2 (22625.2.8.11.9), 30 reloads, 0 stalls. D4-2 is not recorded and D4-3 (iPhone) is not done.
+Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-test-plan.md) D4-1, owner, 2026-11-29): macOS 27.2.1, Safari 27.2 (22625.2.8.11.9), 30 reloads, 0 stalls. D4-2 (private windows) and D4-3 (iPhone) are not done; both are accepted gaps.
 
 ## 2. M10 hardening items ([implementation-plan.md](implementation-plan.md))
 
@@ -45,9 +45,9 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 | H-6 | Firefox in the browser list (C-29) | Done in CI | `firefox-375` and `firefox-1440` in the CI matrix, both green. Playwright's Firefox does not start on the maintainer's macOS (D-50), so Firefox runs in CI or in the Playwright Linux image. |
 | H-7 | Stability: whole suite three times in Chromium and WebKit at two workers | Done at M10, not repeated | At M10, `--repeat-each=3 --workers=2` on all six Chromium and WebKit projects, each cause of a failure fixed. Since then every push runs the whole suite once; [run 46202047011](https://github.com/rahmabintangpratama/coffer/actions/runs/46202047011) had no flaky test. The [flaky list](open-questions.md#tracked-flaky-tests) still holds three entries that were not read, and three of the WebKit page-load stall that stay until ten clean runs (C-67). |
 | H-8 | Performance: Lighthouse CI and bundle-size check against technical-spec 14 | Done | The `lighthouse` CI job (mobile profile, production build, gzip, real `_headers`) and `pnpm size:check`, green in [run 46202047011](https://github.com/rahmabintangpratama/coffer/actions/runs/46202047011). |
-| H-9 | Local Network Access checks in Chrome stable, Edge, Safari and Firefox | Owner | [manual-test-plan.md](manual-test-plan.md) section D. Closes the manual part of OQ-35 and informs OQ-36. The Chromium behaviour is covered by `tests/e2e/local-network.spec.ts`. |
+| H-9 | Local Network Access checks in Chrome stable, Edge, Safari and Firefox | Accepted gap | Not checked by hand ([manual-test-plan.md](manual-test-plan.md) section D). The Chromium behaviour is covered by `tests/e2e/local-network.spec.ts`; the manual part of OQ-35 and OQ-36 stays open. |
 | H-10 | Provider compatibility matrix for the Popular presets and custom | Accepted gap | As G-4. |
-| H-11 | Temporary credentials (AWS STS, R2) | Owner | [manual-test-plan.md](manual-test-plan.md) section C. |
+| H-11 | Temporary credentials (AWS STS, R2) | Accepted gap | Not checked with real credentials ([manual-test-plan.md](manual-test-plan.md) section C). |
 | H-12 | antislop over UI and copy | Done at M10 | Later copy was checked only mechanically (the additions file: no em dash or buzzword). |
 | H-13 | Documentation updated; `LICENSE` present | Done | README, [deploy guide](deploy/cloudflare-pages.md), [manual test plan](manual-test-plan.md), this file. |
 
@@ -58,7 +58,8 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 | Providers verified only on Cloudflare R2 and the RustFS fixture (G-4, H-10) | [manual-test-plan.md](manual-test-plan.md) section B | Accepted by the owner |
 | No VoiceOver or NVDA pass (G-5) | [manual-test-plan.md](manual-test-plan.md) section F | Accepted by the owner |
 | No real-iPhone Safari pass, D4-3 included (G-6) | [manual-test-plan.md](manual-test-plan.md) sections E1 and D4 | Accepted by the owner |
-| Local Network Access by hand (H-9) and temporary credentials (H-11) not checked | [manual-test-plan.md](manual-test-plan.md) sections C and D | Open, owner |
+| Local Network Access by hand (H-9) and temporary credentials (H-11) not checked | [manual-test-plan.md](manual-test-plan.md) sections C and D | Accepted by the owner |
+| Reloads in Safari private windows not checked (D4-2) | [manual-test-plan.md](manual-test-plan.md) D4 | Accepted by the owner |
 | Security leads that need a provider or browser (S-4, S-5, S-9, S-11, SD-5, SD-7) | [security-audit-0.1.0.md](security-audit-0.1.0.md) section 4, [delta](security-audit-0.1.0-delta.md) section 4 | Open, owner |
 | Firefox has no local run on the maintainer's macOS, and its axe checks use a pinned older axe-core (4.12.1), so rules added later are not run there | [D-52](open-questions.md#decisions-made-on-the-owners-behalf) and [issue #1](https://github.com/rahmabintangpratama/coffer/issues/1) | Remove the pin when a newer axe-core or Playwright Firefox runs clean; Chromium and WebKit run the newer rules |
 
@@ -76,4 +77,4 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 
 | Role | Name | Date | Notes |
 |---|---|---|---|
-| Owner | | | |
+| Owner | Maintainer | 2026-11-29 | Signed off with the accepted gaps G-4, G-5, G-6, H-9, H-11 and D4-2. G-1 failed on `/theme-init.js` and stays open. |
