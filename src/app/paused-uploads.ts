@@ -22,8 +22,19 @@ export interface PausedOptions {
 
 type Fate = "paused" | "discard" | "old" | "expired";
 
-const fateOf = (record: UploadRecord, now: number): Fate => {
-  if (record.discard === true) return "discard";
+/**
+ * Whether `connection` may act on a stored upload (AC-42.13, D-57). It must reach the same endpoint and bucket. An upload
+ * of a connection that is still saved belongs to that one alone. One of a connection that was never saved can only be
+ * known by its place (AC-42.11), and must lie under this connection's start folder.
+ */
+export function belongsTo(record: UploadRecord, connection: ConnectionSummary, saved: ReadonlySet<string>): boolean {
+  if (record.endpoint !== connection.endpoint || record.bucket !== (connection.bucket ?? "")) return false;
+  return record.connectionId === connection.id || (!saved.has(record.connectionId) && record.key.startsWith(connection.prefix ?? ""));
+}
+
+const fateOf = (record: UploadRecord, connectionId: string, now: number): Fate => {
+  // Left by a saved connection that has been removed: removing it meant ending its uploads (C-55).
+  if (record.discard === true || (record.saved === true && record.connectionId !== connectionId)) return "discard";
   // Written before 0.2.0: it does not name its file, so it cannot be continued.
   if (record.file === undefined) return "old";
   return now - Date.parse(record.startedAt) > PAUSED_DAYS * 24 * 3600 * 1000 ? "expired" : "paused";
@@ -49,12 +60,13 @@ export async function loadPausedUploads(connection: ConnectionSummary, options: 
   useTransfers.getState().clearPaused();
   // A read-only key can neither continue nor abort an upload: the records wait for one that can.
   if (!canWrite(connection)) return;
-  const { uploadStore } = await import("@/lib/storage/uploads");
-  const bucket = connection.bucket ?? "";
+  const [{ uploadStore }, { vault }] = await Promise.all([import("@/lib/storage/uploads"), import("@/lib/storage/vault")]);
 
   const candidates = async () => {
     const active = new Set(useTransfers.getState().transfers.map((transfer) => transfer.id));
-    return (await uploadStore.list()).filter((record) => record.endpoint === connection.endpoint && record.bucket === bucket && !active.has(record.id));
+    const [records, connections] = await Promise.all([uploadStore.list(), vault.saved()]);
+    const saved = new Set(connections.map((entry) => entry.id));
+    return records.filter((record) => belongsTo(record, connection, saved) && !active.has(record.id));
   };
 
   let pending = await candidates();
@@ -78,7 +90,7 @@ export async function loadPausedUploads(connection: ConnectionSummary, options: 
         next.push(record);
         continue;
       }
-      const fate = fateOf(record, now());
+      const fate = fateOf(record, connection.id, now());
       if (fate === "paused") {
         rows.push(rowOf(record, connection, s3.nameOf(record.key)));
         continue;

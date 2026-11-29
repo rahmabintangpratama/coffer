@@ -9,6 +9,9 @@ import { useToasts } from "./toast";
 // FR-42, D-55: what becomes of the stored uploads when a connection opens.
 let records: UploadRecord[] = [];
 let held: Set<string> | null = new Set<string>();
+/** The ids of the connections saved on this device. */
+let saved: string[] = [];
+vi.mock("@/lib/storage/vault", () => ({ vault: { saved: () => Promise.resolve(saved.map((id) => ({ id }))), onUnlock: () => () => undefined } }));
 const abortUpload = vi.fn<(client: unknown, target: { uploadId: string }) => Promise<void>>();
 vi.mock("@/lib/storage/uploads", () => ({
   uploadStore: {
@@ -42,6 +45,7 @@ const aborted = () => abortUpload.mock.calls.map(([, target]) => target.uploadId
 beforeEach(async () => {
   await loadCopyGroups("upl");
   records = [];
+  saved = [];
   held = new Set();
   abortUpload.mockReset().mockResolvedValue(undefined);
   useTransfers.getState().reset();
@@ -82,6 +86,40 @@ describe("AC-42.1, AC-42.9 and AC-42.11 paused uploads of this endpoint and buck
     expect(paused()).toEqual([]);
     expect(aborted()).toEqual([]);
     expect(records).toHaveLength(2);
+  });
+});
+
+describe("AC-42.13 SE-3 whose upload it is", () => {
+  it("never offers or aborts an upload of another saved connection to the same bucket", async () => {
+    saved = ["old", "new"];
+    records = [record("a", { saved: true }), record("b", { saved: true, discard: true }), record("c", { saved: true, startedAt: new Date(NOW - 8 * day).toISOString() })];
+    await load();
+    expect(paused()).toEqual([]);
+    expect(aborted()).toEqual([]);
+    expect(records).toHaveLength(3);
+  });
+
+  it("offers a saved connection its own", async () => {
+    saved = ["new"];
+    records = [record("a", { connectionId: "new", saved: true })];
+    await load();
+    expect(paused().map((row) => row.id)).toEqual(["a"]);
+  });
+
+  it("does not offer one outside the start folder of another connection", async () => {
+    records = [record("a"), record("b", { key: "team/b.bin" })];
+    await loadPausedUploads({ ...connection, prefix: "team/" }, { now: () => NOW });
+    expect(paused().map((row) => row.id)).toEqual(["b"]);
+    expect(aborted()).toEqual([]);
+  });
+
+  it("aborts, and does not offer, one left by a saved connection that was removed", async () => {
+    records = [record("a", { saved: true })];
+    await load();
+    expect(paused()).toEqual([]);
+    expect(aborted()).toEqual(["up-a"]);
+    expect(records).toEqual([]);
+    expect(notices()).toEqual([]);
   });
 });
 
