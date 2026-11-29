@@ -282,10 +282,14 @@ async function listedParts(client: S3Client, record: UploadRecord, signal: Abort
   }
 }
 
+/** An ETag without its quotes: a header carries them, and a provider's list may not. */
+const bare = (etag: string): string => etag.replace(/^"|"$/g, "");
+
 /**
- * Continue an upload that a reload cut off (FR-42, D-55). The caller holds the upload's Web Lock. The provider's list is
- * the truth: a part counts as there only with a number inside the file and the expected size, and every other part is sent
- * again. If the provider no longer has the upload, the file is uploaded from the start (`"restarted"`). A failure keeps the
+ * Continue an upload that a reload cut off (FR-42, D-55, D-57). The caller holds the upload's Web Lock. A part counts as
+ * there only when the provider lists it with a number inside the file, the expected size and the ETag this browser
+ * recorded when it sent it; every other part is sent again, so the object is never completed with a part of unknown
+ * origin. If the provider no longer has the upload, the file is uploaded from the start (`"restarted"`). A failure keeps the
  * upload and its record, so that it can be continued; a cancel aborts both.
  */
 export async function resumeUpload(options: UploadOptions & { record: UploadRecord }): Promise<"resumed" | "restarted"> {
@@ -298,9 +302,10 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
 
   const stop = follow(signal);
   try {
+    const noted = new Map(record.parts.map((part) => [part.partNumber, bare(part.etag)]));
     const there = new Map<number, string>();
     for (const part of await listedParts(client, record, stop.controller.signal)) {
-      if (part.number >= 1 && part.number <= count && part.size === sizeOf(part.number)) there.set(part.number, part.etag);
+      if (part.number >= 1 && part.number <= count && part.size === sizeOf(part.number) && noted.get(part.number) === bare(part.etag)) there.set(part.number, part.etag);
     }
     const done: CompletedPart[] = [...there].map(([number, etag]) => ({ PartNumber: number, ETag: etag }));
     await store.put({ ...record, parts: done.map((part) => ({ partNumber: part.PartNumber, etag: part.ETag })) });

@@ -15,9 +15,11 @@ const body = (over: Partial<{ name: string; size: number; lastModified: number }
   const size = over.size ?? SIZE;
   return { size, type: "application/octet-stream", name: over.name ?? "film.mp4", lastModified: over.lastModified ?? MODIFIED, slice: (start, end) => ({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(end - start)) }) };
 };
+/** The parts this browser noted as sent, with the ETags the provider answered. */
+const recorded = (...numbers: number[]) => numbers.map((n) => ({ partNumber: n, etag: `"e${n.toString()}"` }));
 const record = (over: Partial<UploadRecord> = {}): UploadRecord => ({
   id: "t1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "dir/film (1).mp4", uploadId: "up-old", partSize: 8 * MIB, size: SIZE,
-  parts: [{ partNumber: 1, etag: '"e1"' }], startedAt: "2026-11-29T00:00:00.000Z", file: { name: "film.mp4", lastModified: MODIFIED }, ...over,
+  parts: recorded(1, 2), startedAt: "2026-11-29T00:00:00.000Z", file: { name: "film.mp4", lastModified: MODIFIED }, ...over,
 });
 const there = (...numbers: number[]): Listed[] => numbers.map((n) => ({ PartNumber: n, ETag: `"e${n.toString()}"`, Size: 8 * MIB }));
 const gone = () => { throw Object.assign(new Error("The specified upload does not exist."), { name: "NoSuchUpload", $metadata: { httpStatusCode: 404 } }); };
@@ -101,7 +103,8 @@ describe("AC-42.2 only the missing parts are sent", () => {
     const { client, calls, sent } = fake({
       ListParts: (input) => (input.PartNumberMarker === undefined ? { Parts: there(1, 2), IsTruncated: true, NextPartNumberMarker: "2" } : { Parts: there(4), IsTruncated: false }),
     });
-    await resumeUpload(options(client, memoryStore(record()).store));
+    const noted = record({ parts: recorded(1, 2, 4) });
+    await resumeUpload(options(client, memoryStore(noted).store, { record: noted }));
     expect(calls.filter((call) => call.name === "ListParts").map((call) => call.input.PartNumberMarker)).toEqual([undefined, "2"]);
     expect(sent()).toEqual([3, 5]);
   });
@@ -110,7 +113,8 @@ describe("AC-42.2 only the missing parts are sent", () => {
     const { client, calls, sent } = fake({
       ListParts: () => ({ Parts: [...there(1), { PartNumber: 2, ETag: '"short"', Size: 100 }, { PartNumber: 3, ETag: undefined, Size: 8 * MIB }, ...there(9)], IsTruncated: false }),
     });
-    await resumeUpload(options(client, memoryStore(record()).store));
+    const noted = record({ parts: recorded(1, 2, 3, 9) });
+    await resumeUpload(options(client, memoryStore(noted).store, { record: noted }));
     expect(sent()).toEqual([2, 3, 4, 5]);
     const complete = calls.at(-1)?.input as { MultipartUpload: { Parts: { PartNumber: number }[] } };
     expect(complete.MultipartUpload.Parts.map((part) => part.PartNumber)).toEqual([1, 2, 3, 4, 5]);
@@ -119,8 +123,38 @@ describe("AC-42.2 only the missing parts are sent", () => {
   it("the last part may be shorter", async () => {
     const size = 17 * MIB;
     const { client, sent } = fake({ ListParts: () => ({ Parts: [...there(1, 2), { PartNumber: 3, ETag: '"e3"', Size: MIB }], IsTruncated: false }) });
-    await resumeUpload(options(client, memoryStore(record({ size })).store, { record: record({ size }), body: body({ size }) }));
+    const noted = record({ size, parts: recorded(1, 2, 3) });
+    await resumeUpload(options(client, memoryStore(noted).store, { record: noted, body: body({ size }) }));
     expect(sent()).toEqual([]);
+  });
+});
+
+describe("AC-42.2 SE-2 a part counts only when the record and the provider agree on it", () => {
+  const completed = (calls: Call[]) => (calls.at(-1)?.input as { MultipartUpload: { Parts: { PartNumber: number; ETag: string }[] } }).MultipartUpload.Parts;
+
+  it("sends again a part whose ETag is not the one recorded, and completes with the new one", async () => {
+    const { client, calls, sent } = fake({ ListParts: () => ({ Parts: [...there(1), { PartNumber: 2, ETag: '"someone-else"', Size: 8 * MIB }], IsTruncated: false }) });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(sent()).toEqual([2, 3, 4, 5]);
+    expect(completed(calls)[1]).toEqual({ PartNumber: 2, ETag: '"sent-2"' });
+  });
+
+  it("sends again a part the provider lists and the record does not", async () => {
+    const { client, sent } = fake({ ListParts: () => ({ Parts: there(1, 2, 3), IsTruncated: false }) });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(sent()).toEqual([3, 4, 5]);
+  });
+
+  it("sends again a recorded part the provider does not list", async () => {
+    const { client, sent } = fake({ ListParts: () => ({ Parts: there(2), IsTruncated: false }) });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(sent()).toEqual([1, 3, 4, 5]);
+  });
+
+  it("reads an ETag with and without its quotes as the same", async () => {
+    const { client, sent } = fake({ ListParts: () => ({ Parts: there(1, 2).map((part) => ({ ...part, ETag: part.ETag.replaceAll('"', "") })), IsTruncated: false }) });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(sent()).toEqual([3, 4, 5]);
   });
 });
 

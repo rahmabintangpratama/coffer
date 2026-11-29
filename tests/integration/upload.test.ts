@@ -159,8 +159,12 @@ describe("resume after a reload (FR-42)", () => {
   async function cutOff(key: string): Promise<UploadRecord> {
     const partSize = 8 * MIB;
     const { UploadId = "" } = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key }));
-    for (const number of [1, 2]) await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: number, Body: bytes.slice((number - 1) * partSize, number * partSize) }));
-    return { id: key, connectionId: "c1", endpoint: connection.endpoint, bucket, key, uploadId: UploadId, partSize, size: bytes.length, parts: [], startedAt: new Date().toISOString(), file: { name: "film.mp4", lastModified: MODIFIED } };
+    const parts: UploadRecord["parts"] = [];
+    for (const number of [1, 2]) {
+      const { ETag = "" } = await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: number, Body: bytes.slice((number - 1) * partSize, number * partSize) }));
+      parts.push({ partNumber: number, etag: ETag });
+    }
+    return { id: key, connectionId: "c1", endpoint: connection.endpoint, bucket, key, uploadId: UploadId, partSize, size: bytes.length, parts, startedAt: new Date().toISOString(), file: { name: "film.mp4", lastModified: MODIFIED } };
   }
 
   it("AC-42.2 sends only the missing part and the object holds the file's bytes", async () => {
@@ -177,6 +181,15 @@ describe("resume after a reload (FR-42)", () => {
     expect(records.size).toBe(0);
     expect(await incomplete()).not.toContain(record.key);
     target.destroy();
+  });
+
+  it("AC-42.2 SE-2 a part overwritten at the provider after it was recorded is sent again", async () => {
+    const record = await cutOff("resume/overwritten.mp4");
+    await client.send(new UploadPartCommand({ Bucket: bucket, Key: record.key, UploadId: record.uploadId, PartNumber: 2, Body: new Uint8Array(record.partSize).fill(7) }));
+    const { store, records } = memoryStore();
+    records.set(record.id, record);
+    await expect(resumeUpload({ client, bucket, key: record.key, body: file("film.mp4"), pool: new RequestPool(() => 4), store, connection, record })).resolves.toBe("resumed");
+    expect((await content(record.key)).equals(Buffer.from(bytes))).toBe(true);
   });
 
   it("AC-42.3 refuses a changed file and leaves the upload as it was", async () => {
