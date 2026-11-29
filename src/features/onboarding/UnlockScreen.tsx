@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
-import { Field, PasswordOwner, TextInput } from "@/components/Field";
+import { Field, PasswordInput, PasswordOwner } from "@/components/Field";
 import { t } from "@/lib/i18n";
-import { vault, WrongPassphraseError } from "@/lib/storage/vault";
+import { onLocked, vault, WrongPassphraseError } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { SharedOriginWarning } from "./SharedOriginWarning";
 import { StepFrame } from "./StepFrame";
@@ -161,8 +161,10 @@ export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOth
           >
             <PasswordOwner name={t("app.name")} />
             <Field label={t("ob.unlock.label")} error={wrong ? t("ob.unlock.wrong") : undefined}>
-              <TextInput
-                type="password"
+              <PasswordInput
+                showLabel={t("ob.toggle.show")}
+                hideLabel={t("ob.toggle.hide")}
+                hideOn={onLocked}
                 name="passphrase"
                 value={passphrase}
                 autoComplete="current-password"

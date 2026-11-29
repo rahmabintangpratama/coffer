@@ -2,7 +2,7 @@ import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "r
 import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { EndpointPreview } from "@/components/EndpointPreview";
-import { ComboInput, Field, Segmented, SelectInput, TextArea, TextInput } from "@/components/Field";
+import { ComboInput, Field, PasswordInput, Segmented, SelectInput, TextArea, TextInput } from "@/components/Field";
 import { HelpInline } from "@/components/HelpInline";
 import { t } from "@/lib/i18n";
 import {
@@ -18,7 +18,7 @@ import {
   visibleFields,
   withKeptCredentials,
 } from "@/lib/providers";
-import { vault } from "@/lib/storage/vault";
+import { onLocked, vault } from "@/lib/storage/vault";
 import type { AddressingStyle, ProviderField, ProviderPreset } from "@/lib/types";
 import { autofillOf, type ConnectionPlan, describeProblems, type FieldProblem, isSecretField, optionLabel, planOf, withoutSecrets } from "./form-model";
 import { StepFrame } from "./StepFrame";
@@ -173,6 +173,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     });
   };
 
+  const secretToggle = (field: string) => ({ showLabel: t("ob.toggle.showField", { field }), hideLabel: t("ob.toggle.hideField", { field }), hideOn: onLocked });
   const marker = (id: string) => (detected.includes(id) ? t("ob.paste.detected") : undefined);
 
   const control = (field: ProviderField): ReactNode => {
@@ -188,7 +189,14 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     } as const;
     switch (field.control) {
       case "password":
-        return <TextInput {...common} type="password" mono={field.mono} onChange={(event) => { set(field.id, event.target.value); }} />;
+        return (
+          <PasswordInput
+            {...common}
+            {...secretToggle(field.label)}
+            mono={field.mono}
+            onChange={(event) => { set(field.id, event.target.value); }}
+          />
+        );
       case "select":
         return (
           <SelectInput value={value} onChange={(event) => { set(field.id, event.target.value); }}>
@@ -365,8 +373,8 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
             </div>
             {needsGenericSessionToken(preset) ? (
               <Field label={t("form.sessionTokenLabel")} optionalLabel={t("form.optional")} marker={marker(ADVANCED_FIELDS.sessionToken)}>
-                <TextInput
-                  type="password"
+                <PasswordInput
+                  {...secretToggle(t("form.sessionTokenLabel"))}
                   mono
                   name={ADVANCED_FIELDS.sessionToken}
                   value={values[ADVANCED_FIELDS.sessionToken] ?? ""}

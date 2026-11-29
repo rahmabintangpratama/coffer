@@ -2,10 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { useState } from "react";
+import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Banner } from "./Banner";
 import { EndpointPreview } from "./EndpointPreview";
-import { ComboInput, Field, Segmented, SelectInput, TextInput } from "./Field";
+import { ComboInput, Field, PasswordInput, PasswordOwner, Segmented, SelectInput, TextInput } from "./Field";
 import { HelpInline } from "./HelpInline";
 import { ProviderRow } from "./ProviderRow";
 import { StepList } from "./StepList";
@@ -240,5 +241,105 @@ describe("composition", () => {
       </main>,
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("AC-9.9 PasswordInput", () => {
+  const SECRET = "correct horse battery staple";
+  function Form({ hideOn }: { hideOn?: (hide: () => void) => () => void }) {
+    const [value, setValue] = useState("");
+    return (
+      <main><form>
+        <PasswordOwner name="Coffer" />
+        <Field label="Passphrase">
+          <PasswordInput name="passphrase" value={value} autoComplete="current-password" autoCapitalize="none" spellCheck={false} showLabel="Show passphrase" hideLabel="Hide passphrase" {...(hideOn ? { hideOn } : {})} onChange={(event) => { setValue(event.target.value); }} />
+        </Field>
+      </form></main>
+    );
+  }
+  const input = () => screen.getByLabelText("Passphrase");
+  const shown = () => screen.queryByRole("button", { name: "Hide passphrase" });
+  async function typedAndShown(hideOn?: (hide: () => void) => () => void) {
+    const view = render(<Form {...(hideOn ? { hideOn } : {})} />);
+    await userEvent.type(input(), SECRET);
+    await userEvent.click(screen.getByRole("button", { name: "Show passphrase" }));
+    return view;
+  }
+
+  it("is hidden at first, a password field a manager knows, with a button named for what it does", async () => {
+    render(<Form />);
+    const button = screen.getByRole("button", { name: "Show passphrase" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(button).toHaveAttribute("type", "button");
+    expect(input()).toHaveAttribute("type", "password");
+    expect(input()).toHaveAttribute("autocomplete", "current-password");
+    expect(input()).toHaveAttribute("name", "passphrase");
+    expect(document.querySelector('input[autocomplete="username"]')).not.toBeNull();
+    expect(await axe(document.body)).toHaveNoViolations();
+  });
+
+  it("shows the value as text that is not corrected or capitalized, and keeps its name and autocomplete", async () => {
+    await typedAndShown();
+    const button = screen.getByRole("button", { name: "Hide passphrase" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(input()).toHaveAttribute("type", "text");
+    expect(input()).toHaveValue(SECRET);
+    for (const [name, value] of [["autocapitalize", "off"], ["autocorrect", "off"], ["spellcheck", "false"], ["autocomplete", "current-password"], ["name", "passphrase"]] as const) expect(input()).toHaveAttribute(name, value);
+    expect(await axe(document.body)).toHaveNoViolations();
+  });
+
+  it("works from the keyboard and leaves the form unsent", async () => {
+    const sent = vi.fn((event: SubmitEvent) => { event.preventDefault(); });
+    render(<Form />);
+    document.querySelector("form")?.addEventListener("submit", sent);
+    await userEvent.click(input());
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Show passphrase" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(input()).toHaveAttribute("type", "text");
+    await userEvent.keyboard(" ");
+    expect(input()).toHaveAttribute("type", "password");
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("hides again on a change of route", async () => {
+    await typedAndShown();
+    act(() => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    expect(shown()).toBeNull();
+    expect(input()).toHaveAttribute("type", "password");
+  });
+
+  it("hides again when the page is hidden, and not when it comes back", async () => {
+    await typedAndShown();
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(shown()).not.toBeNull();
+    state.mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(input()).toHaveAttribute("type", "password");
+    state.mockRestore();
+  });
+
+  it("hides again on what the feature reports (a lock), and stops listening when it goes", async () => {
+    let hide: () => void = () => undefined;
+    const stop = vi.fn();
+    const view = await typedAndShown((listener) => { hide = listener; return stop; });
+    act(() => { hide(); });
+    expect(input()).toHaveAttribute("type", "password");
+    view.unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts hidden again when the form opens again", async () => {
+    const view = await typedAndShown();
+    view.unmount();
+    render(<Form />);
+    expect(input()).toHaveAttribute("type", "password");
+  });
+
+  it("never puts the value in a label, a name or the text of the page", async () => {
+    await typedAndShown();
+    const outside = document.body.textContent + [...document.querySelectorAll("*")].flatMap((node) => [...node.attributes].filter((attribute) => attribute.name !== "value").map((attribute) => attribute.value)).join(" ");
+    expect(outside).not.toContain(SECRET);
   });
 });

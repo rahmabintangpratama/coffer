@@ -69,7 +69,7 @@ test("a dialog is in the page only while open and is promoted once per open, fro
   await page.reload();
 
   // Unlock: the screen, and the app that mounts behind it, add nothing to the top layer.
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
   await goToRoute(page, `/files/${folder}`);

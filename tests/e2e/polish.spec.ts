@@ -121,7 +121,7 @@ test("AC-101.3 to AC-101.5 the passphrase changes, the other tab locks, and only
   await enterApp(first, "/files", { passphrase: PASS });
   const second = await context.newPage();
   await second.goto("/");
-  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
 
@@ -129,22 +129,22 @@ test("AC-101.3 to AC-101.5 the passphrase changes, the other tab locks, and only
   await first.getByRole("button", { name: "Change passphrase" }).click();
   const dialog = first.getByRole("dialog", { name: "Change passphrase" });
   expect(serious(await axeViolations(first))).toEqual([]);
-  await dialog.getByLabel("Current passphrase").fill("not the right one at all");
+  await dialog.getByLabel("Current passphrase", { exact: true }).fill("not the right one at all");
   await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
-  await dialog.getByLabel("Repeat new passphrase").fill(NEW);
+  await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
   await dialog.getByRole("button", { name: "Change it" }).click();
   await expect(dialog.getByText("That isn’t your current passphrase.")).toBeVisible({ timeout: 15_000 });
   await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-  await dialog.getByLabel("Current passphrase").fill(PASS);
+  await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
   await dialog.getByRole("button", { name: "Change it" }).click();
   await expect(dialog).toHaveCount(0, { timeout: 15_000 });
   await expect(first.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible();
   await expect(second.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible({ timeout: 5_000 });
 
-  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(second.getByText("That passphrase doesn’t match.")).toBeVisible({ timeout: 15_000 });
-  await second.getByLabel("Passphrase").fill(NEW);
+  await second.getByLabel("Passphrase", { exact: true }).fill(NEW);
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
   await context.close();
@@ -164,7 +164,7 @@ test("AC-11.4 removing a connection locks the other tab, which cannot open it ag
   await expect(first.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
   const second = await context.newPage();
   await second.goto(first.url());
-  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
 
@@ -172,7 +172,7 @@ test("AC-11.4 removing a connection locks the other tab, which cannot open it ag
   await first.getByRole("button", { name: new RegExp(`^Remove: ${other}`) }).click();
   await first.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await expect(second.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible({ timeout: 10_000 });
-  await second.getByLabel("Passphrase").fill(PASS);
+  await second.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await goToRoute(second, "/settings/connections");
   await expect(second.getByRole("list", { name: /connections/i }).getByRole("listitem")).toHaveCount(1);
@@ -212,9 +212,9 @@ test("AC-101.8 a saved connection the passphrase cannot open is named, and remov
   await goToRoute(page, "/settings/security");
   await page.getByRole("button", { name: "Change passphrase" }).click();
   const dialog = page.getByRole("dialog", { name: "Change passphrase" });
-  await dialog.getByLabel("Current passphrase").fill(PASS);
+  await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
   await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
-  await dialog.getByLabel("Repeat new passphrase").fill(NEW);
+  await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
   await dialog.getByRole("button", { name: "Change it" }).click();
   await expect(dialog.getByRole("alert")).toContainText(broken, { timeout: 15_000 });
   expect(serious(await axeViolations(page))).toEqual([]);
@@ -228,14 +228,44 @@ test("AC-101.8 a saved connection the passphrase cannot open is named, and remov
   const unlock = page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ });
   await expect(unlock.or(dialog.getByRole("button", { name: "Change it" })).first()).toBeVisible({ timeout: 15_000 });
   if (await unlock.isVisible()) {
-    await page.getByLabel("Passphrase").fill(PASS);
+    await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await goToRoute(page, "/settings/security");
     await page.getByRole("button", { name: "Change passphrase" }).click();
-    await dialog.getByLabel("Current passphrase").fill(PASS);
+    await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
     await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
-    await dialog.getByLabel("Repeat new passphrase").fill(NEW);
+    await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
   }
   await dialog.getByRole("button", { name: "Change it" }).click();
   await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size button, and hides it on a lock and a hidden page", async ({ page }, testInfo) => {
+  await enterApp(page, "/files", { passphrase: PASS });
+  await goToRoute(page, "/settings/security");
+  await page.getByRole("button", { name: "Lock now" }).click();
+  await page.getByRole("dialog", { name: "Lock Coffer now?" }).getByRole("button", { name: "Lock now" }).click();
+  const field = page.getByLabel("Passphrase", { exact: true });
+  await field.fill(PASS);
+  const show = page.getByRole("button", { name: "Show passphrase" });
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  const box = await show.boundingBox();
+  // 44 px on a phone; the design size, inside a 40 px field, from 768 px.
+  const least = layoutFor(testInfo) === "compact" ? 44 : 40;
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(least);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(least);
+  await field.focus();
+  await page.keyboard.press("Tab");
+  await expect(show).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveAttribute("type", "text");
+  await expect(page.getByRole("button", { name: "Hide passphrase" })).toHaveAttribute("aria-pressed", "true");
+  expect(serious(await axeViolations(page))).toEqual([]);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(field).toHaveAttribute("type", "password");
+  await expect(field).toHaveValue(PASS);
+  expect(page.url()).not.toContain("horse");
 });

@@ -105,7 +105,7 @@ export interface ConnectOptions {
 export async function fillCustomForm(page: Page, options: ConnectOptions = {}): Promise<void> {
   await page.getByLabel("Endpoint URL").fill(options.endpoint ?? s3Fixture.endpoint);
   await page.getByLabel("Access Key ID").fill(options.accessKeyId ?? admin.accessKeyId);
-  await page.getByLabel("Secret Access Key").fill(options.secretAccessKey ?? admin.secretAccessKey);
+  await page.getByLabel("Secret Access Key", { exact: true }).fill(options.secretAccessKey ?? admin.secretAccessKey);
   await page.getByLabel("Bucket", { exact: true }).fill(options.bucket ?? E2E_BUCKET);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 }
@@ -132,7 +132,7 @@ export async function openBucket(page: Page, passphrase?: string): Promise<void>
     await page.getByRole("button", { name: "Not now" }).click();
     return;
   }
-  await page.getByLabel("Passphrase").fill(passphrase);
+  await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "Save with a passphrase" }).click();
 }
 

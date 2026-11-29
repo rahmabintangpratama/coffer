@@ -87,3 +87,13 @@ describe("AC-102.1 to AC-102.4", () => {
     expect(window.location.href).not.toContain(SECRET);
   });
 });
+
+describe("AC-9.9 show and hide in Show secret key", () => {
+  it("has its own button for the passphrase, apart from Show secret key", async () => {
+    const asked = vi.spyOn(vault, "reveal");
+    render(<RevealDialog connection={connection} onClose={vi.fn()} notify={vi.fn()} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show passphrase" }));
+    expect(screen.getByLabelText("Passphrase")).toHaveAttribute("type", "text");
+    expect(asked).not.toHaveBeenCalled();
+  });
+});

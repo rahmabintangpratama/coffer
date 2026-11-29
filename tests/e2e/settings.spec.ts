@@ -24,7 +24,7 @@ const pages = [
 ] as const;
 
 async function unlock(page: Page): Promise<void> {
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
 }
@@ -213,11 +213,11 @@ test.describe("M11 Settings → Connections", () => {
 
     // A wrong secret fails the test, and cancelling leaves the saved connection as it was.
     await openEdit();
-    await expect(page.getByLabel("Secret Access Key")).toHaveValue("");
+    await expect(page.getByLabel("Secret Access Key", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("Bucket", { exact: true })).toHaveValue(E2E_BUCKET);
     expect(serious(await axeViolations(page))).toEqual([]);
     await page.getByLabel("Name", { exact: true }).fill("Never saved");
-    await page.getByLabel("Secret Access Key").fill("coffer-wrong-secret-not-real");
+    await page.getByLabel("Secret Access Key", { exact: true }).fill("coffer-wrong-secret-not-real");
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText("The signature didn’t match")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
@@ -259,7 +259,7 @@ test.describe("M11 Settings → Connections", () => {
     await page.getByRole("button", { name: "Connect a bucket" }).click();
     await page.getByRole("button", { name: "Other S3-compatible service" }).click();
     await page.getByText("Advanced options").click();
-    await page.getByLabel("Session token").fill(temporary.sessionToken);
+    await page.getByLabel("Session token", { exact: true }).fill(temporary.sessionToken);
     await fillCustomForm(page, temporary);
     await openBucket(page, PASS);
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
@@ -281,7 +281,7 @@ test.describe("M11 Settings → Connections", () => {
 
     // Static keys: the session token stays empty.
     await page.getByLabel("Access Key ID").fill(admin.accessKeyId);
-    await page.getByLabel("Secret Access Key").fill(admin.secretAccessKey);
+    await page.getByLabel("Secret Access Key", { exact: true }).fill(admin.secretAccessKey);
     await page.getByRole("button", { name: "Test connection" }).click();
     await page.getByRole("button", { name: "Save changes" }).click({ timeout: 30_000 });
     await page.getByRole("button", { name: "Save changes" }).click();

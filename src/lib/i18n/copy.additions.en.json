@@ -219,6 +219,12 @@
     "recent": "Recent files"
   },
   "ob": {
+    "toggle": {
+      "show": "Show passphrase",
+      "hide": "Hide passphrase",
+      "showField": "Show {field}",
+      "hideField": "Hide {field}"
+    },
     "cors": {
       "anyBucket": "the bucket you want to use",
       "copyRule": "Copy rule",

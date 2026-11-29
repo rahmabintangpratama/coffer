@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
-import { Field, PasswordOwner, TextInput } from "@/components/Field";
+import { Field, PasswordInput, PasswordOwner } from "@/components/Field";
 import { t, type CopyKey } from "@/lib/i18n";
 import { isStrongPassphrase, passphraseProblem } from "@/lib/storage/crypto";
-import { UnreadableRecordError, vault, WrongPassphraseError } from "@/lib/storage/vault";
+import { onLocked, UnreadableRecordError, vault, WrongPassphraseError } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import type { RemovalPlan } from "./ConnectionsSettings";
 import { RemovalSummary } from "./RemovalSummary";
@@ -122,7 +122,7 @@ function ChangeForm({ working, setWorking, onClose, onChanged, removal }: { work
     );
   }
 
-  const input = { type: "password", autoCapitalize: "none", spellCheck: false } as const;
+  const input = { showLabel: t("ob.toggle.show"), hideLabel: t("ob.toggle.hide"), hideOn: onLocked, autoCapitalize: "none", spellCheck: false } as const;
   return (
     <form
       data-component="ChangePassphrase"
@@ -136,13 +136,13 @@ function ChangeForm({ working, setWorking, onClose, onChanged, removal }: { work
       <p className="text-base">{t("sec.changeForm.body")}</p>
       <PasswordOwner name={t("app.name")} />
       <Field label={t("sec.changeForm.current")} error={failure === "wrong" ? t("sec.changeForm.wrong") : undefined}>
-        <TextInput {...input} name="current-passphrase" value={current} autoComplete="current-password" onChange={(event) => { setCurrent(event.target.value); setFailure(null); }} />
+        <PasswordInput {...input} name="current-passphrase" value={current} autoComplete="current-password" onChange={(event) => { setCurrent(event.target.value); setFailure(null); }} />
       </Field>
       <Field label={t("sec.changeForm.next")} error={short ? t("ob.save.tooShort") : undefined} hint={!short && isStrongPassphrase(next) ? t("ob.save.strong") : undefined}>
-        <TextInput {...input} name="new-passphrase" value={next} autoComplete="new-password" onChange={(event) => { setNext(event.target.value); }} />
+        <PasswordInput {...input} name="new-passphrase" value={next} autoComplete="new-password" onChange={(event) => { setNext(event.target.value); }} />
       </Field>
       <Field label={t("sec.changeForm.again")} error={differs ? t("sec.changeForm.mismatch") : undefined}>
-        <TextInput {...input} name="repeat-passphrase" value={again} autoComplete="new-password" onChange={(event) => { setAgain(event.target.value); }} />
+        <PasswordInput {...input} name="repeat-passphrase" value={again} autoComplete="new-password" onChange={(event) => { setAgain(event.target.value); }} />
       </Field>
       <p className="text-sm text-fg-muted">{t("ob.save.nofix")}</p>
       {failure === "failed" && <p role="alert" className="text-sm text-danger-fg">{t("sec.changeForm.failed")}</p>}

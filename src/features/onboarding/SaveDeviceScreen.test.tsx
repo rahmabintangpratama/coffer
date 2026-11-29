@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -104,5 +104,17 @@ describe("AC-8.1 to AC-8.4 Save on this device", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save with a passphrase" }));
     expect(await screen.findByText(/doesn’t match/)).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+describe("AC-9.9 show and hide when a passphrase is made", () => {
+  it("has the button, keeps new-password, and hides on a lock", async () => {
+    render(<SaveDeviceScreen summary={summary} onSaved={vi.fn()} onSkip={vi.fn()} />);
+    const input = screen.getByLabelText("Passphrase");
+    await userEvent.click(screen.getByRole("button", { name: "Show passphrase" }));
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
+    act(() => { vault.lock(); });
+    expect(input).toHaveAttribute("type", "password");
   });
 });

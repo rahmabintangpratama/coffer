@@ -38,7 +38,7 @@ async function lockFromSettings(page: Page): Promise<void> {
 }
 
 async function unlock(page: Page, passphrase = PASS): Promise<void> {
-  await page.getByLabel("Passphrase").fill(passphrase);
+  await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
 }
 
@@ -72,13 +72,13 @@ test.describe("save on this device (FR-8)", () => {
     await expect(page.getByRole("button", { name: "Not now" })).toBeVisible();
     const save = page.getByRole("button", { name: "Save with a passphrase" });
     await expect(save).toBeDisabled();
-    await page.getByLabel("Passphrase").fill("short one");
+    await page.getByLabel("Passphrase", { exact: true }).fill("short one");
     await expect(page.getByText("Use at least 12 characters.")).toBeVisible();
     await expect(save).toBeDisabled();
-    await page.getByLabel("Passphrase").fill("twelve chars!");
+    await page.getByLabel("Passphrase", { exact: true }).fill("twelve chars!");
     await expect(page.getByText("Use at least 12 characters.")).toHaveCount(0);
     await expect(page.getByText(/^Strong\./)).toHaveCount(0);
-    await page.getByLabel("Passphrase").fill("sixteen chars ok!");
+    await page.getByLabel("Passphrase", { exact: true }).fill("sixteen chars ok!");
     await expect(page.getByText(/^Strong\./)).toBeVisible();
     expect(serious(await axeViolations(page))).toEqual([]);
   });
@@ -146,7 +146,7 @@ test.describe("unlock, lock and auto-lock (FR-9)", () => {
     await enterApp(page, "/files", { passphrase: PASS });
     await page.reload();
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await page.getByLabel("Passphrase").fill(`wrong passphrase ${attempt.toString()}`);
+      await page.getByLabel("Passphrase", { exact: true }).fill(`wrong passphrase ${attempt.toString()}`);
       await page.getByRole("button", { name: "Unlock", exact: true }).click();
       await expect(page.getByText("That passphrase doesn’t match.")).toBeVisible();
     }
@@ -163,7 +163,7 @@ test.describe("unlock, lock and auto-lock (FR-9)", () => {
     await expect(unlockHeading(page)).toBeVisible();
     const session = await context.newCDPSession(page);
     await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    await page.getByLabel("Passphrase").fill(PASS);
+    await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
     const started = Date.now();
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 30_000 });
@@ -274,7 +274,7 @@ test.describe("lock and forget reach every tab (C-27)", () => {
     await expect(lockedHeading(memory)).toBeVisible({ timeout: 2000 });
     await expect(memory.getByText("Coffer was locked from another tab. This connection wasn’t saved, so enter its keys again.")).toBeVisible();
     // Not the passphrase form: there is nothing saved for this connection to unlock.
-    await expect(memory.getByLabel("Passphrase")).toHaveCount(0);
+    await expect(memory.getByLabel("Passphrase", { exact: true })).toHaveCount(0);
     expect(serious(await axeViolations(memory))).toEqual([]);
 
     await memory.getByRole("button", { name: "Enter the keys again" }).click();
@@ -282,9 +282,9 @@ test.describe("lock and forget reach every tab (C-27)", () => {
     await expect(memory.getByLabel("Endpoint URL")).toHaveValue(s3Fixture.endpoint);
     await expect(memory.getByLabel("Bucket", { exact: true })).toHaveValue(E2E_BUCKET);
     await expect(memory.getByLabel("Access Key ID")).toHaveValue("");
-    await expect(memory.getByLabel("Secret Access Key")).toHaveValue("");
+    await expect(memory.getByLabel("Secret Access Key", { exact: true })).toHaveValue("");
     await memory.getByLabel("Access Key ID").fill(admin.accessKeyId);
-    await memory.getByLabel("Secret Access Key").fill(admin.secretAccessKey);
+    await memory.getByLabel("Secret Access Key", { exact: true }).fill(admin.secretAccessKey);
     await memory.getByRole("button", { name: "Connect", exact: true }).click();
     await memory.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
     await memory.getByRole("button", { name: "Not now" }).click();
@@ -303,17 +303,17 @@ test.describe("lock and forget reach every tab (C-27)", () => {
     await form.getByRole("button", { name: "Other S3-compatible service" }).click();
     await form.getByLabel("Endpoint URL").fill(s3Fixture.endpoint);
     await form.getByLabel("Access Key ID").fill(admin.accessKeyId);
-    await form.getByLabel("Secret Access Key").fill(admin.secretAccessKey);
+    await form.getByLabel("Secret Access Key", { exact: true }).fill(admin.secretAccessKey);
     await form.getByLabel("Bucket", { exact: true }).fill(E2E_BUCKET);
     await form.getByText("Advanced options").click();
-    await form.getByLabel("Session token").fill("fake-session-token-for-tests");
+    await form.getByLabel("Session token", { exact: true }).fill("fake-session-token-for-tests");
     await form.getByLabel("Start in folder").fill("team/");
 
     await lockFromSettings(saved);
     // The form stays where it is: no Locked screen, and the keys are gone from its fields.
-    await expect(form.getByLabel("Secret Access Key")).toHaveValue("", { timeout: 2000 });
+    await expect(form.getByLabel("Secret Access Key", { exact: true })).toHaveValue("", { timeout: 2000 });
     await expect(form.getByLabel("Access Key ID")).toHaveValue("");
-    await expect(form.getByLabel("Session token")).toHaveValue("");
+    await expect(form.getByLabel("Session token", { exact: true })).toHaveValue("");
     await expect(form.getByLabel("Endpoint URL")).toHaveValue(s3Fixture.endpoint);
     await expect(form.getByLabel("Bucket", { exact: true })).toHaveValue(E2E_BUCKET);
     await expect(form.getByLabel("Start in folder")).toHaveValue("team/");
@@ -444,11 +444,11 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
     await page.getByRole("button", { name: /^Show secret key:/ }).click();
     const dialog = page.getByRole("dialog", { name: "Show secret key" });
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel("Passphrase").fill("wrong wrong wrong");
+    await dialog.getByLabel("Passphrase", { exact: true }).fill("wrong wrong wrong");
     await dialog.getByRole("button", { name: "Show secret key" }).click();
     await expect(dialog.getByText("That passphrase doesn’t match.")).toBeVisible();
     await expect(dialog.getByTestId("revealed-secret")).toHaveCount(0);
-    await dialog.getByLabel("Passphrase").fill(PASS);
+    await dialog.getByLabel("Passphrase", { exact: true }).fill(PASS);
     await dialog.getByRole("button", { name: "Show secret key" }).click();
     await expect(dialog.getByTestId("revealed-secret")).toHaveText(admin.secretAccessKey);
     await expect(dialog.getByText("The secret stays visible for 15 seconds, then hides again.")).toBeVisible();
@@ -511,7 +511,7 @@ test.describe("Show secret key (FR-102) and the switcher (FR-11)", () => {
     await fillCustomForm(page, { bucket: second });
     await page.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
     // The vault is open, so the passphrase is not asked for again.
-    await expect(page.getByLabel("Passphrase")).toHaveCount(0);
+    await expect(page.getByLabel("Passphrase", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Your saved connections share one passphrase, so you won’t be asked for a new one.")).toBeVisible();
     await page.getByRole("button", { name: "Save on this device" }).click();
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });

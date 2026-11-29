@@ -119,7 +119,7 @@ test.describe("axe on every screen and state", () => {
     await page.getByRole("button", { name: "Open bucket" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Save on this device?" })).toBeVisible();
     await check(page, "Save on this device", failures);
-    await page.getByLabel("Passphrase").fill("short");
+    await page.getByLabel("Passphrase", { exact: true }).fill("short");
     await check(page, "Save on this device, passphrase too short", failures);
     expect(failures).toEqual([]);
   });
@@ -280,7 +280,7 @@ test.describe("axe on every screen and state", () => {
     await page.getByRole("dialog", { name: "Lock Coffer now?" }).getByRole("button", { name: "Lock now" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible();
     await check(page, "Locked", failures);
-    await page.getByLabel("Passphrase").fill("not the passphrase");
+    await page.getByLabel("Passphrase", { exact: true }).fill("not the passphrase");
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(page.getByText("That passphrase doesn’t match.")).toBeVisible();
     await check(page, "Locked, wrong passphrase", failures);

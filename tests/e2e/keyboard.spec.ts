@@ -334,7 +334,7 @@ test.describe("keyboard only", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible();
 
     // The locked screen: type the passphrase and press Enter. A wrong one says so; the right one opens the app.
-    const field = page.getByLabel("Passphrase");
+    const field = page.getByLabel("Passphrase", { exact: true });
     await tabTo(page, field);
     await page.keyboard.type("not the passphrase");
     await page.keyboard.press("Enter");

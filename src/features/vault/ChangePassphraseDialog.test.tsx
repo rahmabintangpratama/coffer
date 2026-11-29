@@ -80,6 +80,22 @@ describe("change passphrase", () => {
     expect(await axe(document.body)).toHaveNoViolations();
   });
 
+  it("AC-9.9 each of the three fields shows and hides on its own, and all start hidden when it opens again", async () => {
+    const dialog = await openForm();
+    const buttons = within(dialog).getAllByRole("button", { name: "Show passphrase" });
+    expect(buttons).toHaveLength(3);
+    const [, second] = buttons;
+    if (!second) throw new Error("no second button");
+    await userEvent.click(second);
+    expect(within(dialog).getByLabelText("New passphrase")).toHaveAttribute("type", "text");
+    expect(within(dialog).getByLabelText("Current passphrase")).toHaveAttribute("type", "password");
+    expect(within(dialog).getByLabelText("Repeat new passphrase")).toHaveAttribute("type", "password");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change passphrase" }));
+    const again = await screen.findByRole("dialog", { name: "Change passphrase" });
+    expect(within(again).getByLabelText("New passphrase")).toHaveAttribute("type", "password");
+  });
+
   it("says a new passphrase is too short, or strong from 16 characters, and that the two differ", async () => {
     const dialog = await openForm();
     await fill(dialog, OLD, "elevenchars");

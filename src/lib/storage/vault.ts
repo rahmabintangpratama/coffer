@@ -482,3 +482,6 @@ export const vault = {
     });
   },
 };
+
+/** `vault.onLock` as a plain function, for a field that hides what was typed on a lock (AC-9.9). */
+export const onLocked = (listener: () => void): (() => void) => vault.onLock(listener);

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
-import { Field, PasswordOwner, TextInput } from "@/components/Field";
+import { Field, PasswordInput, PasswordOwner } from "@/components/Field";
 import { t } from "@/lib/i18n";
 import { isStrongPassphrase, passphraseProblem } from "@/lib/storage/crypto";
-import { vault, WeakPassphraseError, WrongPassphraseError } from "@/lib/storage/vault";
+import { onLocked, vault, WeakPassphraseError, WrongPassphraseError } from "@/lib/storage/vault";
 import type { ConnectionSummary } from "@/lib/types";
 import { StepFrame } from "./StepFrame";
 
@@ -72,8 +72,10 @@ export function SaveDeviceScreen({ summary, onSaved, onSkip }: { summary: Connec
               error={wrong ? t("ob.unlock.wrong") : showTooShort ? t("ob.save.tooShort") : undefined}
               hint={!verifying && !showTooShort && isStrongPassphrase(passphrase) ? t("ob.save.strong") : undefined}
             >
-              <TextInput
-                type="password"
+              <PasswordInput
+                showLabel={t("ob.toggle.show")}
+                hideLabel={t("ob.toggle.hide")}
+                hideOn={onLocked}
                 name="passphrase"
                 value={passphrase}
                 autoComplete={verifying ? "current-password" : "new-password"}

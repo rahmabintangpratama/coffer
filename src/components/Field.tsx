@@ -1,11 +1,14 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
   createContext,
   useContext,
+  useEffect,
   useId,
+  useState,
 } from "react";
+import { Button } from "./Button";
 import { cn } from "@/lib/utils";
 import { Select } from "./Select";
 
@@ -98,6 +101,57 @@ export function TextInput({ className, mono, ...rest }: ComponentProps<"input"> 
       aria-invalid={invalid || undefined}
       className={cn(control, border(invalid), mono && "font-mono", className)}
     />
+  );
+}
+
+export interface PasswordInputProps extends Omit<ComponentProps<"input">, "type"> {
+  mono?: boolean;
+  /** The button's name while the value is hidden and while it is shown, such as "Show passphrase". */
+  showLabel: string;
+  hideLabel: string;
+  /** Something else that hides the value again, such as a lock: called with `hide`, returns how to stop listening. */
+  hideOn?: (hide: () => void) => () => void;
+}
+
+/**
+ * A secret field with a button inside it that shows or hides what was typed (AC-9.9). Hidden at first, and hidden again
+ * on unmount (a closed form or dialog), a change of route, a hidden page and whatever `hideOn` reports. The value lives in
+ * the caller's state only. Shown, it is a text field that the keyboard does not correct or capitalize; `autocomplete`
+ * and `name` stay as given, so password managers see the same field either way.
+ */
+export function PasswordInput({ showLabel, hideLabel, hideOn, className, ...rest }: PasswordInputProps) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const hide = () => { setShown(false); };
+    const onVisibility = () => { if (document.visibilityState === "hidden") hide(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("hashchange", hide);
+    const stop = hideOn?.(hide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("hashchange", hide);
+      stop?.();
+    };
+  }, [hideOn]);
+  return (
+    <div className="relative" data-component="PasswordInput">
+      <TextInput
+        {...rest}
+        {...(shown ? { type: "text", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } : { type: "password" })}
+        className={cn("pr-(--cf-size-touch-min) @md:pr-(--cf-size-control-md)", className)}
+      />
+      <div className="absolute inset-y-0 right-0 flex items-center">
+        <Button
+          variant="ghost"
+          iconOnly
+          type="button"
+          aria-label={shown ? hideLabel : showLabel}
+          aria-pressed={shown}
+          icon={shown ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
+          onClick={() => { setShown((current) => !current); }}
+        />
+      </div>
+    </div>
   );
 }
 

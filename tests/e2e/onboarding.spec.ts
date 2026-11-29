@@ -82,7 +82,7 @@ test.describe("connecting a bucket", () => {
     await expect(page.getByText("Can’t reach http://127.0.0.1:9")).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Edit endpoint" }).click();
     await expect(page.getByLabel("Endpoint URL")).toHaveValue("http://127.0.0.1:9");
-    await expect(page.getByLabel("Secret Access Key")).toHaveValue("");
+    await expect(page.getByLabel("Secret Access Key", { exact: true })).toHaveValue("");
   });
 
   test("AC-7.1: when the bucket list is reachable, the key's buckets are listed, searchable, and the chosen one is tested", async ({ page }) => {
@@ -126,8 +126,8 @@ test.describe("secrets stay in the browser's memory", () => {
     await page.getByRole("button", { name: "Fill the form" }).click();
     await expect(page.getByLabel("Paste here")).toHaveValue("");
     await expect(page.getByText("detected")).toHaveCount(2);
-    await expect(page.getByLabel("Secret Access Key")).toHaveValue(secret);
-    await expect(page.getByLabel("Secret Access Key")).toHaveAttribute("type", "password");
+    await expect(page.getByLabel("Secret Access Key", { exact: true })).toHaveValue(secret);
+    await expect(page.getByLabel("Secret Access Key", { exact: true })).toHaveAttribute("type", "password");
 
     await page.getByLabel("Endpoint URL").fill("http://127.0.0.1:9000");
     await page.getByLabel("Bucket", { exact: true }).fill(E2E_BUCKET);
@@ -251,7 +251,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Edit keys" }).click();
       await page.getByLabel("Bucket", { exact: true }).fill("");
       await page.getByLabel("Access Key ID").fill(admin.accessKeyId);
-      await page.getByLabel("Secret Access Key").fill(admin.secretAccessKey);
+      await page.getByLabel("Secret Access Key", { exact: true }).fill(admin.secretAccessKey);
       await page.getByRole("button", { name: "Connect", exact: true }).click();
       await page.getByRole("button", { name: "Choose a bucket" }).click({ timeout: 30_000 });
       await expect(page.getByRole("heading", { level: 1, name: "Choose a bucket" })).toBeVisible();
