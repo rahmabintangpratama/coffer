@@ -76,6 +76,8 @@ test.describe("theme", () => {
   test("text uses the self-hosted IBM Plex Sans", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".cf-app")).toHaveCSS("font-family", /IBM Plex Sans/);
+    // The loading state comes first and draws no text: the font is asked for once a heading is there.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const loaded = await page.evaluate(async () => {
       await document.fonts.ready;
       return document.fonts.check('16px "IBM Plex Sans"');
