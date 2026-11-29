@@ -34,10 +34,16 @@ test("AC-50.9 a picture shown from a signed link is answered with no-store", asy
 });
 
 test("AC-37.4 a download link is answered with no-store", async ({ page }, testInfo) => {
+  // This small bucket is read ahead in full 800 ms after it opens (AC-23.15). WebKit refuses a request begun while a
+  // download is being handed over, without ever sending it, so the download waits for that read (OQ-46).
+  const readAhead = page.waitForResponse((response) => {
+    const query = new URL(response.url()).searchParams;
+    return query.get("list-type") === "2" && query.get("max-keys") === "1000" && !query.has("delimiter");
+  });
   await enterApp(page, "/files", { bucket: await seeded() });
+  await (await readAhead).finished();
   await page.getByRole("button", { name: "More actions for note.txt" }).first().click();
   const entry = layoutFor(testInfo) === "compact" ? page.getByRole("dialog").getByRole("button", { name: "Download" }) : page.getByRole("menuitem", { name: "Download" });
-  // The read ahead of this small bucket may still be under way: WebKit cancels it as the download starts (OQ-46).
   const started = await downloadFrom(page, () => entry.click());
   expect(started.suggestedFilename()).toBe("note.txt");
   // The link the browser was handed, asked once more to read the headers of its answer.

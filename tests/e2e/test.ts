@@ -73,7 +73,11 @@ async function cancelling<T>(page: Page, flow: () => Promise<T>): Promise<T> {
 /** `page.reload()`, as every spec does it. */
 export const reloadPage = (page: Page) => cancelling(page, () => page.reload());
 
-/** Do what starts a download, and hand back the download. */
+/**
+ * Do what starts a download, and hand back the download. A request the page begins while the download is being handed over
+ * is not let through: WebKit refuses it without sending it, so there is no request to match its line against. A test whose
+ * page would begin one waits for it before it downloads (OQ-46).
+ */
 export const downloadFrom = (page: Page, start: () => Promise<unknown>): Promise<Download> =>
   cancelling(page, async () => {
     const download = page.waitForEvent("download");
