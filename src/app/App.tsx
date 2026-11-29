@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { CopyBoundary } from "@/components/CopyBoundary";
+import { ScreenLoading } from "@/components/ScreenLoading";
 import { LoadError } from "./LoadError";
 import { routes } from "./routes";
 import { useSession } from "./session";
@@ -16,7 +17,7 @@ const editGroups = ["ob", "form", "conn"] as const;
 // The connected app (shell, routes, query client, transfers) loads after the connection exists, not before the first paint.
 const ConnectedApp = lazy(() => import("./ConnectedApp"));
 
-const blank = <div className="cf-root min-h-dvh bg-app" aria-busy="true" />;
+const blank = <ScreenLoading page />;
 
 /**
  * Unlock when keys are locked, onboarding until a connection exists (or while one is added), then the connected app.

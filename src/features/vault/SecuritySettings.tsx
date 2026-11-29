@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
+import { Skeleton } from "@/components/Skeleton";
 import { t } from "@/lib/i18n";
 import { storedReport, type StoredReport } from "@/lib/storage/forget";
 import { vault } from "@/lib/storage/vault";
@@ -21,7 +22,8 @@ export interface SecuritySettingsProps {
 
 /** The Security page (FR-101): auto-lock choices, Lock now, What's stored on this device and Forget this device. */
 export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLock, onForget }: SecuritySettingsProps) {
-  const [report, setReport] = useState<StoredReport | null>(null);
+  // Undefined while it is being counted, null when it could not be.
+  const [report, setReport] = useState<StoredReport | null | undefined>(undefined);
   const [locking, setLocking] = useState(false);
   const [forgetting, setForgetting] = useState(false);
   const forgetButton = useRef<HTMLButtonElement>(null);
@@ -59,6 +61,7 @@ export function SecuritySettings({ autoLockMinutes, onAutoLock, savedCount, onLo
       <div className="mt-6" data-component="StoredOnDevice">
         <h3 className="text-base font-medium">{t("sec.storedLabel")}</h3>
         <p className="text-sm text-fg-muted">{t("sec.stored.sub")}</p>
+        {report === undefined && <Skeleton className="mt-2 h-24 w-full" />}
         {report && (
           <dl className="mt-2 flex flex-col gap-2">
             <div>

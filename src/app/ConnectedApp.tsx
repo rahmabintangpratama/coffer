@@ -7,6 +7,7 @@ import type { ConnectionSummary } from "@/lib/types";
 import { abortInterruptedUploads } from "./abortOnLoad";
 import { notifyToast, useToasts } from "./toast";
 import { CopyBoundary } from "@/components/CopyBoundary";
+import { ScreenLoading } from "@/components/ScreenLoading";
 import { LoadError } from "./LoadError";
 import { queryClient } from "./query";
 import { routes } from "./routes";
@@ -60,7 +61,7 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
   // Auto-lock watches for input while the saved connections are open (FR-9).
   useAutoLock();
 
-  const screenFallback = <div aria-busy="true" className="min-h-40" />;
+  const screenFallback = <ScreenLoading />;
   return (
     <QueryClientProvider client={queryClient}>
       <Router hook={useAppLocation}>

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo } from "react";
+import { ScreenLoading } from "@/components/ScreenLoading";
 import { loadEditConnectionFlow } from "@/features/onboarding";
 import type { ConnectionSummary } from "@/lib/types";
 import { editActions } from "./edit-connection";
@@ -15,7 +16,7 @@ export default function EditConnectionScreen({ connection }: { connection: Conne
   return (
     <div className="cf-root min-h-dvh">
       <div className="cf-app flex min-h-dvh flex-col bg-app text-fg">
-        <Suspense fallback={<div aria-busy="true" className="min-h-dvh" />}>
+        <Suspense fallback={<ScreenLoading />}>
           <EditConnectionFlow
             connection={connection}
             actions={actions}
