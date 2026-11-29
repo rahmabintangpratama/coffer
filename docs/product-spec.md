@@ -451,11 +451,11 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-41.2 Given a part fails, Then it retries with backoff; after the retry budget the file shows `failed` with `Try again`.
 - AC-41.3 Given `Cancel upload`, Then in-flight parts abort and the multipart upload is aborted at the provider.
 - AC-41.4 Given a small file, Then it uploads with a single `PutObject`.
-- AC-41.5 Given a multipart upload was running when the page closed or reloaded, When the app next loads (and the connection is unlocked), Then the stored `uploadId` is aborted with `AbortMultipartUpload`, the task shows as interrupted, and no incomplete multipart upload of ours remains at the provider. In MVP there is no resume.
+- AC-41.5 Given a multipart upload was running when the page closed or reloaded, When the app next loads (and the connection is unlocked), Then the stored upload is offered for resume (FR-42), or aborted with `AbortMultipartUpload` where FR-42 says so (AC-42.7, AC-42.8) or where it had been cancelled or had failed and the abort did not get through. Replaced the abort of every stored upload of the MVP (C-43) in 0.2.0.
 
 **Edge cases:** parts are at least 5 MiB except the last; an object over 5 TiB is rejected up front. An upload still running in another tab is not aborted (it holds a Web Lock, D-36). If the abort cannot run (offline, locked, or no connection to that endpoint and bucket yet) the record is kept and retried on a later load or unlock ([D-36](open-questions.md#decisions-made-on-the-owners-behalf)), and the lifecycle-rule guidance in the technical spec applies. **Screens:** `S26_Uploading`, `T13_Transfers`
 
-#### FR-42 Resume after reload (v1; replaces the MVP abort-on-reload behavior)
+#### FR-42 Resume after reload (0.2.0; replaces the MVP abort-on-reload behavior)
 **Story:** As a user on a flaky connection, I want to continue an interrupted upload.
 **Acceptance**
 - AC-42.1 Given an upload was interrupted by a reload, When the app opens, Then the panel shows "Upload paused when the page reloaded" with `Choose file`.
@@ -470,7 +470,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-42.10 Given paused uploads, When Coffer unlocks, Then the transfer panel, where they live, opens by itself. While it is collapsed its header carries a small badge with the number of paused uploads. There is no new control in the app bar or the rail, and Files shows no banner for them ([C-80](open-questions.md#owner-confirmed-decisions)).
 - AC-42.11 Given a connection that was not saved, When the same endpoint and bucket are connected again after a reload, Then the transfer panel opens with its paused uploads ([C-80](open-questions.md#owner-confirmed-decisions)).
 
-**Edge cases:** parts reconciled with `ListParts`; the multipart upload may have been aborted by the provider (lifecycle rule), in which case it restarts (AC-42.5). The file is chosen again every time and is the same file when its name, size and modified time match ([C-78](open-questions.md#owner-confirmed-decisions), [C-79](open-questions.md#owner-confirmed-decisions)). AC-42.5 to AC-42.10 are 0.2.0. **Screens:** `T13_Transfers`
+**Edge cases:** parts reconciled with `ListParts`; the multipart upload may have been aborted by the provider (lifecycle rule), in which case it restarts (AC-42.5). The file is chosen again every time and is the same file when its name, size and modified time match ([C-78](open-questions.md#owner-confirmed-decisions), [C-79](open-questions.md#owner-confirmed-decisions)). A part counts as already there only when the provider lists it with the expected number and size; any other part is sent again. When continuing fails, the upload and its record are kept and `Try again` continues; cancelling or discarding aborts it. An upload that another tab is running is refused with a message. A read-only connection shows no paused uploads and leaves their records ([D-55](open-questions.md#decisions-made-on-the-owners-behalf)). **Screens:** `T13_Transfers`
 
 #### FR-43 Upload conflicts (MVP)
 **Story:** As a user, I want to decide what happens when a name already exists.
@@ -487,7 +487,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-44.1 Given running transfers, Then the panel shows "Uploading N items" or "Moving '{name}'" with progress (`role=progressbar` with text values) and collapses to its header.
 - AC-44.2 Given a failure, Then the row shows the reason and `Try again`.
 - AC-44.3 Given 375 px, Then the panel is full width above the bottom nav; at 768 and above, 360 px at bottom right.
-- AC-44.5 Given a multipart upload was interrupted by a reload, When the panel shows it, Then the row reads "Upload interrupted" with "{name} was interrupted when the page closed. Start it again." (`upl.interrupted.*`); the "Choose file" resume state is not shown in MVP.
+- AC-44.5 Retired in 0.2.0: the "Upload interrupted" row of the MVP is replaced by the paused rows of FR-42.
 - AC-44.4 Given the app locks, Then running transfers keep going and finish, queued transfers show "waiting for unlock", and the panel is reachable again after unlock.
 
 **Screens:** `S26_Uploading`, `T13_Transfers`
