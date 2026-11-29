@@ -93,6 +93,25 @@ describe("AC-22.8 one style for the current item", () => {
   });
 });
 
+describe("AC-22.8 More on a phone", () => {
+  const more = () => screen.getByRole("button", { name: "More" });
+  for (const route of ["/trash", "/storage", "/settings", "/settings/about"]) {
+    it(`is marked as the current place on ${route}`, () => {
+      window.location.hash = `#${route}`;
+      at("compact", <BottomNav onMore={vi.fn()} moreOpen={false} moreRef={{ current: null }} />);
+      expect(more()).toHaveAttribute("aria-current", "true");
+      expect(more()).toHaveClass("aria-[current=true]:bg-accent-subtle");
+    });
+  }
+  for (const route of ["/", "/files", "/starred", "/recent"]) {
+    it(`is not on ${route}`, () => {
+      window.location.hash = `#${route}`;
+      at("compact", <BottomNav onMore={vi.fn()} moreOpen={false} moreRef={{ current: null }} />);
+      expect(more()).not.toHaveAttribute("aria-current");
+    });
+  }
+});
+
 describe("the app bar", () => {
   it("carries no logo from 768 px, and is not drawn there at all without anything to show", () => {
     at("sidebar", <AppBar />);

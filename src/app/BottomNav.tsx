@@ -1,9 +1,12 @@
 import { Ellipsis } from "lucide-react";
 import type { RefObject } from "react";
+import { useLocation } from "wouter";
+import { CURRENT_WITHIN } from "@/components/navStyle";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { bottomDestinations } from "./nav-items";
+import { bottomDestinations, moreDestinations } from "./nav-items";
 import { NavLink } from "./NavLink";
+import { isActiveRoute } from "./routes";
 
 /** Bottom navigation below 768 px: Home, Starred, Files, More. */
 export function BottomNav({
@@ -15,6 +18,9 @@ export function BottomNav({
   moreOpen: boolean;
   moreRef: RefObject<HTMLButtonElement | null>;
 }) {
+  const [location] = useLocation();
+  // Trash, Storage and Settings are reached through More, so it stands for them (AC-22.8).
+  const within = moreDestinations.some((destination) => isActiveRoute(destination.to, location));
   return (
     <nav
       aria-label={t("nav.sidebar.label")}
@@ -38,11 +44,13 @@ export function BottomNav({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={moreOpen}
+        aria-current={within || undefined}
         onClick={onMore}
         className={cn(
-          "flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 py-1 text-sm text-fg",
+          "m-0.5 flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1 text-sm text-fg",
           "min-h-(--cf-size-touch-min) hover:bg-hover active:bg-active",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+          CURRENT_WITHIN,
         )}
       >
         <span className="flex h-8 w-14 items-center justify-center">

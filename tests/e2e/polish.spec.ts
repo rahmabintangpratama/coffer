@@ -47,6 +47,23 @@ test("AC-22.2, AC-22.8 and AC-22.10 the navigation top and destinations stay put
   if (layout !== "compact") expect(new Set(top.values()).size, JSON.stringify([...top])).toBe(1);
 });
 
+test("AC-22.8 on a phone More is highlighted on the pages it leads to", async ({ page }, testInfo) => {
+  test.skip(layoutFor(testInfo) !== "compact", "the bottom navigation exists below 768 px");
+  const bucket = await bucketWith(["a.txt"]);
+  await enterApp(page, "/", { bucket });
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const painted = () => more.evaluate((button) => getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)");
+  for (const [route, current] of [["/trash", true], ["/storage", true], ["/settings/about", true], ["/", false], ["/files", false]] as const) {
+    await goToRoute(page, route);
+    await expect(page.locator("main h1").first()).toBeAttached({ timeout: 15_000 });
+    // Off the button, so a hover does not paint it.
+    await page.mouse.move(0, 0);
+    await expect.poll(painted, route).toBe(current);
+    if (current) await expect(more).toHaveAttribute("aria-current", "true");
+    else await expect(more).not.toHaveAttribute("aria-current", /./);
+  }
+});
+
 test("AC-22.10 New on Home creates a folder at the top of the bucket", async ({ page }, testInfo) => {
   test.skip(layoutFor(testInfo) === "compact", "a phone has New on Files");
   const bucket = await bucketWith(["a.txt"]);
