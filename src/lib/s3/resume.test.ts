@@ -186,6 +186,26 @@ describe("AC-42.5 the provider no longer has the upload", () => {
   });
 });
 
+describe("AC-42.5 SE-7 a 404 that is not proof the upload is gone", () => {
+  const notFound = () => { throw Object.assign(new Error("nf"), { name: "NotFound", $metadata: { httpStatusCode: 404 } }); };
+
+  it("aborts the old upload before starting again, so none is left behind", async () => {
+    const { client, calls, names } = fake({ ListParts: notFound });
+    await expect(resumeUpload(options(client, memoryStore(record()).store))).resolves.toBe("restarted");
+    expect(names().indexOf("AbortMultipartUpload")).toBeGreaterThan(-1);
+    expect(names().indexOf("AbortMultipartUpload")).toBeLessThan(names().indexOf("CreateMultipartUpload"));
+    expect(calls.find((call) => call.name === "AbortMultipartUpload")?.input).toMatchObject({ UploadId: "up-old" });
+  });
+
+  it("keeps the record and starts nothing when that abort is refused", async () => {
+    const { client, names } = fake({ ListParts: notFound, AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); } });
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(client, store))).rejects.toMatchObject({ code: "network" });
+    expect(names()).not.toContain("CreateMultipartUpload");
+    expect(records.get("t1")?.uploadId).toBe("up-old");
+  });
+});
+
 describe("D-55 when continuing fails, or is cancelled", () => {
   it("keeps the upload and its record after a failure, so that it can be continued again", async () => {
     const { client, names } = fake({ UploadPart: () => { throw Object.assign(new Error("denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }); } });

@@ -330,6 +330,9 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
   } finally {
     stop.release();
   }
+  // A 404 from a proxy or a wrong address reads the same as a lost upload. The abort counts "already gone" as done, and
+  // anything else keeps the record, so no upload is left behind at the provider (SE-7).
+  await abortUpload(client, record);
   await store.delete(record.id);
   options.onProgress?.(0);
   await uploadObject(target);
