@@ -93,6 +93,13 @@ Answered by the project owner. The **From** column gives the question that was o
 
 ## Open questions
 
+### OQ-46: Safari cancels requests under way when a download starts
+- **Owner:** Eng, Product
+- **Status:** Open.
+- **Finding:** Coffer downloads by clicking a link to the signed address (AC-37.1). In Playwright's WebKit a `fetch` under way at that moment fails with `Load failed`; in Chromium it finishes. Shown on 2026-11-29 with a small page and two local servers, with and without a `download` attribute on the link; a link with `target="_blank"` did not cancel it, and opened a new tab. It is older than 0.1.2 and does not depend on the signed `no-store`. Seen first when [CI run 46237294567](https://github.com/rahmabintangpratama/coffer/actions/runs/46237294567) (`webkit-1440`) failed on a read-ahead listing cut off by a download. Not checked in Safari on a real device, nor for an upload under way: Coffer's client retries a failed request, which may hide it.
+- **Recommended:** Check by hand in Safari: start a large upload, download a file during it, and see that the upload ends as Done. If it does not, start downloads in a way that does not navigate the page, within the CSP, and without losing "download several files" (AC-37.3).
+- **Affects:** FR-37, FR-41, `features/files/download.ts`
+
 ### OQ-39: Ctrl+K does not move focus on the Linux CI runners
 - **Owner:** Eng
 - **Status:** Closed (M11): with items selected the selection bar replaces the app bar, so the pill was not on screen when `/` or Ctrl+K asked for it, and on the slower runners it was not back by the next frame either. The selection is cleared and the app bar focuses the pill once it has mounted.

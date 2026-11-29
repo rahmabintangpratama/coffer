@@ -21,6 +21,9 @@ async function seeded(): Promise<string> {
   await allowOrigin(s3, bucket);
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "picture.png", Body: picture, ContentType: "image/png", CacheControl: KEEP }));
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "note.txt", Body: "x", ContentType: "text/plain", CacheControl: KEEP }));
+  // A folder at the top keeps the bucket from counting as small, so nothing is read ahead: WebKit cancels a request that
+  // is under way when a download starts, and logs it as an error (OQ-46).
+  await s3.send(new PutObjectCommand({ Bucket: bucket, Key: "folder/inside.txt", Body: "x" }));
   return bucket;
 }
 
