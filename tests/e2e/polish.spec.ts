@@ -21,31 +21,28 @@ async function bucketWith(keys: readonly string[]): Promise<string> {
   return bucket;
 }
 
-test("AC-22.2, AC-22.8 and AC-22.10 the navigation top and the current item look the same on every page", async ({ page }, testInfo) => {
+test("AC-22.2, AC-22.8 and AC-22.10 the navigation top and destinations stay put, and New shows only where it creates", async ({ page }, testInfo) => {
   const layout = layoutFor(testInfo);
   const bucket = await bucketWith(["a.txt"]);
   await enterApp(page, "/", { bucket });
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  if (layout === "compact") {
-    await expect(page.getByRole("banner")).toContainText("Coffer");
-    await expect(page.getByRole("button", { name: "New" })).toHaveCount(0);
-  }
+  if (layout === "compact") await expect(page.getByRole("banner")).toContainText("Coffer");
   const top = new Map<string, string>();
-  for (const [route, creates] of [["/", true], ["/files", true], ["/starred", false], ["/trash", false], ["/storage", false], ["/settings/about", false]] as const) {
+  for (const [route, creates] of [["/", true], ["/files", true], ["/starred", false], ["/recent", false], ["/trash", false], ["/storage", false], ["/settings/about", false]] as const) {
     await goToRoute(page, route);
     await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
-    const current = page.locator('a[aria-current="page"]:visible').first();
-    if (route !== "/settings/about" && !(layout === "compact" && ["/trash", "/storage"].includes(route))) {
+    if (["/", "/files", "/starred"].includes(route)) {
       // A highlighted row or tile: the link itself is painted, not a halo behind its icon.
+      const current = page.locator('a[aria-current="page"]:visible').first();
       expect(await current.evaluate((link) => getComputedStyle(link).backgroundColor), route).not.toBe("rgba(0, 0, 0, 0)");
     }
     if (layout === "compact") continue;
     await expect(page.getByRole("banner").getByText("Coffer", { exact: true })).toHaveCount(0);
-    const button = nav.getByRole("button", { name: "New" });
-    await expect(button, route).toBeEnabled({ enabled: creates, timeout: 15_000 });
+    // Drawn where it creates, and not at all elsewhere: no switched-off button.
+    await expect(nav.getByRole("button", { name: "New" }), route).toHaveCount(creates ? 1 : 0, { timeout: 15_000 });
     const mark = await nav.locator('[data-component="NavBrand"] [data-component="CofferMark"]').boundingBox();
-    const place = await button.boundingBox();
-    top.set(route, JSON.stringify([mark?.x, mark?.y, place?.x, place?.y, place?.width, place?.height]));
+    const home = await nav.getByRole("link", { name: "Home" }).boundingBox();
+    top.set(route, JSON.stringify([mark?.x, mark?.y, home?.x, home?.y]));
   }
   if (layout !== "compact") expect(new Set(top.values()).size, JSON.stringify([...top])).toBe(1);
 });

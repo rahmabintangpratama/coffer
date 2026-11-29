@@ -55,12 +55,9 @@ test.describe("a read-only connection", () => {
     await expect(row(page, "report.txt")).toBeVisible();
   });
 
-  test("AC-111.2 and AC-22.10 New is off or gone, and a file cannot be dropped to upload", async ({ page }, testInfo) => {
+  test("AC-111.2 New and the FAB are not there, and a file cannot be dropped to upload", async ({ page }) => {
     await enterFolder(page, folder);
-    // A phone has no FAB; from 768 px the button under the mark stays, off, with the reason.
-    if (layoutFor(testInfo) === "compact") await expect(page.getByRole("button", { name: "New" })).toHaveCount(0);
-    else await expect(page.getByRole("button", { name: "New" })).toHaveAttribute("title", REASON);
-    if (layoutFor(testInfo) !== "compact") await expect(page.getByRole("button", { name: "New" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "New" })).toHaveCount(0);
     await expect(page.locator('[data-component="NewMenuButton"]')).toHaveCount(0);
     await expect(page.getByTestId("upload-files-input")).toHaveCount(0);
   });

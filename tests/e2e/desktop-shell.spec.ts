@@ -45,9 +45,9 @@ test("M11 New is at the top of the sidebar on Files, and ⓘ toggles Details for
   await info.click();
   await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(0);
 
-  // Elsewhere it stays in place, switched off (AC-22.10).
+  // Elsewhere there is no button (AC-22.10).
   await goToRoute(page, "/trash");
-  await expect(sidebar.getByRole("button", { name: "New", exact: true })).toBeDisabled();
+  await expect(sidebar.getByRole("button", { name: "New", exact: true })).toHaveCount(0);
 });
 
 test("M11 the switcher offers Lock for a saved connection", async ({ page }) => {
@@ -116,7 +116,7 @@ test("NFR-6 the sidebar stays in view while the list scrolls, and the scroll sur
   await expect.poll(near).toBeLessThan(50);
 });
 
-test("NFR-6 the sidebar destinations stay in place from page to page, with New on or off", async ({ page }) => {
+test("NFR-6 the sidebar destinations stay in place from page to page, with or without New", async ({ page }) => {
   await enterApp(page, "/files");
   const home = page.locator('[data-component="Sidebar"]').getByRole("link", { name: "Home" });
   await expect(page.locator('[data-component="Sidebar"]').getByRole("button", { name: "New", exact: true })).toBeVisible({ timeout: 15_000 });

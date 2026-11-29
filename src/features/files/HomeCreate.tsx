@@ -22,7 +22,7 @@ function RootFolderDialog({ connection, onClose, onCreate }: { connection: Conne
 /** New on Home (AC-22.10): from 768 px, in the navigation, it creates in the connection root. */
 export function HomeCreate({ connection, notify }: { connection: ConnectionSummary; notify: Notify }) {
   const writable = connection.access === "readWrite";
-  const nav = useNavSlot(writable);
+  const nav = useNavSlot();
   const hasTransfers = useTransfers((state) => state.transfers.length + state.interrupted.length + state.operations.length > 0);
   const queryClient = useQueryClient();
   const [folderOpen, setFolderOpen] = useState(false);

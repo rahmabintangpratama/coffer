@@ -20,8 +20,6 @@ interface FilesChromeState {
   selectionActions: SelectionAction[];
   /** The shell's sidebar is collapsed to icons: New, which a page puts at its top, shows only its icon. */
   sidebarCollapsed: boolean;
-  /** A page has put its New menu in the navigation; until then the shell shows the button switched off (AC-22.10). */
-  newClaimed: boolean;
   /** The last folder opened per connection, as its Files path, for the Files link (this session only, cleared on lock). */
   lastFolder: Readonly<Record<string, string>>;
   rememberFolder: (connectionId: string, path: string) => void;
@@ -54,7 +52,6 @@ export const useFilesChrome = create<FilesChromeState>((set) => ({
   selectedCount: 0,
   selectionActions: [],
   sidebarCollapsed: false,
-  newClaimed: false,
   lastFolder: {},
   searchFocusRequest: 0,
   requestSearchFocus: () => { set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })); },

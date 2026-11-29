@@ -483,7 +483,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
 
   const viewProps = { readOnly, onShortcut, items: shown, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onContextItem, focusRequest };
 
-  const nav = useNavSlot(writable);
+  const nav = useNavSlot();
   const newMenu = <NewMenu onNewFolder={() => { setNewFolderOpen(true); }} onFiles={(candidates) => void upload(candidates)} raised={hasTransfers} place={nav.place} />;
 
   let body;

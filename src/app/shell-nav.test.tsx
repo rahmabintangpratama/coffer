@@ -1,9 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { Router } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutContext, type LayoutMode } from "@/components/layout";
-import { useFilesChrome } from "@/features/files/chrome";
 import { loadCopyGroups } from "@/lib/i18n";
 import type { ConnectionSummary } from "@/lib/types";
 import { AppBar } from "./AppBar";
@@ -29,7 +28,6 @@ const at = (layout: LayoutMode, node: React.ReactNode) =>
 
 beforeAll(async () => { await loadCopyGroups("conn", "sec", "ro", "stored", "ob"); });
 beforeEach(() => { window.location.hash = "#/settings"; useSession.setState({ connection, saved: [] }); });
-afterEach(() => { useFilesChrome.setState({ newClaimed: false }); });
 
 describe("the sidebar and the rail", () => {
   it("start with the mark, the wordmark and the collapse button, above New and the destinations", () => {
@@ -39,7 +37,7 @@ describe("the sidebar and the rail", () => {
     expect(top).toHaveTextContent("Coffer");
     expect(top?.querySelector('[data-component="CofferMark"]')).not.toBeNull();
     expect(within(top as HTMLElement).getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("title", "Collapse sidebar");
-    const order = [top, within(nav).getByRole("button", { name: "New" }), within(nav).getByRole("link", { name: "Home" })];
+    const order = [top, document.getElementById("coffer-sidebar-new"), within(nav).getByRole("link", { name: "Home" })];
     for (let index = 1; index < order.length; index += 1) {
       expect(order[index - 1]?.compareDocumentPosition(order[index] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
@@ -49,16 +47,15 @@ describe("the sidebar and the rail", () => {
     at("sidebar", <Sidebar collapsed onToggle={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     expect(nav.querySelector('[data-component="NavBrand"] [data-component="CofferMark"]')).not.toBeNull();
-    for (const name of ["Expand sidebar", "New"]) expect(within(nav).getByRole("button", { name })).toHaveAttribute("title");
+    expect(within(nav).getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("title");
     expect(within(nav).getByRole("link", { name: "Starred" })).toHaveAttribute("title", "Starred");
     expect(await within(nav).findByRole("button", { name: /^Switch connection:/ })).toHaveAttribute("title", connection.name);
   });
 
-  it("the rail has the mark, New and a title on each destination", () => {
+  it("the rail has the mark and a title on each destination", () => {
     at("rail", <NavRail />);
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     expect(nav.querySelector('[data-component="NavBrand"] [data-component="CofferMark"]')).not.toBeNull();
-    expect(within(nav).getByRole("button", { name: "New" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Trash" })).toHaveAttribute("title", "Trash");
   });
 
@@ -69,23 +66,18 @@ describe("the sidebar and the rail", () => {
     expect(button).toHaveAttribute("title", connection.name);
   });
 
-  it("AC-22.10 New is off with its reason where nothing is created, and on a read-only key", () => {
-    const first = at("sidebar", <Sidebar collapsed={false} onToggle={vi.fn()} />);
-    const off = screen.getByRole("button", { name: "New" });
-    expect(off).toBeDisabled();
-    expect(off).toHaveAttribute("title", "Open Home or Files to add something");
-    first.unmount();
-    useSession.setState({ connection: { ...connection, access: "readOnly" } });
-    at("sidebar", <Sidebar collapsed={false} onToggle={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "New" })).toHaveAttribute("title", "This key is read-only");
-  });
-
-  it("a page that creates things takes the slot over", () => {
-    useFilesChrome.setState({ newClaimed: true });
-    at("sidebar", <Sidebar collapsed={false} onToggle={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
-    expect(document.getElementById("coffer-sidebar-new")).not.toBeNull();
-  });
+  for (const [layout, id] of [["sidebar", "coffer-sidebar-new"], ["rail", "coffer-rail-new"]] as const) {
+    it(`AC-22.10 the ${layout} keeps a slot of a button's height for New and draws no button of its own`, () => {
+      // Also on a read-only key: there is nothing to switch off.
+      useSession.setState({ connection: { ...connection, access: "readOnly" } });
+      at(layout, layout === "sidebar" ? <Sidebar collapsed={false} onToggle={vi.fn()} /> : <NavRail />);
+      expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+      const slot = document.getElementById(id);
+      expect(slot).toBeEmptyDOMElement();
+      expect(slot).toHaveClass("min-h-(--cf-size-control-md)");
+      expect(slot).not.toHaveClass("empty:hidden");
+    });
+  }
 });
 
 describe("AC-22.8 one style for the current item", () => {

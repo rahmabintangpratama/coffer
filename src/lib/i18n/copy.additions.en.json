@@ -216,8 +216,6 @@
       "expand": "Expand sidebar"
     },
     "skip": "Skip to content",
-    "newElsewhere": "Open Home or Files to add something",
-    "newReadOnly": "This key is read-only",
     "recent": "Recent files"
   },
   "ob": {
