@@ -1,17 +1,18 @@
-import { mkdirSync, mkdtempSync, truncateSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import { AbortMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { type Page } from "@playwright/test";
-import { expect, expectConsole, PROVOKED_NETWORK_FAILURE, reloadPage, test } from "./test";
+import { expect, reloadPage, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { axeFor, connectCustom, enterApp, layoutFor, openBucket, type Layout } from "./helpers";
+import { axeFor, connectCustom, enterApp, goToRoute, layoutFor, openBucket, type Layout } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
-// M4: New menu, folder and file upload, conflicts, the transfer panel and abort on reload
-// (FR-35, FR-40, FR-41, FR-43, FR-44).
+// M4: New menu, folder and file upload, conflicts and the transfer panel (FR-35, FR-40, FR-41, FR-43, FR-44), and
+// continuing an upload after a reload (FR-42).
 const s3 = createClient(admin);
 test.afterAll(() => { s3.destroy(); });
 
@@ -36,14 +37,6 @@ async function slowParts(page: Page, ms = 1500): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
     await route.continue().catch(() => undefined);
   });
-}
-
-/**
- * Hold every part request until the page goes away, so the upload cannot finish whatever the runner's speed. A delay is not
- * enough for a reload test: on a slow runner the delayed parts all land before the reload and nothing is left to interrupt.
- */
-async function holdParts(page: Page): Promise<void> {
-  await page.route(/partNumber=/, () => new Promise<void>(() => undefined));
 }
 
 /** A sparse file on disk: setInputFiles refuses buffers over 50 MB, and the bytes themselves do not matter. */
@@ -161,39 +154,155 @@ test.describe("upload", () => {
     expect(await keysUnder(`${folder}/`)).toEqual([]);
   });
 
-  test("AC-41.5 and AC-44.5 a reload mid-upload leaves nothing open and the panel says it was interrupted", async ({ page }) => {
-    // The reload cancels the request that was in flight; WebKit reports that as an uncaught rejection.
-    expectConsole(PROVOKED_NETWORK_FAILURE);
-    // Upload, reload, reconnect and the abort at the provider run one after the other; the waits below add up to more than the
-    // default 30 s, which a slow Firefox runner used up (the 30 s wait for the notice could never be reached).
-    test.setTimeout(90_000);
-    await holdParts(page);
-    await filesInput(page).setInputFiles(bigFile("interrupted.bin", 60));
-    await expect.poll(() => incompleteIn(folder), { timeout: 20_000 }).toBeGreaterThan(0);
-    // The record is stored before the first part; wait until it is in IndexedDB.
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            new Promise<number>((resolve, reject) => {
-              const open = indexedDB.open("coffer");
-              open.onerror = () => { reject(new Error("open")); };
-              open.onsuccess = () => {
-                const request = open.result.transaction("uploads").objectStore("uploads").count();
-                request.onsuccess = () => { resolve(request.result); };
-              };
-            }),
-        ),
-        // The record is written right after the multipart upload is created; a slow runner can take longer than the default 5 s.
-        { timeout: 20_000 },
-      )
-      .toBe(1);
+});
+
+test.describe("resume after a reload (FR-42)", () => {
+  const PASS = "correct horse battery staple";
+  const MODIFIED = new Date("2026-11-20T10:00:00Z");
+
+  /** A 40 MiB file of random bytes (five parts of 8 MiB), with a modified time of its own. */
+  function film(name: string, content: Buffer = randomBytes(40 * MIB), modified: Date = MODIFIED): { path: string; content: Buffer } {
+    const path = join(mkdtempSync(join(tmpdir(), "coffer-film-")), name);
+    writeFileSync(path, content);
+    utimesSync(path, modified, modified);
+    return { path, content };
+  }
+
+  /** The stored upload records, as the app wrote them. */
+  const stored = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<{ key: string; uploadId: string; parts: unknown[] }[]>((resolve, reject) => {
+          const open = indexedDB.open("coffer");
+          open.onerror = () => { reject(new Error("open")); };
+          open.onsuccess = () => {
+            const request = open.result.transaction("uploads").objectStore("uploads").getAll();
+            request.onsuccess = () => { resolve(request.result as { key: string; uploadId: string; parts: unknown[] }[]); };
+          };
+        }),
+    );
+
+  /** Start uploading the file and stop it after two parts: parts 3 and later are never answered until the page goes. */
+  async function startAndCut(page: Page, folder: string, path: string): Promise<void> {
+    await page.route(/partNumber=/, async (route) => {
+      if (Number(new URL(route.request().url()).searchParams.get("partNumber")) <= 2) await route.continue().catch(() => undefined);
+      else await new Promise<void>(() => undefined);
+    });
+    await filesInput(page).setInputFiles(path);
+    await expect.poll(async () => (await stored(page)).find((record) => record.key.startsWith(`${folder}/`))?.parts.length ?? 0, { timeout: 30_000 }).toBe(2);
     await reloadPage(page);
+    await page.unroute(/partNumber=/);
+  }
+
+  const panel = (page: Page) => page.locator('[data-component="TransferPanel"]');
+
+  test("AC-42.1 to AC-42.3, AC-42.10 and AC-42.11 an upload cut off by a reload continues with the same file only", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    const { path, content } = film("film.mp4");
+    await startAndCut(page, folder, path);
+    // The session was only in memory: the same endpoint and bucket are connected again, and the panel opens by itself.
     await connectCustom(page);
     await openBucket(page);
-    await expect(page.getByText("interrupted.bin was interrupted when the page closed. Start it again.")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("heading", { level: 2, name: "Upload interrupted" })).toBeVisible();
+    await expect(panel(page).getByText("Upload paused when the page reloaded")).toBeVisible({ timeout: 30_000 });
+    await expect(panel(page).getByText(/stopped at part 3 of 5/)).toBeVisible();
+    expect((await axeFor(page).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    await panel(page).getByRole("button", { name: "Collapse" }).click();
+    await expect(panel(page).getByTestId("paused-badge")).toContainText("1 paused upload");
+    await panel(page).getByRole("button", { name: "Show" }).click();
+
+    const parts: number[] = [];
+    page.on("request", (request) => {
+      const part = new URL(request.url()).searchParams.get("partNumber");
+      if (request.method() === "PUT" && part !== null) parts.push(Number(part));
+    });
+    // The same name and size, changed since: refused, and nothing is sent.
+    await panel(page).getByTestId("resume-file").setInputFiles(film("film.mp4", content, new Date("2026-11-21T10:00:00Z")).path);
+    await expect(panel(page).getByRole("alert")).toContainText("That isn’t the same file.");
+    expect(parts).toEqual([]);
+
+    await panel(page).getByTestId("resume-file").setInputFiles(path);
+    await expect(panel(page).getByRole("heading", { level: 2, name: "Uploaded 1 item" })).toBeVisible({ timeout: 60_000 });
+    expect([...parts].sort()).toEqual([3, 4, 5]);
+    const object = await s3.send(new GetObjectCommand({ Bucket: E2E_BUCKET, Key: `${folder}/film.mp4` }));
+    expect(Buffer.from((await object.Body?.transformToByteArray()) ?? []).equals(content)).toBe(true);
+    expect(await incompleteIn(folder)).toBe(0);
+    expect(await stored(page)).toEqual([]);
+  });
+
+  test("AC-42.4 and AC-42.6 a saved connection shows it after the unlock, and Discard leaves nothing at the provider", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files", { passphrase: PASS });
+    await openFolder(page, folder);
+    const { path } = film("scrap.bin");
+    await startAndCut(page, folder, path);
+    // Locked: nothing is offered and nothing is touched.
+    await expect(page.getByRole("heading", { level: 1, name: "Unlock your connections" })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+    expect(await incompleteIn(folder)).toBe(1);
+    await page.getByLabel("Passphrase", { exact: true }).fill(PASS);
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await panel(page).getByRole("button", { name: "Discard: scrap.bin" }).click({ timeout: 30_000 });
+    await expect(panel(page)).toHaveCount(0);
     await expect.poll(() => incompleteIn(folder), { timeout: 20_000 }).toBe(0);
+    expect(await stored(page)).toEqual([]);
+    expect(await keysUnder(`${folder}/`)).toEqual([]);
+  });
+
+  test("AC-42.5 an upload the provider no longer has starts again, and says so", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    const { path, content } = film("again.bin");
+    await startAndCut(page, folder, path);
+    const [record] = await (async () => { await connectCustom(page); await openBucket(page); return stored(page); })();
+    if (!record) throw new Error("no record");
+    await expect(panel(page).getByText(/stopped at part 3 of 5/)).toBeVisible({ timeout: 30_000 });
+    await s3.send(new AbortMultipartUploadCommand({ Bucket: E2E_BUCKET, Key: record.key, UploadId: record.uploadId }));
+    // The provider answers the list of a lost upload with a 404, which the app expects.
+    await panel(page).getByTestId("resume-file").setInputFiles(path);
+    await expect(panel(page).getByText("Your provider no longer had this upload, so it started again.")).toBeVisible({ timeout: 60_000 });
+    await expect(panel(page).getByRole("heading", { level: 2, name: "Uploaded 1 item" })).toBeVisible({ timeout: 60_000 });
+    const head = await s3.send(new HeadObjectCommand({ Bucket: E2E_BUCKET, Key: record.key }));
+    expect(head.ContentLength).toBe(content.length);
+    expect(await incompleteIn(folder)).toBe(0);
+  });
+
+  test("AC-42.7 an upload recorded without its file, as before 0.2.0, is cancelled with one notice", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    await startAndCut(page, folder, film("old.bin").path);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("coffer");
+          open.onerror = () => { reject(new Error("open")); };
+          open.onsuccess = () => {
+            const transaction = open.result.transaction("uploads", "readwrite");
+            const all = transaction.objectStore("uploads").getAll();
+            all.onsuccess = () => {
+              for (const record of all.result as { file?: unknown }[]) {
+                delete record.file;
+                transaction.objectStore("uploads").put(record);
+              }
+              transaction.oncomplete = () => { resolve(); };
+            };
+          };
+        }),
+    );
+    await connectCustom(page);
+    await openBucket(page);
+    await expect(page.getByText("1 upload from an earlier version of Coffer was cancelled. Start it again.")).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => incompleteIn(folder), { timeout: 20_000 }).toBe(0);
+    await expect(panel(page)).toHaveCount(0);
+    await goToRoute(page, `/files/${folder}`);
+    expect(await stored(page)).toEqual([]);
   });
 });
 
