@@ -264,6 +264,14 @@ describe("AC-42.1 and AC-41.3 what a first upload leaves in its record", () => {
     expect(puts[0]?.file).toEqual({ name: "film.mp4", lastModified: MODIFIED });
   });
 
+  it("NFR-1 holds these fields and no others: no key, passphrase or signed address", async () => {
+    const puts: UploadRecord[] = [];
+    const { store } = memoryStore();
+    const { client } = fake();
+    await uploadObject({ client, bucket: "b", key: "k", body: body(), pool: new RequestPool(() => 4), store: { ...store, put: (next) => { puts.push(structuredClone(next)); return store.put(next); } }, connection: { id: "c1", endpoint: "e" } });
+    expect(Object.keys(puts[0] ?? {}).sort()).toEqual(["bucket", "connectionId", "endpoint", "file", "id", "key", "partSize", "parts", "size", "startedAt", "uploadId"]);
+  });
+
   it("has no file when the body has no name, as a blob", async () => {
     const puts: UploadRecord[] = [];
     const { client } = fake();
