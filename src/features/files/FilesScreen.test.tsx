@@ -433,7 +433,7 @@ describe("FR-23 search scope", () => {
     expect(results()).not.toBeNull();
   });
 
-  it("AC-23.9 a listing older than five minutes still answers at once and is read again behind it", async () => {
+  it("AC-23.9 a listing older than five minutes answers as the person types and is read again only when asked", async () => {
     bucketHolds("docs/report.txt");
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     const pill = await open();
@@ -448,9 +448,13 @@ describe("FR-23 search scope", () => {
     });
     clock.mockReturnValue(1_000_000 + LISTING_TTL_MS + 1);
     await userEvent.type(pill, "report");
-    // The cached names show while the new listing is on its way.
+    // The cached names show, and typing asks the bucket for nothing, however old they are.
     expect(screen.getByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
+    await rest();
+    expect(scans).toHaveBeenCalledTimes(1);
+    await userEvent.type(pill, "{Enter}");
     await waitFor(() => { expect(scans).toHaveBeenCalledTimes(2); });
+    expect(screen.getByRole("row", { name: /report\.txt/ })).toBeInTheDocument();
     // Typing on does not restart it.
     await userEvent.type(pill, "{Backspace}t");
     expect(scans).toHaveBeenCalledTimes(2);
@@ -493,7 +497,8 @@ describe("FR-23 search scope", () => {
     head.mockRejectedValueOnce(new AppError("noSuchKey", { retryable: false }));
     await userEvent.click(await screen.findByRole("row", { name: /report-old\.txt/ }));
     await waitFor(() => { expect(screen.queryByRole("row", { name: /report-old\.txt/ })).toBeNull(); });
-    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/report-old\.txt.* is no longer in the bucket/));
+    // The notice names the file and nothing else: no folder, bucket, server or error text.
+    expect(notify.mock.calls).toEqual([["report-old.txt is no longer in the bucket. It was removed from the results."]]);
     expect(window.location.hash).not.toContain("preview");
     // One that is still there opens.
     head.mockResolvedValueOnce({ contentType: "" });

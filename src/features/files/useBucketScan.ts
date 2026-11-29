@@ -25,16 +25,16 @@ function scanOf(scope: string): BucketScan | undefined {
 /**
  * The full listing a bucket search reads (AC-23.6): every key under the root with no delimiter, page by page, up to
  * SCAN_CAP. A finished listing is kept for the session and answers in the same render, with no request until Coffer
- * changes the bucket; an old one (LISTING_TTL_MS) also starts a new read behind it. Turning `active` off cancels the scan. A new `run` reads again; a listing already shown stays until the new
- * one is complete, so the results (and an open viewer) do not empty on the way.
+ * changes the bucket. An old one (LISTING_TTL_MS) is also read again behind its results, but only when a search is asked
+ * for (`asks` grew): typing never makes a request. Turning `active` off cancels the scan. A listing already shown stays
+ * until a new one is complete, so the results (and an open viewer) do not empty on the way.
  */
-export function useBucketScan(connection: ConnectionSummary, active: boolean, run: string): BucketScan & { cancel: () => void } {
+export function useBucketScan(connection: ConnectionSummary, active: boolean, run: string, asks: number): BucketScan & { cancel: () => void } {
   const scope = scopeOf(connection);
   const [scan, setScan] = useState<BucketScan>(fresh);
   const controller = useRef<AbortController | null>(null);
   const cached = active ? scanOf(scope) : undefined;
-  // True from the first search after the listing grew old until the new one is kept, so typing on does not restart the read.
-  const stale = active && listingIsStale(scope);
+  const answered = useRef(0);
 
   useEffect(() => {
     if (!active) return;
@@ -50,10 +50,12 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       // Waiting a turn keeps every state change out of the effect itself.
       await Promise.resolve();
       if (ended()) return;
+      const requested = asks > answered.current;
+      answered.current = asks;
       if (kept) {
         // Held in state too, so it stays on screen if the cache is dropped before a new listing is complete.
         setScan(kept);
-        if (!stale) return;
+        if (!requested || !listingIsStale(scope)) return;
       }
       const show = (next: BucketScan) => { setScan((current) => (finished(current) && !finished(next) ? current : next)); };
       show(fresh);
@@ -81,7 +83,8 @@ export function useBucketScan(connection: ConnectionSummary, active: boolean, ru
       }
     })();
     return () => { abort.abort(); };
-  }, [active, run, stale, scope, connection]);
+    // A new `run` means Coffer changed the bucket: the listing was dropped, and the scan starts over.
+  }, [active, run, asks, scope, connection]);
 
   const cancel = () => {
     controller.current?.abort();

@@ -40,7 +40,7 @@ const Preview = lazy(() => import("@/features/preview").then((module) => ({ defa
 import { useListing } from "./useListing";
 import { useNavSlot } from "./useNavSlot";
 import { toAppError } from "@/lib/s3/errors";
-import { bucketChanged, cachedListing, dropFromListing, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { bucketChanged, cachedListing, dropFromListing, knownCount, listingIsStale, noteCount, scopeOf } from "@/lib/s3/inventory";
 import { BucketSearchHeader } from "./BucketSearchHeader";
 import { AUTO_SEARCH_BELOW } from "./config";
 import { matchingItems } from "./searchAll";
@@ -117,22 +117,26 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   if (dismissed && query === "") setDismissed(false);
   const listed = query === "" ? undefined : cachedListing(scope);
   const warm = !dismissed && listed !== undefined && !listed.capped && listed.objects.length < AUTO_SEARCH_BELOW;
-  const [asked, setAsked] = useState<{ query: string; attempt: number } | null>(null);
+  /** The text the bucket search is for. */
+  const [asked, setAsked] = useState<string | null>(null);
   // Adjusted while rendering: no frame shows the folder between two key presses of a search answered from memory.
-  if (asked?.query !== query) {
-    if (warm) setAsked({ query, attempt: asked?.attempt ?? 0 });
+  if (asked !== query) {
+    if (warm) setAsked(query);
     else if (asked !== null) setAsked(null);
   }
-  const everywhere = asked !== null && asked.query === query && query !== "";
+  const everywhere = asked === query && query !== "";
   // Bumped when Coffer changed something, so the results are read again.
   const [revision, setRevision] = useState(0);
-  const scan = useBucketScan(connection, everywhere, `${revision.toString()}|${(asked?.attempt ?? 0).toString()}`);
+  // How often a search was asked for with Enter or the button: only that reads an old listing again (AC-23.9).
+  const [asks, setAsks] = useState(0);
+  const scan = useBucketScan(connection, everywhere, revision.toString(), asks);
   // Asked again after a stopped or failed scan, it reads again.
   const stopped = scan.phase === "cancelled" || scan.phase === "error";
   const searchEverywhere = () => {
     if (query === "") return;
     setDismissed(false);
-    setAsked((current) => (current?.query === query && !stopped ? current : { query, attempt: (current?.attempt ?? 0) + 1 }));
+    if (asked !== query || stopped || listingIsStale(scope)) setAsks((current) => current + 1);
+    setAsked(query);
   };
   const searchSubmits = useFilesChrome((state) => state.searchSubmits);
   const [submitsHandled, setSubmitsHandled] = useState(searchSubmits);
@@ -256,7 +260,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     void queryClient.invalidateQueries({ queryKey: ["starred", connection.id] });
     // A trash, restore or Undo changes what Trash lists (AC-70.5).
     void queryClient.invalidateQueries({ queryKey: ["trash", connection.id] });
-  }, [queryClient, connection.id, bucket, root, relative]);
+  }, [queryClient, connection.id, bucket, root, relative, setRevision]);
   const runHooks = useMemo(() => ({ notify, onChanged: reload }), [notify, reload]);
   const { rename, copy: makeCopy, move, dialogs: operationDialogs } = useOperationDialogs({ connection, root, hooks: runHooks });
   const { trash, dialog: trashDialog } = useTrashAction({ connection, root, hooks: runHooks, confirm: settings.confirmTrash });
@@ -299,7 +303,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
       }
       return true;
     },
-    [everywhere, connection, bucket, scope, notify],
+    [everywhere, connection, bucket, scope, notify, setRevision],
   );
   const whenPresent = useCallback(
     (item: Item, action: () => void) => {
