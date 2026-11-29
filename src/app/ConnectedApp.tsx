@@ -21,10 +21,12 @@ import { useAppLocation } from "./hash-location";
 const FilesRoute = lazy(() => import("./screens/FilesRoute"));
 const TrashRoute = lazy(() => import("./screens/TrashRoute"));
 const StarredRoute = lazy(() => import("./screens/StarredRoute"));
+const RecentRoute = lazy(() => import("./screens/RecentRoute"));
 const StorageScreen = lazy(() => import("@/features/storage").then((module) => ({ default: module.StorageScreen })));
 const HomeScreen = lazy(() => import("@/features/files").then((module) => ({ default: module.HomeScreen })));
 const filesGroups = ["files", "det", "filter", "search", "sel", "kind", "col", "view", "sort", "row", "menu", "home", "type", "dlg", "conf", "upl", "drop", "pv", "op", "ro", "share", "kb", "star"] as const;
 const starredGroups = ["star"] as const;
+const recentGroups = ["home"] as const;
 const storageGroups = ["stor"] as const;
 const trashGroups = ["trash", "del", "sel", "conf", "op", "ro"] as const;
 const settingsGroups = ["sec", "stored", "forget", "reveal", "conn", "ob", "beh", "about", "op"] as const;
@@ -83,6 +85,13 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
               <CopyBoundary groups={starredGroups} fallback={screenFallback} errorFallback={<LoadError />}>
                 <Suspense fallback={screenFallback}>
                   <StarredRoute connection={connection} />
+                </Suspense>
+              </CopyBoundary>
+            </Route>
+            <Route path={routes.recent}>
+              <CopyBoundary groups={recentGroups} fallback={screenFallback} errorFallback={<LoadError />}>
+                <Suspense fallback={screenFallback}>
+                  <RecentRoute connection={connection} />
                 </Suspense>
               </CopyBoundary>
             </Route>

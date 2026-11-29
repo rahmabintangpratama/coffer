@@ -33,7 +33,7 @@ export function HomeScreen({ connection, notify }: { connection: ConnectionSumma
           </ul>
         </>
       )}
-      <RecentSection connection={connection} />
+      <RecentSection connection={connection} notify={notify} />
     </section>
   );
 }

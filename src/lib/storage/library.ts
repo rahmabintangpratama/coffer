@@ -44,21 +44,56 @@ export async function followStars(connectionId: string, bucket: string, source: 
   await Promise.all([...work, tx.done]);
 }
 
+const newestFirst = (items: RecentItem[]): RecentItem[] => items.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+
+/** AC-81.7: the cap holds on read too, for rows that did not come through a write here. */
 export async function listRecent(connectionId: string, bucket: string): Promise<RecentItem[]> {
   const items = await (await sharedDb()).getAll("recent", range(connectionId, bucket));
-  return items.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  return newestFirst(items).slice(0, RECENT_LIMIT);
+}
+
+/** Write rows and drop the oldest of each connection past the limit, in one transaction. */
+async function putRecent(items: readonly RecentItem[]): Promise<void> {
+  const tx = (await sharedDb()).transaction("recent", "readwrite");
+  await Promise.all(items.map((item) => tx.store.put(item)));
+  for (const connectionId of new Set(items.map((item) => item.connectionId))) {
+    const all = newestFirst(await tx.store.getAll(IDBKeyRange.bound([connectionId], [connectionId, []])));
+    await Promise.all(all.slice(RECENT_LIMIT).map((old) => tx.store.delete([old.connectionId, old.bucket, old.key])));
+  }
+  await tx.done;
 }
 
 /** AC-81.1: a file opened in Preview goes to the top of Recent; past the limit the oldest drop. */
 export async function recordRecent(item: { connectionId: string; bucket: string; key: string; name: string; fileKind: FileKind }, now: Date = new Date()): Promise<void> {
-  const tx = (await sharedDb()).transaction("recent", "readwrite");
-  await tx.store.put({ ...item, openedAt: now.toISOString() });
-  const all = (await tx.store.getAll(IDBKeyRange.bound([item.connectionId], [item.connectionId, []]))).sort((a, b) => b.openedAt.localeCompare(a.openedAt));
-  await Promise.all([...all.slice(RECENT_LIMIT).map((old) => tx.store.delete([old.connectionId, old.bucket, old.key])), tx.done]);
+  await putRecent([{ ...item, openedAt: now.toISOString() }]);
 }
 
-export async function clearRecent(connectionId: string, bucket: string): Promise<void> {
-  await (await sharedDb()).delete("recent", range(connectionId, bucket));
+/** AC-81.6: take entries out of the list. Returns the ones that were there. */
+export async function removeRecent(connectionId: string, bucket: string, keys: readonly string[]): Promise<RecentItem[]> {
+  const tx = (await sharedDb()).transaction("recent", "readwrite");
+  const found: RecentItem[] = [];
+  for (const key of keys) {
+    const item = await tx.store.get([connectionId, bucket, key]);
+    if (!item) continue;
+    found.push(item);
+    await tx.store.delete([connectionId, bucket, key]);
+  }
+  await tx.done;
+  return found;
+}
+
+/** AC-81.5: empty the list of one connection and bucket. Returns what was removed, for Undo. */
+export async function clearRecent(connectionId: string, bucket: string): Promise<RecentItem[]> {
+  const tx = (await sharedDb()).transaction("recent", "readwrite");
+  const found = await tx.store.getAll(range(connectionId, bucket));
+  await tx.store.delete(range(connectionId, bucket));
+  await tx.done;
+  return found;
+}
+
+/** Undo of a clear: the same entries with their times. Anything opened since stays, within the limit. */
+export async function restoreRecent(items: readonly RecentItem[]): Promise<void> {
+  await putRecent(items);
 }
 
 /**

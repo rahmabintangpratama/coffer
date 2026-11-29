@@ -1,39 +1,32 @@
-import { FileIcon } from "@/components/FileIcon";
+import { useRef } from "react";
+import { Button } from "@/components/Button";
 import { t } from "@/lib/i18n";
-import { isolate } from "@/lib/names";
 import type { ConnectionSummary } from "@/lib/types";
-import { fileHref, locationLabel } from "./links";
-import { useRecent } from "./useLibrary";
+import { RecentList } from "./RecentList";
+import { type NotifyWithUndo, useRecent, useRecentActions } from "./useLibrary";
 
-/** Recent files on Home (FR-81, `S14_Home`): from this browser's history only; hidden while empty (AC-24.2). */
-export function RecentSection({ connection }: { connection: ConnectionSummary }) {
+/** How many Home shows (AC-24.2). */
+export const HOME_RECENT = 5;
+
+/** Recent files on Home (FR-81, `S14_Home`): the latest from this browser's history; hidden while empty (AC-24.2). */
+export function RecentSection({ connection, notify }: { connection: ConnectionSummary; notify: NotifyWithUndo }) {
   const query = useRecent(connection);
+  const { remove, clear } = useRecentActions(connection, notify);
+  const heading = useRef<HTMLHeadingElement>(null);
   const items = query.data ?? [];
   if (items.length === 0) return null;
-  const bucket = connection.bucket ?? "";
-  const root = connection.prefix ?? "";
   return (
     <section data-component="RecentSection" aria-labelledby="recent-heading" className="mt-8">
-      <h2 id="recent-heading" className="text-md font-semibold">{t("home.recentLabel")}</h2>
-      <ul className="mt-3 flex flex-col divide-y divide-line border-y border-line">
-        {items.map((item) => {
-          const folder = locationLabel(bucket, root, item.key);
-          return (
-            <li key={item.key}>
-              <a
-                href={fileHref(root, item.key)}
-                className="flex min-h-(--cf-size-row-mobile) items-center gap-3 py-2 hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
-              >
-                <FileIcon kind={item.fileKind} className="size-6 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block truncate font-medium" title={isolate(item.name)}><bdi>{item.name}</bdi></span>
-                  <span className="block truncate text-sm text-fg-muted">{folder}</span>
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 ref={heading} id="recent-heading" tabIndex={-1} className="text-md font-semibold">{t("home.recentLabel")}</h2>
+        <Button variant="link" onClick={() => void clear()}>{t("home.recent.clear")}</Button>
+      </div>
+      <RecentList connection={connection} items={items.slice(0, HOME_RECENT)} onRemove={(key) => { heading.current?.focus(); void remove(key); }} />
+      {items.length > HOME_RECENT && (
+        <a href="#/recent" className="mt-2 inline-flex min-h-(--cf-size-touch-min) items-center font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          {t("home.recent.showAll")}
+        </a>
+      )}
     </section>
   );
 }

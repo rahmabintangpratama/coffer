@@ -5,6 +5,7 @@ export const routes = {
   home: "/",
   files: "/files",
   starred: "/starred",
+  recent: "/recent",
   trash: "/trash",
   storage: "/storage",
   settings: "/settings",

@@ -9,7 +9,7 @@ import { BottomNav } from "./BottomNav";
 import { MoreSheet } from "./MoreSheet";
 import { mainDestinations } from "./nav-items";
 import { NavRail } from "./NavRail";
-import { isActiveRoute } from "./routes";
+import { isActiveRoute, routes } from "./routes";
 import { Sidebar } from "./Sidebar";
 import { ToastHost } from "./ToastHost";
 import { useLayoutMode } from "./useCompactLayout";
@@ -30,11 +30,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const [pathname] = useLocation();
   const destination = mainDestinations.find((item) => isActiveRoute(item.to, pathname));
+  // Recent is a page of its own that no destination stands for.
+  const pageKey = destination?.labelKey ?? (isActiveRoute(routes.recent, pathname) ? "nav.recent" : undefined);
 
   // One title per screen, so a screen reader hears where it is.
   useEffect(() => {
-    document.title = destination ? `${t(destination.labelKey)} · ${t("app.name")}` : t("app.name");
-  }, [destination]);
+    document.title = pageKey ? `${t(pageKey)} · ${t("app.name")}` : t("app.name");
+  }, [pageKey]);
 
   // After a navigation, move focus to the page so keyboard and screen reader users start at the top of it.
   const firstRender = useRef(true);
@@ -88,7 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
             id="main"
             tabIndex={-1}
             // Named after the page it holds; "Files" on every page told a screen reader the wrong place.
-            aria-label={destination ? t(destination.labelKey) : t("main.label")}
+            aria-label={pageKey ? t(pageKey) : t("main.label")}
             // The transfer panel is fixed over the bottom (full width on a phone, a card at the right from 768 px); its height is kept as padding so nothing hides under it.
             className="flex-1 p-4 pb-[calc(var(--cf-space-4)+var(--cf-tray-height,0px))] outline-none @md:p-6 @md:pb-[calc(var(--cf-space-6)+var(--cf-tray-height,0px))]"
           >

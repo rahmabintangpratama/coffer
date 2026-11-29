@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
-import { closeSharedDb, DB_NAME, unsealDbForTests } from "./db";
-import { addStars, carryLibrary, clearRecent, followStars, listRecent, listStarred, RECENT_LIMIT, recordRecent, removeStars } from "./library";
+import { closeSharedDb, DB_NAME, sharedDb, unsealDbForTests } from "./db";
+import { addStars, carryLibrary, clearRecent, followStars, listRecent, listStarred, RECENT_LIMIT, recordRecent, removeRecent, removeStars, restoreRecent } from "./library";
 
 beforeEach(async () => {
   unsealDbForTests();
@@ -63,5 +63,47 @@ describe("AC-11.6 carrying Starred and Recent to an edited connection", () => {
     expect(await keys("c2")).toEqual(["docs/a.txt"]);
     expect((await listRecent("c2", "b")).map((item) => item.key)).toEqual(["docs/a.txt"]);
     expect(await keys("c1")).toEqual(["docs/a.txt", "other/b.txt"]);
+  });
+});
+
+describe("AC-81.5 to AC-81.7 clearing, removing and the cap", () => {
+  const row = (index: number) => ({ connectionId: "c1", bucket: "b", key: `f${index.toString()}`, name: `f${index.toString()}`, fileKind: "unknown" as const });
+  const when = (index: number) => new Date(Date.UTC(2026, 0, 1, 0, index));
+  const stored = async () => (await sharedDb()).count("recent");
+
+  it("keeps no more than 50 when writing", async () => {
+    for (let index = 0; index < RECENT_LIMIT + 10; index += 1) await recordRecent(row(index), when(index));
+    expect(await stored()).toBe(RECENT_LIMIT);
+  });
+
+  it("returns no more than 50 when reading, whatever was stored", async () => {
+    // Rows that did not come through recordRecent (an older build, or an edit that carried two lists together).
+    const db = await sharedDb();
+    for (let index = 0; index < RECENT_LIMIT + 10; index += 1) await db.put("recent", { ...row(index), openedAt: when(index).toISOString() });
+    const listed = await listRecent("c1", "b");
+    expect(listed).toHaveLength(RECENT_LIMIT);
+    expect(listed[0]?.key).toBe("f59");
+    expect(listed.at(-1)?.key).toBe("f10");
+  });
+
+  it("removes one entry and hands it back", async () => {
+    await recordRecent(row(1), when(1));
+    await recordRecent(row(2), when(2));
+    expect((await removeRecent("c1", "b", ["f1", "missing"])).map((item) => item.key)).toEqual(["f1"]);
+    expect((await listRecent("c1", "b")).map((item) => item.key)).toEqual(["f2"]);
+  });
+
+  it("clears one bucket and Undo puts the same entries back with their times, still within the cap", async () => {
+    await recordRecent(row(1), when(1));
+    await recordRecent(row(2), when(2));
+    await recordRecent({ ...row(3), bucket: "other" }, when(3));
+    const cleared = await clearRecent("c1", "b");
+    expect(await listRecent("c1", "b")).toEqual([]);
+    expect(await listRecent("c1", "other")).toHaveLength(1);
+    await recordRecent(row(4), when(4));
+    await restoreRecent(cleared);
+    expect((await listRecent("c1", "b")).map((item) => [item.key, item.openedAt])).toEqual([["f4", when(4).toISOString()], ["f2", when(2).toISOString()], ["f1", when(1).toISOString()]]);
+    await restoreRecent(Array.from({ length: RECENT_LIMIT + 5 }, (_, index) => ({ ...row(100 + index), openedAt: when(100 + index).toISOString() })));
+    expect(await stored()).toBe(RECENT_LIMIT);
   });
 });

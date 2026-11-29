@@ -216,7 +216,8 @@
     },
     "skip": "Skip to content",
     "newElsewhere": "Open Home or Files to add something",
-    "newReadOnly": "This key is read-only"
+    "newReadOnly": "This key is read-only",
+    "recent": "Recent files"
   },
   "ob": {
     "cors": {
@@ -612,6 +613,18 @@
     },
     "bulk": {
       "inside": "{inside, plural, one {This includes # item inside folders.} other {This includes # items inside folders.}}"
+    }
+  },
+  "home": {
+    "recent": {
+      "showAll": "Show all",
+      "clear": "Clear recent",
+      "cleared": "Recent files cleared",
+      "remove": "Remove {name} from recent files",
+      "removeTitle": "Remove from recent files",
+      "emptyTitle": "No recent files",
+      "emptyBody": "Files you open show up here.",
+      "emptyCta": "Open Files"
     }
   }
 }

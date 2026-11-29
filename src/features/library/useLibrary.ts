@@ -59,3 +59,26 @@ export function useRecordOpen(connection: ConnectionSummary) {
     [client, connection],
   );
 }
+
+export type NotifyWithUndo = (message: string, action?: { label: string; run: () => void }) => void;
+
+/** AC-81.5 and AC-81.6: remove one entry, or clear the list with an Undo. */
+export function useRecentActions(connection: ConnectionSummary, notify: NotifyWithUndo) {
+  const client = useQueryClient();
+  const bucket = connection.bucket ?? "";
+  const refresh = useCallback(() => client.invalidateQueries({ queryKey: recentKey(connection) }), [client, connection]);
+  const remove = useCallback(
+    async (key: string) => {
+      await (await library()).removeRecent(connection.id, bucket, [key]);
+      await refresh();
+    },
+    [connection.id, bucket, refresh],
+  );
+  const clear = useCallback(async () => {
+    const store = await library();
+    const cleared = await store.clearRecent(connection.id, bucket);
+    await refresh();
+    notify(t("home.recent.cleared"), { label: t("act.undo"), run: () => { void store.restoreRecent(cleared).then(refresh); } });
+  }, [connection.id, bucket, notify, refresh]);
+  return { remove, clear };
+}
