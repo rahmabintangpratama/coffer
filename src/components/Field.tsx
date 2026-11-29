@@ -140,8 +140,10 @@ export function PasswordInput({ showLabel, hideLabel, hideOn, className, ...rest
         {...(shown ? { type: "text", autoCapitalize: "off", autoCorrect: "off", spellCheck: false } : { type: "password" })}
         className={cn("pr-(--cf-size-touch-min) @md:pr-(--cf-size-control-md)", className)}
       />
-      <div className="absolute inset-y-0 right-0 flex items-center">
+      {/* Inside the field's border, so the button's hover and focus fill never cover it. */}
+      <div className="absolute inset-y-px right-px flex">
         <Button
+          className="h-full min-h-0"
           variant="ghost"
           iconOnly
           type="button"

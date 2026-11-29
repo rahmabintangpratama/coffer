@@ -250,8 +250,8 @@ test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size bu
   const show = page.getByRole("button", { name: "Show passphrase" });
   await expect(show).toHaveAttribute("aria-pressed", "false");
   const box = await show.boundingBox();
-  // 44 px on a phone; the design size, inside a 40 px field, from 768 px.
-  const least = layoutFor(testInfo) === "compact" ? 44 : 40;
+  // At least 44 px on a phone; from 768 px it fills the 40 px field inside its 1 px border.
+  const least = layoutFor(testInfo) === "compact" ? 44 : 38;
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(least);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(least);
   await field.focus();
