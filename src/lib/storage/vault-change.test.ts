@@ -320,3 +320,36 @@ describe("AC-101.5 other tabs", () => {
     expect(await records()).toBe(before);
   });
 });
+
+describe("AC-101.10 a lock that stops a change is noted for the Unlock screen", () => {
+  it("before the swap: noted until the next unlock", async () => {
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce((...args) => { vault.lock(); return encrypt(...args); });
+    expect(vault.changeWasInterrupted()).toBe(false);
+    await expect(vault.changePassphrase(OLD, NEW)).rejects.toBeInstanceOf(LockedError);
+    vi.restoreAllMocks();
+    expect(vault.changeWasInterrupted()).toBe(true);
+    await vault.unlock(OLD);
+    expect(vault.changeWasInterrupted()).toBe(false);
+  });
+
+  it("once the swap has started: not noted, the change went through", async () => {
+    const swap = connectionStore.swap.bind(connectionStore);
+    vi.spyOn(connectionStore, "swap").mockImplementationOnce((expected, next) => {
+      const run = swap(expected, next);
+      vault.lock();
+      return run;
+    });
+    await vault.changePassphrase(OLD, NEW);
+    expect(vault.changeWasInterrupted()).toBe(false);
+  });
+
+  it("a lock with no change running notes nothing, nor does a failed change", async () => {
+    vault.lock();
+    expect(vault.changeWasInterrupted()).toBe(false);
+    await vault.unlock(OLD);
+    await expect(vault.changePassphrase("not the passphrase at all", NEW)).rejects.toBeDefined();
+    vault.lock();
+    expect(vault.changeWasInterrupted()).toBe(false);
+  });
+});

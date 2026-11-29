@@ -65,6 +65,13 @@ const assertNotLocked = (started: number): void => {
   if (lockEpoch !== started) throw new LockedError();
 };
 
+/**
+ * Where a change of passphrase is (AC-101.10). A lock before the swap stops it, and that is noted, in memory only, for
+ * the Unlock screen to say until the next unlock. A lock once the swap has started lets it finish: nothing to say.
+ */
+let changing: "no" | "beforeSwap" | "swapping" = "no";
+let changeInterrupted = false;
+
 const lockListeners = new Set<() => void>();
 const unlockListeners = new Set<() => void>();
 const emit = (listeners: Set<() => void>) => {
@@ -157,6 +164,7 @@ async function adopt(key: CryptoKey, params: KdfParams, profiles: readonly Conne
   for (const [id, credentials] of opened) secrets.set(id, credentials);
   cachedKey = key;
   cachedParams = params;
+  changeInterrupted = false;
   emit(unlockListeners);
   serveWaiters();
   return readable.map(summaryOf);
@@ -280,6 +288,7 @@ async function resealAll(started: number, current: string, next: string): Promis
     rewritten.push({ ...profile, credentials: { storage: "encrypted", ...sealed } });
   }
   assertNotLocked(started);
+  changing = "swapping";
   await connectionStore.swap(profiles, rewritten);
   // The new key takes the old one's place only in a vault that is still open; changing the passphrase unlocks nothing.
   if (lockEpoch === started && cachedKey) {
@@ -357,7 +366,13 @@ export const vault = {
     if (!webLocksAvailable()) throw new LocksUnavailableError();
     if (passphraseProblem(next) !== null) throw new WeakPassphraseError();
     const started = lockEpoch;
-    await withVaultLock(() => resealAll(started, current, next));
+    changing = "beforeSwap";
+    changeInterrupted = false;
+    try {
+      await withVaultLock(() => resealAll(started, current, next));
+    } finally {
+      changing = "no";
+    }
   },
 
   /** Note which saved connection was used last, so Unlock opens the same one next time. */
@@ -396,10 +411,16 @@ export const vault = {
   /** Drop the key and every key held here, then tell listeners. Running leases are left alone (C-27). */
   lock(): void {
     lockEpoch += 1;
+    if (changing === "beforeSwap") changeInterrupted = true;
     secrets.clear();
     cachedKey = null;
     cachedParams = null;
     emit(lockListeners);
+  },
+
+  /** A lock stopped a change of passphrase before its swap, since the last unlock (AC-101.10). */
+  changeWasInterrupted(): boolean {
+    return changeInterrupted;
   },
 
   onLock(listener: () => void): () => void {

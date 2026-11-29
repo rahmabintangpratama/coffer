@@ -64,6 +64,8 @@ export function pickConnection(saved: readonly ConnectionSummary[], previousId: 
  * unlock ends; it is never stored.
  */
 export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOther, onNothingSaved, onStopTransfers, onForget }: UnlockScreenProps) {
+  // Read once: the lock that showed this screen happened before it mounted.
+  const [notChanged] = useState(() => vault.changeWasInterrupted());
   const [passphrase, setPassphrase] = useState("");
   const [working, setWorking] = useState(false);
   const [wrong, setWrong] = useState(false);
@@ -147,6 +149,7 @@ export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOth
         <StepFrame title={title}>
           <SharedOriginWarning />
           <p className="text-md text-fg-muted">{body}</p>
+          {notChanged && <p className="text-base">{t("ob.locked.notChanged")}</p>}
           {transfers > 0 && (
             <Banner tone="info" actions={<Button variant="secondary" onClick={onStopTransfers}>{t("ob.locked.stop")}</Button>}>
               {t("ob.locked.transfers", { count: transfers })}

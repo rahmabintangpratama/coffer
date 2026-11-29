@@ -277,6 +277,7 @@
     },
     "locked": {
       "stop": "Stop transfers and lock",
+      "notChanged": "Your passphrase was not changed.",
       "transfers": "{count, plural, one {# transfer is still finishing in the background.} other {# transfers are still finishing in the background.}}",
       "manual": "You locked Coffer. Your files are safe. Enter your passphrase to continue.",
       "elsewhere": "Coffer was locked in another tab. Enter your passphrase to continue.",

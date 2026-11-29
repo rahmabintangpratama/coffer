@@ -269,3 +269,41 @@ test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size bu
   await expect(field).toHaveValue(PASS);
   expect(page.url()).not.toContain("horse");
 });
+
+test("AC-101.9 and AC-101.10 a lock from another tab during a change leaves the old passphrase and says so", async ({ browser }, testInfo) => {
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  await enterApp(first, "/files", { passphrase: PASS });
+  const second = await context.newPage();
+  await second.goto("/");
+  await second.getByLabel("Passphrase", { exact: true }).fill(PASS);
+  await second.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
+  await goToRoute(second, "/settings/security");
+  await second.getByRole("button", { name: "Lock now" }).click();
+
+  await goToRoute(first, "/settings/security");
+  await first.getByRole("button", { name: "Change passphrase" }).click();
+  const dialog = first.getByRole("dialog", { name: "Change passphrase" });
+  await dialog.getByLabel("Current passphrase", { exact: true }).fill(PASS);
+  await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
+  await dialog.getByLabel("Repeat new passphrase", { exact: true }).fill(NEW);
+  // Key derivation is held back here, so the lock surely lands before the swap.
+  await first.evaluate(() => {
+    const derive = crypto.subtle.deriveKey.bind(crypto.subtle);
+    crypto.subtle.deriveKey = (async (...args: Parameters<typeof derive>) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return derive(...args);
+    }) as typeof derive;
+  });
+  await dialog.getByRole("button", { name: "Change it" }).click();
+  await second.getByRole("dialog", { name: "Lock Coffer now?" }).getByRole("button", { name: "Lock now" }).click();
+  await expect(first.getByRole("heading", { level: 1, name: "Coffer is locked" })).toBeVisible({ timeout: 10_000 });
+  await expect(first.getByText("Your passphrase was not changed.")).toBeVisible({ timeout: 10_000 });
+  expect(serious(await axeViolations(first))).toEqual([]);
+  await first.screenshot({ path: testInfo.outputPath("unlock-not-changed.png") });
+  await first.getByLabel("Passphrase", { exact: true }).fill(PASS);
+  await first.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(first.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+  await context.close();
+});

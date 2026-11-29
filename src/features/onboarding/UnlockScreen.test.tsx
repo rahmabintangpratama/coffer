@@ -188,3 +188,17 @@ describe("AC-9.9 show and hide on Unlock", () => {
     expect(screen.getByRole("button", { name: "Show passphrase" })).toHaveAttribute("aria-pressed", "false");
   });
 });
+
+describe("AC-101.10 a lock that stopped a change of passphrase", () => {
+  it("says the passphrase was not changed", () => {
+    vi.spyOn(vault, "changeWasInterrupted").mockReturnValue(true);
+    render(<UnlockScreen {...props({ reason: "auto", minutes: 5 })} />);
+    expect(screen.getByText("Your passphrase was not changed.")).toBeInTheDocument();
+  });
+
+  it("says nothing otherwise", () => {
+    vi.spyOn(vault, "changeWasInterrupted").mockReturnValue(false);
+    render(<UnlockScreen {...props({ reason: "manual" })} />);
+    expect(screen.queryByText("Your passphrase was not changed.")).toBeNull();
+  });
+});
