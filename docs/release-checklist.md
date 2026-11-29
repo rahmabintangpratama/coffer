@@ -69,6 +69,8 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 
 | Item | Tracked in |
 |---|---|
+| 0.2.1: handle `vite:preloadError`. A lazy chunk that is gone after a deployment fails without a word. Show one line, "A new version is available. Reload", with the button (not built; owner, 2026-11-30) | [ADR-012](adr/ADR-012-no-spa-fallback.md) |
+| SE-1: a different file with the same name, size and modified time can be continued into a corrupted object. The owner chooses a mitigation | [0.2.0 delta audit](security-audit-0.2.0-delta.md) section 4 |
 | SD-5: the links sign `no-store` since 0.1.2. R2 verified live for an image preview; R2 video and audio seek, Amazon S3 and the other presets are not tested | [manual-test-plan.md](manual-test-plan.md) section B, core-19 |
 | SD-7: the edit form changed in 0.1.2 (AC-3.11); check in real browsers that no password manager fills it | [delta audit](security-audit-0.1.0-delta.md) section 4 |
 | Run the onboarding keyboard and WebM video tests in Firefox, or say why not | [issue #2](https://github.com/rahmabintangpratama/coffer/issues/2) |
