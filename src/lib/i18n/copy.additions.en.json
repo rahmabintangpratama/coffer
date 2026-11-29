@@ -38,7 +38,12 @@
       "body": "Direction and zero-width characters can make a name look like another file type. Each one is shown below as ⟨U+XXXX⟩, in the order it is stored.",
       "more": "{count, plural, one {and # more name} other {and # more names}}"
     },
-    "loading": "Loading"
+    "loading": "Loading",
+    "syncLost": {
+      "title": "This tab was locked",
+      "body": "It couldn’t be kept in sync with your other tabs. Reload it to continue.",
+      "reload": "Reload"
+    }
   },
   "conn": {
     "expired": {

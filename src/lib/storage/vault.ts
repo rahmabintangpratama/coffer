@@ -66,6 +66,8 @@ let cachedParams: KdfParams | null = null;
  * window must win, so each of them checks that no lock happened since it began before it keeps a key (M10 audit).
  */
 let lockEpoch = 0;
+/** Set by `close`: this page may not hold keys again. */
+let closed = false;
 const assertNotLocked = (started: number): void => {
   if (lockEpoch !== started) throw new LockedError();
 };
@@ -307,6 +309,7 @@ async function resealAll(started: number, current: string, next: string): Promis
 export const vault = {
   /** Keep the keys for a connection (a copy). */
   put(connectionId: string, credentials: Credentials): void {
+    if (closed) return;
     secrets.set(connectionId, copy(credentials));
     serveWaiters();
   },
@@ -424,6 +427,16 @@ export const vault = {
     cachedKey = null;
     cachedParams = null;
     emit(lockListeners);
+  },
+
+  /**
+   * For a tab that cannot hear Lock and Forget from the others (AC-9.10): drop every key, end every transfer, and keep
+   * none from now on, so that nothing still under way leaves keys behind. Only a reload undoes it.
+   */
+  close(): void {
+    closed = true;
+    vault.lock();
+    vault.stopLeases({ includeWaiting: true });
   },
 
   /** Whether the connection was saved when this tab last knew (AC-45.6). A memory-only connection is not. */

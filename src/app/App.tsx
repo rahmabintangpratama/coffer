@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CopyBoundary } from "@/components/CopyBoundary";
 import { ScreenLoading } from "@/components/ScreenLoading";
 import { LoadError } from "./LoadError";
 import { routes } from "./routes";
 import { useSession } from "./session";
+import { TabSyncLost } from "./TabSyncLost";
 
 // Onboarding, the provider presets and the form are not needed once connected, so they are one lazy chunk.
 const OnboardingFlow = lazy(() => import("@/features/onboarding").then((module) => ({ default: module.OnboardingFlow })));
@@ -19,6 +20,9 @@ const ConnectedApp = lazy(() => import("./ConnectedApp"));
 
 const blank = <ScreenLoading page />;
 
+/** The module that hears Lock and Forget from the other tabs. Tried twice: one request can fail in passing. */
+const loadTabSync = () => import("@/lib/storage/tabsync").catch(() => import("@/lib/storage/tabsync"));
+
 /**
  * Unlock when keys are locked, onboarding until a connection exists (or while one is added), then the connected app.
  * Paths come from routes.ts. The lock, tab-sync and forget code loads when it is first needed.
@@ -30,11 +34,13 @@ export function App() {
   const resuming = useSession((state) => state.resuming);
   const editing = useSession((state) => state.editing);
 
+  const [deaf, setDeaf] = useState(false);
+
   // Lock and Forget in another tab reach this one (FR-9, FR-10).
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void import("@/lib/storage/tabsync").then(({ tabSync }) => {
+    void loadTabSync().then(({ tabSync }) => {
       if (cancelled) return;
       stop = tabSync().subscribe((message) => {
         void import("./lock").then(
@@ -47,9 +53,16 @@ export function App() {
           },
         );
       });
+    }, () => {
+      // A tab that cannot hear the others must not stay unlocked (AC-9.10). Without the vault's code there are no keys.
+      void import("@/lib/storage/vault").then(({ vault }) => { vault.close(); }, () => undefined);
+      setDeaf(true);
     });
     return () => { cancelled = true; stop?.(); };
   }, []);
+
+  // In place of every screen, so that nothing here can unlock or connect again before the reload.
+  if (deaf) return <TabSyncLost />;
 
   if (adding || (!connection && !locked)) {
     const session = useSession.getState();

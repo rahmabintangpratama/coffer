@@ -62,3 +62,20 @@ describe("vault (memory only)", () => {
     expect((error as Error).name).toBe("LockedError");
   });
 });
+
+describe("AC-9.10 closing the vault for the rest of the page", () => {
+  it("drops the keys, stops running and waiting transfers, and keeps none given afterwards", async () => {
+    vi.resetModules();
+    const fresh = (await import("./vault")).vault;
+    fresh.put("c1", keys);
+    const lease = fresh.lease("c1");
+    const waiting = fresh.leaseWhenUnlocked("c2");
+    fresh.close();
+    await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    expect(lease.signal.aborted).toBe(true);
+    expect(fresh.has("c1")).toBe(false);
+    // A connection test that was still under way answers after the close.
+    fresh.put("c3", keys);
+    expect(fresh.has("c3")).toBe(false);
+  });
+});
