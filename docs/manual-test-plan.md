@@ -110,7 +110,7 @@ Preview and download links ask the provider to answer with `Cache-Control: no-st
 | Provider | State | Evidence |
 |---|---|---|
 | RustFS (test fixture) | Verified | `tests/e2e/cache-control.spec.ts`: the picture and the download answer `200` with `Cache-Control: no-store`, for objects stored with `public, max-age=3600` |
-| Cloudflare R2 | Not yet verified; the owner checks it by use on the deployed site after the 0.1.2 deploy | Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject |
+| Cloudflare R2 | Verified for an image preview (owner, 0.1.2 live on the custom domain, 2026-11-29): the response carried `Cache-Control: no-store` and the picture showed. Video and audio seek not tested | Cloudflare's S3 compatibility table lists no `response-*` parameter for GetObject; the live check is the evidence |
 | Amazon S3 | Documented, not tested | The parameter is part of the S3 GetObject API |
 | Every other preset | Not tested | none |
 

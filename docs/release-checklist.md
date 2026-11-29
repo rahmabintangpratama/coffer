@@ -69,7 +69,7 @@ Also checked: repeated reloads in Safari on macOS ([manual-test-plan.md](manual-
 
 | Item | Tracked in |
 |---|---|
-| SD-5: the links sign `no-store` since 0.1.2. Verify R2 by use after the deploy; Amazon S3 and the other presets are not tested | [manual-test-plan.md](manual-test-plan.md) section B, core-19 |
+| SD-5: the links sign `no-store` since 0.1.2. R2 verified live for an image preview; R2 video and audio seek, Amazon S3 and the other presets are not tested | [manual-test-plan.md](manual-test-plan.md) section B, core-19 |
 | SD-7: the edit form changed in 0.1.2 (AC-3.11); check in real browsers that no password manager fills it | [delta audit](security-audit-0.1.0-delta.md) section 4 |
 | Run the onboarding keyboard and WebM video tests in Firefox, or say why not | [issue #2](https://github.com/rahmabintangpratama/coffer/issues/2) |
 
