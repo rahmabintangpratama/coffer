@@ -119,3 +119,32 @@ export async function loadPausedUploads(connection: ConnectionSummary, options: 
   if (cancelled.old > 0) notifyToast(t("upl.resume.abortedOld", { count: cancelled.old }));
   if (cancelled.expired > 0) notifyToast(t("upl.resume.expired", { count: cancelled.expired }));
 }
+
+/** How long Forget waits for the provider before it removes the records anyway. */
+const FORGET_WAIT_MS = 5000;
+
+/**
+ * Before Forget this device: abort, best effort and all at once, the stored uploads that these connections may act on and
+ * whose keys are open (AC-42.6, SE-9). Afterwards no record is left to do it with. A running upload holds its lock and is
+ * stopped by Forget itself. Never fails and never waits longer than `waitMs`.
+ */
+export async function abortBeforeForget(connections: readonly ConnectionSummary[], waitMs: number = FORGET_WAIT_MS): Promise<void> {
+  const work = async () => {
+    const [{ uploadStore }, { vault }] = await Promise.all([import("@/lib/storage/uploads"), import("@/lib/storage/vault")]);
+    const open = connections.filter((connection) => canWrite(connection) && vault.has(connection.id));
+    if (open.length === 0) return;
+    const [records, stored] = await Promise.all([uploadStore.list(), vault.saved()]);
+    if (records.length === 0) return;
+    const saved = new Set(stored.map((entry) => entry.id));
+    const { abortStoredUploads } = await import("@/lib/s3");
+    await Promise.allSettled(
+      records.map(async (record) => {
+        const owner = open.find((connection) => belongsTo(record, connection, saved));
+        if (owner) await tryUploadLock(record.id, () => abortStoredUploads(owner, [record]));
+      }),
+    );
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work().catch(() => undefined), new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
+  clearTimeout(timer);
+}

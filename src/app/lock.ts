@@ -61,6 +61,10 @@ export function stopTransfersAndLock(): void {
  * told first, so they close their database handles and reload; the delete then completes by itself.
  */
 export async function forgetThisDevice(): Promise<void> {
+  const { connection, saved } = useSession.getState();
+  const known = connection && !saved.some((entry) => entry.id === connection.id) ? [connection, ...saved] : saved;
+  // While this tab still has keys: once the records are gone nothing can end those uploads (AC-42.6).
+  await import("./paused-uploads").then((module) => module.abortBeforeForget(known)).catch(() => undefined);
   tabSync().post({ type: "forget" });
   await forgetDevice();
   queryClient.clear();

@@ -8,6 +8,9 @@ import { vault } from "@/lib/storage/vault";
 const posted: unknown[] = [];
 vi.mock("@/lib/storage/tabsync", () => ({ tabSync: () => ({ post: (message: unknown) => { posted.push(message); }, subscribe: () => () => undefined }) }));
 
+const abortStored = vi.fn<(connection: { id: string }, records: { uploadId: string }[]) => Promise<{ aborted: number; failed: number }>>();
+vi.mock("@/lib/s3", () => ({ abortStoredUploads: (connection: { id: string }, records: { uploadId: string }[]) => abortStored(connection, records) }));
+
 const storage = new Map<string, string>();
 const saved1 = { id: "c1", name: "n", providerId: "custom", fields: {}, endpoint: "http://x", region: "r", addressingStyle: "path" as const, access: "readWrite" as const, createdAt: "2026-01-01T00:00:00Z" };
 
@@ -195,6 +198,46 @@ describe("a message from another tab", () => {
     await vi.waitFor(() => { expect(reload).toHaveBeenCalled(); });
     expect(release).toHaveBeenCalled();
     expect(window.location.hash).toBe("");
+  });
+});
+
+describe("AC-42.6 SE-9 Forget this device and the paused uploads", () => {
+  const stored = (id: string, over: Record<string, unknown> = {}) => ({ id, connectionId: "c1", endpoint: "http://x", bucket: "", key: `${id}.bin`, uploadId: `up-${id}`, partSize: 8, size: 20, parts: [], startedAt: new Date().toISOString(), file: { name: `${id}.bin`, lastModified: 1 }, saved: true as const, ...over });
+
+  async function keep(...ids: Parameters<typeof stored>[]) {
+    const { uploadStore } = await import("@/lib/storage/uploads");
+    for (const args of ids) await uploadStore.put(stored(...args));
+  }
+
+  beforeEach(() => { abortStored.mockReset().mockResolvedValue({ aborted: 1, failed: 0 }); });
+
+  it("aborts at the provider those it has keys for, before it removes anything", async () => {
+    const { lock, useSession } = await modules();
+    useSession.setState({ connection: saved1, saved: [saved1], locked: null });
+    vault.put("c1", { accessKeyId: "AK", secretAccessKey: "SK" });
+    await keep(["a"], ["elsewhere", { endpoint: "http://other", connectionId: "zz" }]);
+    const order: string[] = [];
+    abortStored.mockImplementation(() => { order.push("abort"); return Promise.resolve({ aborted: 1, failed: 0 }); });
+    vi.spyOn(forget, "forgetDevice").mockImplementation(() => { order.push("forget"); return Promise.resolve(); });
+    await lock.forgetThisDevice();
+    expect(order).toEqual(["abort", "forget"]);
+    expect(abortStored.mock.calls.map(([, records]) => records.map((record) => record.uploadId))).toEqual([["up-a"]]);
+  });
+
+  it("goes on when an abort does not answer", async () => {
+    const { abortBeforeForget } = await import("./paused-uploads");
+    vault.put("c1", { accessKeyId: "AK", secretAccessKey: "SK" });
+    await keep(["b"]);
+    abortStored.mockImplementation(() => new Promise(() => undefined));
+    await expect(abortBeforeForget([saved1], 20)).resolves.toBeUndefined();
+    expect(abortStored).toHaveBeenCalled();
+  });
+
+  it("tries nothing for a connection whose keys are locked", async () => {
+    const { abortBeforeForget } = await import("./paused-uploads");
+    await keep(["c"]);
+    await abortBeforeForget([saved1], 20);
+    expect(abortStored).not.toHaveBeenCalled();
   });
 });
 
