@@ -131,16 +131,18 @@ describe("AC-100.1 Behavior", () => {
 });
 
 describe("AC-100.3 About", () => {
-  it("shows the version, one source link, the license and the fonts, and nothing else", async () => {
+  it("shows the version, the statement, the license and the fonts, and no link (C-76)", async () => {
     const { container } = renderSettings("rail", "#/settings/about");
     expect(screen.getByText(`Coffer ${__APP_VERSION__}`)).toBeInTheDocument();
     for (const gone of [window.location.origin, "App origin", "Source code"]) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText(/Free and open source/)).toBeInTheDocument();
     expect(await screen.findByText(/Permission is hereby granted, free of charge/)).toBeInTheDocument();
     expect(screen.getByText(/^MIT License/)).toBeInTheDocument();
-    // M11: closed behind View license, with a link to the source.
+    // M11: closed behind View license.
     expect(screen.getByText(/^MIT License/).closest("details")).not.toHaveAttribute("open");
-    expect(screen.getByRole("link", { name: "github.com/rahmabintangpratama/coffer" })).toHaveAttribute("href", "https://github.com/rahmabintangpratama/coffer");
+    const about = screen.getByRole("heading", { level: 2, name: "About" }).closest("section");
+    expect(about?.querySelector("a, [href]")).toBeNull();
+    expect(about?.textContent).not.toMatch(/github|https?:/i);
     expect(screen.getByText(/IBM Plex Sans and Mono, licensed under the SIL Open Font License/)).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });

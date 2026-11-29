@@ -162,15 +162,24 @@ test.describe("the settings do what they say", () => {
 });
 
 test.describe("About (AC-100.3)", () => {
-  test("shows the version, one source link, the MIT text and the IBM Plex credit, and nothing else", async ({ page, baseURL }) => {
+  test("shows the version, the statement, the license and the IBM Plex credit, and no link or address", async ({ page, baseURL }) => {
     await enterApp(page, "/settings/about");
     const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
-    await expect(page.getByText(`Coffer ${version}`, { exact: true })).toBeVisible();
+    const about = page.locator('[data-component="AboutSettings"]');
+    const versionLine = about.getByText(`Coffer ${version}`, { exact: true });
+    const statement = about.getByText("Free and open source. Runs entirely in your browser.", { exact: true });
+    await expect(versionLine).toBeVisible();
+    await expect(statement).toBeVisible();
+    // C-76: nothing on the page points anywhere: no link, and no repository or app address in its text.
+    await expect(about.getByRole("link")).toHaveCount(0);
+    await expect(about.locator("a, [href]")).toHaveCount(0);
+    expect(await about.innerText()).not.toMatch(/github|https?:/i);
     for (const gone of [new URL(baseURL ?? "").origin, "App origin", "Source code"]) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
-    // M11: a link to the source, and the license text closed until asked for.
-    const source = page.getByRole("link", { name: "github.com/rahmabintangpratama/coffer" });
-    await expect(source).toHaveAttribute("href", "https://github.com/rahmabintangpratama/coffer");
-    await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    // Where the link was there is no hole: the statement follows the version at the section's own spacing.
+    const spacing = await about.evaluate((section) => Number.parseFloat(getComputedStyle(section).rowGap));
+    const [above, below] = [await versionLine.boundingBox(), await statement.boundingBox()];
+    expect(Math.round((below?.y ?? 0) - ((above?.y ?? 0) + (above?.height ?? 0)))).toBe(spacing);
+    // The license text stays closed until asked for.
     await expect(page.getByText(/Permission is hereby granted, free of charge/)).toBeHidden();
     await page.getByText("View license (MIT)").click();
     await expect(page.getByText(/Permission is hereby granted, free of charge/)).toBeVisible();

@@ -4,6 +4,10 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Removed
+
+- The link to the source repository on About.
+
 ## [0.1.2] - 2026-11-29
 
 Showing what you type, and tighter handling of what the browser keeps.

@@ -7,7 +7,7 @@ export function appVersion(): string {
   return (JSON.parse(readFileSync(file, "utf8")) as { version: string }).version;
 }
 
-/** The source repository in package.json, for the link on About (M11). Only an https URL is used. */
+/** The source repository in package.json, for the guide link of the shared-origin warning (AC-1.4). Only an https URL is used. */
 export function sourceUrl(): string {
   const file = fileURLToPath(new URL("../../package.json", import.meta.url));
   const { repository } = JSON.parse(readFileSync(file, "utf8")) as { repository?: { url?: string } | string };
