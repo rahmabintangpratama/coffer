@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UploadRecord } from "@/lib/storage/db";
 import { discardPaused, resumePaused } from "./paused";
-import { cancelTransfer, dismissTransfer } from "./queue";
+import { cancelTransfer, dismissTransfer, retryTransfer } from "./queue";
 import { type PausedUpload, useTransfers } from "./store";
 
 // AC-42.2 to AC-42.6, D-55: continuing and discarding a paused upload, from the row to the orchestrator.
@@ -100,6 +100,34 @@ describe("Choose file", () => {
     await resumePaused(row, file());
     expect(state().transfers[0]?.status).toBe("waiting");
     expect(resume).not.toHaveBeenCalled();
+  });
+});
+
+describe("AC-42.6 SE-5 an upload finished or discarded elsewhere while this tab held its file", () => {
+  it("is not uploaded again; its row leaves", async () => {
+    resume.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "network" }));
+    await resumePaused(row, file());
+    await settled();
+    records.clear();
+    retryTransfer("u1");
+    await vi.waitFor(() => { expect(state().transfers).toEqual([]); });
+    expect(upload).not.toHaveBeenCalled();
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-42.5 an upload that this tab started again is still uploaded by Try again", async () => {
+    resume.mockImplementationOnce((options) => {
+      (options as { onRestart?: () => void }).onRestart?.();
+      records.clear();
+      return Promise.reject(Object.assign(new Error("x"), { code: "network" }));
+    });
+    await resumePaused(row, file());
+    await settled();
+    expect(state().transfers[0]).toMatchObject({ status: "failed", restarted: true });
+    retryTransfer("u1");
+    await settled();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(state().transfers[0]).toMatchObject({ status: "done" });
   });
 });
 

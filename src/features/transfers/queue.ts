@@ -61,6 +61,9 @@ async function run(id: string, job: Job): Promise<void> {
   const store = useTransfers.getState();
   const controller = new AbortController();
   job.controller = controller;
+  const continuing = job.resume !== undefined;
+  /** Set inside the lock: the stored upload was ended elsewhere, so there is nothing to do. */
+  const outcome: { goneElsewhere: boolean } = { goneElsewhere: false };
   // A continued upload keeps showing what the provider already has until the orchestrator says otherwise.
   store.patch(id, job.resume ? { status: "running" } : { status: "running", bytesDone: 0 });
   try {
@@ -93,19 +96,27 @@ async function run(id: string, job: Job): Promise<void> {
         // Never waited for: another tab that holds the lock is running this very upload (AC-42.6).
         const continued = await tryUploadLock(id, async () => {
           const record = await uploadStore.get(id);
-          // The record has gone since the file was chosen: what is left to do is to upload the file.
-          if (!record) return s3.uploadObject(options);
-          if ((await s3.resumeUpload({ ...options, record })) === "restarted") useTransfers.getState().patch(id, { restarted: true });
+          // Finished or discarded elsewhere since the file was chosen: uploading it now would undo that (SE-5).
+          if (!record) {
+            outcome.goneElsewhere = true;
+            return;
+          }
+          const onRestart = () => {
+            job.resume = undefined;
+            useTransfers.getState().patch(id, { restarted: true });
+          };
+          if ((await s3.resumeUpload({ ...options, record, onRestart })) === "restarted") useTransfers.getState().patch(id, { restarted: true });
         });
         if (!continued.ran) throw Object.assign(new Error("running elsewhere"), { code: "busy" });
       } finally {
         lease.signal.removeEventListener("abort", stop);
       }
     });
-    useTransfers.getState().patch(id, { status: "done", bytesDone: job.file.size });
     jobs.delete(id);
-    finishBatch(job.batch, true);
-    if (job.resume) onContinued(job.connection);
+    if (outcome.goneElsewhere) useTransfers.getState().remove(id);
+    else useTransfers.getState().patch(id, { status: "done", bytesDone: job.file.size });
+    finishBatch(job.batch, !outcome.goneElsewhere);
+    if (continuing) onContinued(job.connection);
   } catch (error) {
     if (error instanceof LockedError) {
       // Locked between the check and the lease: wait for the unlock like any queued upload.

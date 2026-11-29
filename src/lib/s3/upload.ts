@@ -297,7 +297,7 @@ const bare = (etag: string): string => etag.replace(/^"|"$/g, "");
  * origin. If the provider no longer has the upload, the file is uploaded from the start (`"restarted"`). A failure keeps the
  * upload and its record, so that it can be continued; a cancel aborts both.
  */
-export async function resumeUpload(options: UploadOptions & { record: UploadRecord }): Promise<"resumed" | "restarted"> {
+export async function resumeUpload(options: UploadOptions & { record: UploadRecord; onRestart?: () => void }): Promise<"resumed" | "restarted"> {
   const { client, body, store, signal, record } = options;
   if (!sameFile(record, body)) throw new DifferentFileError();
   const { bucket, key, uploadId, partSize } = record;
@@ -335,6 +335,8 @@ export async function resumeUpload(options: UploadOptions & { record: UploadReco
   await abortUpload(client, record);
   await store.delete(record.id);
   options.onProgress?.(0);
+  // Said before the new upload starts: from here on this is a first upload, whose record the caller must not look for.
+  options.onRestart?.();
   await uploadObject(target);
   return "restarted";
 }
