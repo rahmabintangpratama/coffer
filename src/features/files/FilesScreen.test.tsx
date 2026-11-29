@@ -5,7 +5,7 @@ import { axe } from "jest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutContext } from "@/components/layout";
 import { AppError } from "@/lib/s3/errors";
-import { bucketChanged, clearInventory, LISTING_TTL_MS, noteCount, scopeOf } from "@/lib/s3/inventory";
+import { bucketChanged, changesTo, clearInventory, keepListing, LISTING_TTL_MS, noteCount, scopeOf } from "@/lib/s3/inventory";
 import type { ListPage } from "@/lib/s3/list";
 import type { ConnectionSummary } from "@/lib/types";
 import FilesAppBar from "./AppBarContent";
@@ -16,12 +16,14 @@ import { useSelection } from "./selection";
 const listPage = vi.fn<(client: unknown, options: { prefix: string; token?: string }) => Promise<ListPage>>();
 vi.mock("./client", () => ({ getClient: () => Promise.resolve({}) }));
 const head = vi.fn<(...args: unknown[]) => Promise<{ contentType: string }>>();
+const prefetch = vi.fn<(...args: unknown[]) => Promise<boolean>>(() => Promise.resolve(false));
 /** The keys a bucket search reads; each call is one full scan. */
 const scans = vi.fn<(signal: AbortSignal) => AsyncGenerator<{ key: string; size: number; etag: string }[]>>();
 vi.mock("@/lib/s3", () => ({
   listPage: (client: unknown, options: { prefix: string; token?: string }) => listPage(client, options),
   clientFor: () => ({}),
   listUnder: (_client: unknown, options: { signal: AbortSignal }) => scans(options.signal),
+  prefetchListing: (...args: unknown[]) => prefetch(...args),
   headObject: (...args: unknown[]) => head(...args),
   presignDownload: vi.fn(),
 }));
@@ -63,6 +65,7 @@ afterEach(() => {
   listPage.mockReset();
   scans.mockReset();
   head.mockReset();
+  prefetch.mockClear();
   clearInventory();
   useSelection.getState().clear();
 });
@@ -496,6 +499,45 @@ describe("FR-23 search scope", () => {
     head.mockResolvedValueOnce({ contentType: "" });
     await userEvent.click(screen.getByRole("row", { name: /report\.txt/ }));
     await waitFor(() => { expect(window.location.hash).toContain("preview=docs%2Freport.txt"); });
+  });
+
+  const readsAhead = () => prefetch.mock.calls.length;
+  it("AC-23.15 focusing the field reads ahead for a bucket known to be small, again after a change but never by itself", async () => {
+    // A flat root listed to its end is a counted bucket.
+    listPage.mockResolvedValue(page(["top.txt"]));
+    renderScreen();
+    await screen.findByRole("row", { name: /top\.txt/ });
+    expect(readsAhead()).toBe(0);
+    const pill = screen.getByRole("searchbox");
+    await userEvent.click(pill);
+    await waitFor(() => { expect(readsAhead()).toBe(1); });
+    // Coffer changed the bucket: nothing is read until the field is focused again.
+    bucketChanged("photos");
+    await userEvent.type(pill, "to");
+    await rest();
+    expect(readsAhead()).toBe(1);
+    await userEvent.tab();
+    await userEvent.click(pill);
+    await waitFor(() => { expect(readsAhead()).toBe(2); });
+  });
+
+  for (const [name, setUp] of [["unknown", () => undefined], ["5,000 or more", () => { noteCount(scopeOf(connection), 5000); }]] as const) {
+    it(`AC-23.15 focusing the field reads nothing while the count is ${name}`, async () => {
+      setUp();
+      await userEvent.click(await open());
+      await rest();
+      expect(readsAhead()).toBe(0);
+    });
+  }
+
+  it("AC-23.15 focusing the field reads nothing while the listing is cached", async () => {
+    bucketHolds("docs/report.txt");
+    noteCount(scopeOf(connection), 1);
+    const pill = await open();
+    keepListing(scopeOf(connection), "photos", { objects: [object("docs/report.txt")], capped: false }, changesTo("photos"));
+    await userEvent.click(pill);
+    await rest();
+    expect(readsAhead()).toBe(0);
   });
 
   it("AC-23.9 the next search reuses the listing until Coffer changes the bucket", async () => {

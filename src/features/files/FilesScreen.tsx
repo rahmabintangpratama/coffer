@@ -140,6 +140,23 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
     setSubmitsHandled(searchSubmits);
     searchEverywhere();
   }
+  // Focusing the field reads a bucket known to be small ahead, when its listing is not cached: never by itself after a
+  // change, so a listing is read only when a search is about to happen (AC-23.15).
+  const pillFocus = useFilesChrome((state) => state.pillFocus);
+  const focusSeen = useRef(pillFocus);
+  const [, setReadAhead] = useState(0);
+  useEffect(() => {
+    if (focusSeen.current === pillFocus) return;
+    focusSeen.current = pillFocus;
+    const count = knownCount(scope);
+    if (count === undefined || count >= AUTO_SEARCH_BELOW || cachedListing(scope) !== undefined) return;
+    void (async () => {
+      const { prefetchListing } = await import("@/lib/s3");
+      // Drawn again, so results that can now be answered from memory show.
+      if (await prefetchListing(await getClient(connection), connection, new AbortController().signal)) setReadAhead((read) => read + 1);
+      // A convenience: code that does not load, or locked keys, leave the search to Enter.
+    })().catch(() => undefined);
+  }, [pillFocus, scope, connection]);
   // A bucket with no folders, listed to the end, has been counted.
   const flat = relative === "" && listing.mode === "complete" && listing.items.every((item) => item.kind === "file");
   const flatCount = listing.items.length;

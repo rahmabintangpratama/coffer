@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Route, Router, Switch } from "wouter";
 import { InterruptedBanner, loadInterrupted } from "@/features/operations";
 import { configureTransfers } from "@/features/transfers";
+import { scopeOf } from "@/lib/s3/inventory";
 import type { ConnectionSummary } from "@/lib/types";
 import { abortInterruptedUploads } from "./abortOnLoad";
 import { notifyToast, useToasts } from "./toast";
@@ -61,11 +62,16 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
     void loadInterrupted(connection).catch(() => undefined);
   }, [connection]);
   const push = useToasts((state) => state.push);
-  // A small bucket's listing is read ahead, once the first screen has had its turn, so the first search is instant (AC-23.15).
+  // Opening a connection starts its prefetch budget. A bucket already known to be small this session is read ahead once
+  // the first screen has had its turn; one not counted yet waits for the search field (AC-23.15).
   useEffect(() => {
     const abort = new AbortController();
-    const start = () => void import("@/lib/s3").then(({ clientFor, prefetchListing }) => prefetchListing(clientFor(connection), connection, abort.signal)).catch(() => undefined);
-    const timer = setTimeout(start, PREFETCH_DELAY_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void import("@/lib/s3").then(({ clientFor, connectionOpened, prefetchListing }) => {
+      if (abort.signal.aborted) return;
+      connectionOpened(scopeOf(connection));
+      timer = setTimeout(() => void prefetchListing(clientFor(connection), connection, abort.signal), PREFETCH_DELAY_MS);
+    }).catch(() => undefined);
     return () => { clearTimeout(timer); abort.abort(); };
   }, [connection]);
   // Auto-lock watches for input while the saved connections are open (FR-9).

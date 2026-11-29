@@ -37,7 +37,7 @@ const HINT_ID = "coffer-search-hint";
 export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; trailing?: ReactNode }) {
   const layout = useLayout();
   const compact = layout === "compact";
-  const { searchPlaceholder, searchHint, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, searchFocusHandled, searchFocused, submitSearch } = useFilesChrome();
+  const { searchPlaceholder, searchHint, pillFocused, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, searchFocusHandled, searchFocused, submitSearch } = useFilesChrome();
   // `/` and Ctrl/Cmd+K ask for the pill; it may only now be back on screen after the selection was cleared.
   const clear = useSelection((state) => state.clear);
   const selecting = selectedCount > 0;
@@ -88,7 +88,7 @@ export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; tr
           />
         ) : (
           <>
-            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} describedBy={hinting ? HINT_ID : undefined} onFocusChange={setFocused} />
+            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} describedBy={hinting ? HINT_ID : undefined} onFocusChange={(next) => { setFocused(next); if (next) pillFocused(); }} />
             {!compact && badge}
             {trailing}
           </>

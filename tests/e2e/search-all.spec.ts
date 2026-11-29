@@ -6,7 +6,7 @@ import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
 import { axeViolations, enterApp, enterReadOnlyApp, goToRoute, layoutFor } from "./helpers";
 
-// AC-23.6 to AC-23.15: the pill filters this folder; a small bucket's listing is read ahead and searched as the person types.
+// AC-23.6 to AC-23.15: the pill filters this folder; Enter searches all of the bucket, and a small bucket then answers as the person types.
 const s3 = createClient(admin);
 test.afterAll(() => { s3.destroy(); });
 const PASS = "correct horse battery staple";
@@ -20,14 +20,6 @@ const menuEntry = (page: Page, compact: boolean, name: RegExp | string) =>
   compact ? page.getByRole("dialog").getByRole("button", { name }) : page.getByRole("menuitem", { name });
 
 const isFullListing = (url: URL) => url.searchParams.get("list-type") === "2" && url.searchParams.get("max-keys") === "1000" && !url.searchParams.has("delimiter");
-
-/** Connects to the bucket and waits for its listing to have been read ahead (AC-23.15). */
-async function enterPrefetched(page: Page, bucket: string): Promise<void> {
-  const ahead = page.waitForResponse((response) => response.request().method() === "GET" && isFullListing(new URL(response.url())), { timeout: 30_000 });
-  await enterApp(page, "/files", { bucket, passphrase: PASS });
-  await (await ahead).finished();
-  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
-}
 
 /** The full-listing requests made from now on: the prefetch and a bucket search are the only things here that list a page of 1,000 without a delimiter. */
 function countScans(page: Page): () => number {
@@ -48,14 +40,20 @@ async function seeded(extra: readonly string[] = []): Promise<string> {
   return bucket;
 }
 
-test("AC-23.8 and AC-23.15 a small bucket is read ahead, so typing finds matches in every folder with no request", async ({ page }) => {
+test("AC-23.7 and AC-23.8 typing reads nothing; after Enter a small bucket answers every key press from memory", async ({ page }) => {
   const bucket = await seeded();
-  await enterPrefetched(page, bucket);
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
   const scans = countScans(page);
   const pill = topPill(page, bucket);
+  // The bucket has folders, so its size is not known yet: neither focus nor typing lists it.
   await pill.fill("pdf");
+  await expect(page.getByText(`Only names at the top of ${bucket} were searched, not the folders inside it.`, { exact: false })).toBeVisible();
+  expect(scans()).toBe(0);
+
+  await pill.press("Enter");
   const results = page.locator('[data-component="BucketSearch"]');
-  await expect(results.getByRole("status")).toContainText(`Searched all 5 names in ${bucket}.`);
+  await expect(results.getByRole("status")).toContainText(`Searched all 5 names in ${bucket}.`, { timeout: 15_000 });
   await expect(results.getByRole("status")).toContainText("2 matches");
   await expect(resultRows(page)).toHaveCount(2); // the trash copy is left out
   await expect(resultRows(page).filter({ hasText: "summary.PDF" }).getByRole("link", { name: `In ${bucket}/docs/deep` })).toBeVisible();
@@ -64,11 +62,11 @@ test("AC-23.8 and AC-23.15 a small bucket is read ahead, so typing finds matches
   expect(await axeViolations(page)).toEqual([]);
   await pill.fill("summ");
   await expect(resultRows(page)).toHaveCount(1);
-  expect(scans()).toBe(0);
+  expect(scans()).toBe(1);
 
   // AC-23.13: Refresh reads it again.
   await results.getByRole("button", { name: "Refresh results" }).click();
-  await expect.poll(scans).toBe(1);
+  await expect.poll(scans).toBe(2);
 
   // The location opens the folder.
   await resultRows(page).getByRole("link", { name: `In ${bucket}/docs/deep` }).click();
@@ -76,10 +74,28 @@ test("AC-23.8 and AC-23.15 a small bucket is read ahead, so typing finds matches
   await expect(page.getByRole("searchbox", { name: /^Search in deep/ })).toHaveValue("");
 });
 
+test("AC-23.15 a bucket counted as small is read when the field takes focus, so typing answers at once", async ({ page }) => {
+  // No folders: the first listing counts the whole bucket.
+  const bucket = await createBucket(s3, "e2e-search-flat");
+  await allowOrigin(s3, bucket);
+  for (const key of ["top.txt", "two.txt", "other.md"]) await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: "x" }));
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "other.md" })).toBeVisible({ timeout: 15_000 });
+  const scans = countScans(page);
+  const pill = topPill(page, bucket);
+  await pill.focus();
+  await expect.poll(scans, { timeout: 15_000 }).toBe(1);
+  await pill.fill("tw");
+  await expect(resultRows(page)).toHaveCount(1);
+  expect(scans()).toBe(1);
+});
+
 test("AC-23.14 a result that is gone from the bucket leaves the list with a notice", async ({ page }, testInfo) => {
   const bucket = await seeded(["docs/gone.txt", "docs/gone-not.txt"]);
-  await enterPrefetched(page, bucket);
+  await enterApp(page, "/files", { bucket, passphrase: PASS });
+  await expect(rows(page).filter({ hasText: "top.txt" })).toBeVisible({ timeout: 15_000 });
   await topPill(page, bucket).fill("gone");
+  await topPill(page, bucket).press("Enter");
   await expect(resultRows(page)).toHaveCount(2);
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: "docs/gone.txt" }));
   // The provider answers 404 for it, which the browser logs.

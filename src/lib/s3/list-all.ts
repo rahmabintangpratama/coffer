@@ -25,13 +25,14 @@ export class TooManyPagesError extends Error {
  * (the journal cursor). Keys are requested URL-encoded and decoded here; a provider
  * that rejects the parameter is retried once without it.
  */
-export async function* listUnder(client: S3Client, options: { bucket: string; prefix: string; startAfter?: string | undefined; signal?: AbortSignal | undefined; /** Stop with TooManyPagesError instead of asking for one page more than this. */ maxPages?: number }): AsyncGenerator<ObjectInfo[]> {
+export async function* listUnder(client: S3Client, options: { bucket: string; prefix: string; startAfter?: string | undefined; signal?: AbortSignal | undefined; /** Stop with TooManyPagesError instead of asking for one page more than this. */ maxPages?: number; /** Called before each request is sent. */ onRequest?: () => void }): AsyncGenerator<ObjectInfo[]> {
   let token: string | undefined;
   let pages = 0;
   let encode = true;
   for (;;) {
-    const send = (useEncoding: boolean) =>
-      client.send(
+    const send = (useEncoding: boolean) => {
+      options.onRequest?.();
+      return client.send(
         new ListObjectsV2Command({
           Bucket: options.bucket,
           Prefix: options.prefix,
@@ -41,6 +42,7 @@ export async function* listUnder(client: S3Client, options: { bucket: string; pr
         }),
         options.signal ? { abortSignal: options.signal } : undefined,
       );
+    };
     let response;
     try {
       response = await send(encode);
