@@ -4,7 +4,7 @@ import { expect, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
-import { axeViolations, enterApp, fillCustomForm, goToRoute, layoutFor } from "./helpers";
+import { axeViolations, enterApp, fillCustomForm, goToRoute, layoutFor, tabKey } from "./helpers";
 
 // M13, the 0.1.1 polish: the navigation top, quieter pages, Recent, loading states and Change passphrase.
 const s3 = createClient(admin);
@@ -274,7 +274,7 @@ test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size bu
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(least);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(least);
   await field.focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(show).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(field).toHaveAttribute("type", "text");

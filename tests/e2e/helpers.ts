@@ -7,6 +7,16 @@ import { E2E_BUCKET } from "./fixture";
 
 export type Layout = "compact" | "rail" | "sidebar";
 
+/**
+ * The key that moves to the next control. WebKit on macOS (Safari's own behaviour) leaves buttons out of the plain Tab order
+ * unless "Press Tab to highlight each item" is on; Option+Tab is the same walk with buttons. On Linux, where CI runs, and in
+ * the other engines, Tab already visits them.
+ */
+export const tabKey = (page: Page, backwards = false): string => {
+  const alt = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+  return `${alt ? "Alt+" : ""}${backwards ? "Shift+" : ""}Tab`;
+};
+
 /** The design breakpoints: compact below 768, rail 768 to 1023, sidebar from 1024. */
 export function layoutFor(testInfo: TestInfo): Layout {
   const width = testInfo.project.use.viewport?.width ?? 0;

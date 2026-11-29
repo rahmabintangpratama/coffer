@@ -3,7 +3,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { enterApp, layoutFor } from "./helpers";
+import { enterApp, layoutFor, tabKey } from "./helpers";
 import { expect, test } from "./test";
 import { scratchPrefix } from "./scratch";
 
@@ -24,16 +24,6 @@ const isFocused = (locator: Locator) => locator.evaluate((element) => element ==
 async function put(key: string, body = "x"): Promise<void> {
   await s3.send(new PutObjectCommand({ Bucket: E2E_BUCKET, Key: key, Body: body }));
 }
-
-/**
- * The key that moves to the next control. WebKit on macOS (Safari's own behaviour) leaves buttons out of the plain Tab order
- * unless "Press Tab to highlight each item" is on; Option+Tab is the same walk with buttons. On Linux, where CI runs, and in
- * the other engines, Tab already visits them.
- */
-const tabKey = (page: Page, backwards = false): string => {
-  const alt = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
-  return `${alt ? "Alt+" : ""}${backwards ? "Shift+" : ""}Tab`;
-};
 
 /** Press Tab until the element has focus. Fails if it is not reached, which is a keyboard path that does not exist. */
 async function tabTo(page: Page, target: Locator, steps = 120): Promise<void> {
