@@ -120,7 +120,7 @@ const placeholderRoom = (page: Page) =>
   });
 
 for (const access of ["read and write", "read-only"] as const) {
-  test(`AC-23.11 the ${access} placeholder fits the pill and the Enter hint shows under the focused field`, async ({ page }) => {
+  test(`AC-23.11 the ${access} placeholder fits the pill, and the Enter hint has its own line that leaves the filter chips free`, async ({ page }) => {
     const bucket = await seeded(["docs/inner.txt"]);
     if (access === "read-only") await enterReadOnlyApp(page, "/files/docs", bucket);
     else {
@@ -134,13 +134,21 @@ for (const access of ["read and write", "read-only"] as const) {
     expect(await placeholderRoom(page)).toBeGreaterThanOrEqual(0);
     const hint = page.getByText(`Press Enter for all of ${bucket}`, { exact: true });
     await expect(hint).toHaveCount(0);
+    const chip = page.getByRole("button", { name: "Type", exact: true });
+    const before = await chip.boundingBox();
     await pill.focus();
     await expect(hint).toBeVisible();
-    // Under the field, inside the screen.
-    const [field, shown, width] = [await pill.boundingBox(), await hint.boundingBox(), page.viewportSize()?.width ?? 0];
-    expect((shown?.y ?? 0) >= (field?.y ?? 0) + (field?.height ?? 0)).toBe(true);
-    expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(width);
-    await pill.blur();
+    // Below the field and above the chips, covering neither; the chips do not move when it appears.
+    const [field, line, chips] = [await pill.boundingBox(), await hint.boundingBox(), await chip.boundingBox()];
+    expect((line?.y ?? 0) >= (field?.y ?? 0) + (field?.height ?? 0)).toBe(true);
+    expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual(chips?.y ?? 0);
+    expect((line?.x ?? 0) + (line?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(chips?.y).toBe(before?.y);
+    // With the field focused, a chip takes the click.
+    await expect(pill).toBeFocused();
+    await chip.click();
+    await expect(page.getByRole("menu").or(page.getByRole("dialog")).filter({ hasText: "Folder" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(hint).toHaveCount(0);
   });
 }

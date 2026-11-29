@@ -52,6 +52,7 @@ export function AppBar() {
   const filesFallback = (
     <div data-component="FilesAppBarLoading" className="flex flex-col">
       {plain}
+      <div aria-hidden="true" className="-mt-2 h-5" />
       <div aria-hidden="true" className="py-1">
         <div className="h-(--cf-size-chip-height)" />
       </div>

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { FilterChips, type ChipSpec } from "@/components/FilterChips";
 import { useLayout } from "@/components/layout";
 import { SEARCH_PILL_ID, SearchPill } from "@/components/SearchPill";
@@ -25,10 +25,13 @@ const modifiedLabel: Record<ModifiedFilter, CopyKey> = {
   year: "filter.modifiedOption.year",
 };
 
+const HINT_ID = "coffer-search-hint";
+
 /**
  * The app bar on the Files route (FR-22, FR-23, FR-30). Below 768 px the search
  * pill is the app bar: the pill and the connection avatar on one row. The mark is
- * in the navigation. Filter chips sit under it. While items are selected the selection
+ * in the navigation. Under it a line of its own, kept at its height, says what Enter
+ * does while the field has focus; the filter chips follow. While items are selected the selection
  * bar takes the whole bar; the chips row keeps its height so the list does not move.
  */
 export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; trailing?: ReactNode }) {
@@ -38,6 +41,8 @@ export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; tr
   // `/` and Ctrl/Cmd+K ask for the pill; it may only now be back on screen after the selection was cleared.
   const clear = useSelection((state) => state.clear);
   const selecting = selectedCount > 0;
+  const [focused, setFocused] = useState(false);
+  const hinting = focused && !selecting && searchHint !== "";
   useEffect(() => {
     if (selecting || searchFocusHandled === searchFocusRequest) return;
     searchFocused();
@@ -83,11 +88,15 @@ export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; tr
           />
         ) : (
           <>
-            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} hint={searchHint} />
+            <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} describedBy={hinting ? HINT_ID : undefined} onFocusChange={setFocused} />
             {!compact && badge}
             {trailing}
           </>
         )}
+      </div>
+      {/* Always there, so nothing moves when it fills: a chip under a pointer stays under it. */}
+      <div className="-mt-2 h-5 px-3 @md:px-6">
+        {hinting && <p id={HINT_ID} className="truncate text-sm text-fg-muted">{searchHint}</p>}
       </div>
       <div className={cn("flex items-center", selecting && "invisible")}>
         <FilterChips label={t("filter.label")} closeLabel={t("act.close")} chips={chips} className="min-w-0 flex-1 px-3 @md:px-6" />
