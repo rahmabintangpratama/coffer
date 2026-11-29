@@ -44,6 +44,17 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
   const page = requested ?? (compact ? null : DEFAULT_WIDE_PAGE);
   const connectionCount = saved.some((entry) => entry.id === connection.id) ? saved.length : saved.length + 1;
 
+  const afterRemoval = (removed: ConnectionSummary) => {
+    session.setSaved(saved.filter((entry) => entry.id !== removed.id));
+    // Removing the connection that is open ends the session with it; another saved one opens through Unlock.
+    if (removed.id !== connection.id) return;
+    void vault.savedCount().then((count) => {
+      session.disconnect();
+      if (count > 0) session.lock({ reason: "start" });
+      else session.leaveLock();
+    });
+  };
+
   const detail = (current: SettingsPage) => {
     switch (current) {
       case "appearance": return <AppearancePage />;
@@ -65,17 +76,7 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
               },
             }}
             notify={notify}
-            onRemoved={(removed) => {
-              session.setSaved(saved.filter((entry) => entry.id !== removed.id));
-              // Removing the connection that is open ends the session with it; another saved one opens through Unlock.
-              if (removed.id === connection.id) {
-                void vault.savedCount().then((count) => {
-                  session.disconnect();
-                  if (count > 0) session.lock({ reason: "start" });
-                  else session.leaveLock();
-                });
-              }
-            }}
+            onRemoved={afterRemoval}
           />
         );
       case "security":
@@ -86,6 +87,12 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
             savedCount={saved.length}
             onLock={() => { lockNow("manual"); }}
             onForget={forgetThisDevice}
+            onRemoveConnection={async (target) => {
+              if ((await connectionRemoval.inspect(target)).unfinished.length > 0) return "blocked";
+              await connectionRemoval.remove(target);
+              afterRemoval(target);
+              return "removed";
+            }}
             onPassphraseChanged={() => {
               passphraseChanged();
               notify(t("toast.passphraseChanged"));

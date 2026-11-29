@@ -18,7 +18,7 @@ const one = connection("photos");
 const two = connection("docs");
 
 function props(over: Partial<SecuritySettingsProps> = {}): SecuritySettingsProps {
-  return { autoLockMinutes: 15, onAutoLock: vi.fn(), savedCount: 2, onLock: vi.fn(), onForget: vi.fn(() => Promise.resolve()), onPassphraseChanged: vi.fn(), ...over };
+  return { autoLockMinutes: 15, onAutoLock: vi.fn(), savedCount: 2, onLock: vi.fn(), onForget: vi.fn(() => Promise.resolve()), onPassphraseChanged: vi.fn(), onRemoveConnection: vi.fn(() => Promise.resolve("removed" as const)), ...over };
 }
 const emptyPlan: RemovalPlan = { unfinished: [], transfers: 0, uploads: 0, starred: 0, recent: 0 };
 const entry = (id: string, status: JournalEntry["status"] = "interrupted"): JournalEntry => ({

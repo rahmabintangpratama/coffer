@@ -566,9 +566,14 @@
       "again": "Repeat new passphrase",
       "mismatch": "The two new passphrases don’t match.",
       "wrong": "That isn’t your current passphrase.",
-      "unreadable": "One saved connection can’t be opened with this passphrase. Remove it in Connections, then try again. Nothing was changed.",
+      "unreadable": "{name} can’t be opened with your current passphrase, so nothing was changed.",
       "failed": "The passphrase wasn’t changed. Your current one still works. Try again.",
-      "cta": "Change it"
+      "cta": "Change it",
+      "removeNote": "Removing it deletes its saved keys, transfers, starred items and recent files from this browser. Your bucket and its files aren’t touched.",
+      "remove": "Remove this connection",
+      "removed": "{name} was removed. You can change the passphrase now.",
+      "removeBlocked": "{name} has a move that isn’t finished. Resume or discard it in Connections, then try again.",
+      "removeFailed": "{name} couldn’t be removed. Try again."
     }
   },
   "forget": {

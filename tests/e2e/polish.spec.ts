@@ -4,7 +4,7 @@ import { expect, test } from "./test";
 import { createBucket, createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { allowOrigin } from "./fixture";
-import { axeViolations, enterApp, goToRoute, layoutFor } from "./helpers";
+import { axeViolations, enterApp, fillCustomForm, goToRoute, layoutFor } from "./helpers";
 
 // M13, the 0.1.1 polish: the navigation top, quieter pages, Recent, loading states and Change passphrase.
 const s3 = createClient(admin);
@@ -148,4 +148,60 @@ test("AC-101.3 to AC-101.5 the passphrase changes, the other tab locks, and only
   await second.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(second.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
   await context.close();
+});
+
+test("AC-101.8 a saved connection the passphrase cannot open is named, and removing it lets the change through", async ({ page }) => {
+  const other = await bucketWith(["b.txt"]);
+  await enterApp(page, "/files", { passphrase: PASS });
+  await goToRoute(page, "/settings/connections");
+  await page.getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("button", { name: "Other S3-compatible service" }).click();
+  await fillCustomForm(page, { bucket: other });
+  await page.getByRole("button", { name: "Open bucket" }).click({ timeout: 30_000 });
+  // The vault is open, so saving asks for nothing.
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 15_000 });
+  // One stored record is pointed elsewhere, so its sealed keys no longer open (D-49). Not the first one, which unlock reads.
+  const broken = await page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const open = indexedDB.open("coffer");
+        open.onsuccess = () => {
+          const transaction = open.result.transaction("connections", "readwrite");
+          const store = transaction.objectStore("connections");
+          const all = store.getAll();
+          all.onsuccess = () => {
+            const record = (all.result as { name: string; region: string }[]).at(-1);
+            if (!record) { reject(new Error("no record")); return; }
+            store.put({ ...record, region: "eu-west-9" });
+            transaction.oncomplete = () => { resolve(record.name); };
+          };
+        };
+        open.onerror = () => { reject(new Error("cannot open")); };
+      }),
+  );
+  await goToRoute(page, "/settings/security");
+  await page.getByRole("button", { name: "Change passphrase" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change passphrase" });
+  await dialog.getByLabel("Current passphrase").fill(PASS);
+  await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
+  await dialog.getByLabel("Repeat new passphrase").fill(NEW);
+  await dialog.getByRole("button", { name: "Change it" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(broken, { timeout: 15_000 });
+  expect(serious(await axeViolations(page))).toEqual([]);
+  await dialog.getByRole("button", { name: "Remove this connection" }).click();
+  // Removing the open connection ends its session; either way the change can then be made.
+  const unlock = page.getByRole("heading", { level: 1, name: /Unlock your connections|Coffer is locked/ });
+  await expect(unlock.or(dialog.getByRole("button", { name: "Change it" })).first()).toBeVisible({ timeout: 15_000 });
+  if (await unlock.isVisible()) {
+    await page.getByLabel("Passphrase").fill(PASS);
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await goToRoute(page, "/settings/security");
+    await page.getByRole("button", { name: "Change passphrase" }).click();
+    await dialog.getByLabel("Current passphrase").fill(PASS);
+    await dialog.getByLabel("New passphrase", { exact: true }).fill(NEW);
+    await dialog.getByLabel("Repeat new passphrase").fill(NEW);
+  }
+  await dialog.getByRole("button", { name: "Change it" }).click();
+  await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Passphrase changed" })).toBeVisible({ timeout: 15_000 });
 });

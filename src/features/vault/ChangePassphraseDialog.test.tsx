@@ -6,18 +6,22 @@ import { LayoutContext } from "@/components/layout";
 import { loadCopyGroups } from "@/lib/i18n";
 import * as forget from "@/lib/storage/forget";
 import { UnreadableRecordError, vault, WrongPassphraseError } from "@/lib/storage/vault";
+import type { ConnectionSummary } from "@/lib/types";
 import { SecuritySettings } from "./SecuritySettings";
 
 // FR-101, AC-101.3, AC-101.4 and AC-101.7: the form on the Security page.
 const OLD = "correct horse battery staple";
 const change = vi.fn<(current: string, next: string) => Promise<void>>();
 const changed = vi.fn();
+const removal = vi.fn<(connection: ConnectionSummary) => Promise<"removed" | "blocked">>();
+const odd: ConnectionSummary = { id: "odd", name: "old-photos", providerId: "custom", fields: {}, endpoint: "https://s3.example.test", region: "us-east-1", addressingStyle: "path", bucket: "old-photos", access: "readWrite", createdAt: "2026-01-01T00:00:00Z" };
 const stored = (connections: number) => vi.spyOn(forget, "storedReport").mockResolvedValue({ connections, journal: 0, starred: 0, recent: 0, uploads: 0 });
 
 beforeAll(async () => { await loadCopyGroups("sec", "stored", "forget", "reveal", "conn", "ob"); });
 beforeEach(() => {
   change.mockReset().mockResolvedValue(undefined);
   changed.mockReset();
+  removal.mockReset().mockResolvedValue("removed");
   vi.spyOn(vault, "changePassphrase").mockImplementation(change);
   vi.spyOn(vault, "isUnlocked").mockReturnValue(true);
 });
@@ -26,7 +30,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 async function openForm() {
   render(
     <LayoutContext value="compact">
-      <SecuritySettings autoLockMinutes={15} onAutoLock={vi.fn()} savedCount={2} onLock={vi.fn()} onForget={() => Promise.resolve()} onPassphraseChanged={changed} />
+      <SecuritySettings autoLockMinutes={15} onAutoLock={vi.fn()} savedCount={2} onLock={vi.fn()} onForget={() => Promise.resolve()} onPassphraseChanged={changed} onRemoveConnection={removal} />
     </LayoutContext>,
   );
   const button = await screen.findByRole("button", { name: "Change passphrase" });
@@ -78,7 +82,6 @@ describe("change passphrase", () => {
 
   for (const [name, error, message] of [
     ["a wrong current passphrase", new WrongPassphraseError(), "That isn’t your current passphrase."],
-    ["a record it cannot open", new UnreadableRecordError(), "One saved connection can’t be opened with this passphrase. Remove it in Connections, then try again. Nothing was changed."],
     ["any other failure", new Error("quota"), "The passphrase wasn’t changed. Your current one still works. Try again."],
   ] as const) {
     it(`says so after ${name} and stays open`, async () => {
@@ -100,10 +103,59 @@ describe("change passphrase", () => {
   });
 });
 
+describe("AC-101.8 a saved connection the passphrase cannot open", () => {
+  beforeEach(() => { stored(2); });
+
+  async function refused() {
+    change.mockRejectedValueOnce(new UnreadableRecordError([odd]));
+    const dialog = await openForm();
+    await fill(dialog, OLD, "a new passphrase here");
+    await userEvent.click(submit(dialog));
+    await within(dialog).findByRole("button", { name: "Remove this connection" });
+    return dialog;
+  }
+
+  it("names it, says nothing changed and offers Remove this connection and Cancel", async () => {
+    const dialog = await refused();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/old-photos.* can’t be opened with your current passphrase, so nothing was changed/);
+    expect(within(dialog).getByText(/Your bucket and its files aren’t touched/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Change it" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(removal).not.toHaveBeenCalled();
+    expect(await axe(document.body)).toHaveNoViolations();
+  });
+
+  it("Cancel removes nothing and closes", async () => {
+    const dialog = await refused();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Change passphrase" })).toBeNull(); });
+    expect(removal).not.toHaveBeenCalled();
+  });
+
+  it("Remove this connection removes that one and brings the filled form back", async () => {
+    const dialog = await refused();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove this connection" }));
+    expect(removal).toHaveBeenCalledWith(odd);
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(/old-photos.* was removed/);
+    expect(within(dialog).getByLabelText("Current passphrase")).toHaveValue(OLD);
+    await userEvent.click(submit(dialog));
+    await waitFor(() => { expect(changed).toHaveBeenCalled(); });
+  });
+
+  it("says when unfinished moves block the removal, and when it fails", async () => {
+    removal.mockResolvedValueOnce("blocked").mockRejectedValueOnce(new Error("quota"));
+    const dialog = await refused();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove this connection" }));
+    expect(await within(dialog).findByText(/has a move that isn’t finished/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove this connection" }));
+    expect(await within(dialog).findByText(/couldn’t be removed/)).toBeInTheDocument();
+  });
+});
+
 describe("AC-101.7 nothing saved", () => {
   it("is off, with the reason", async () => {
     stored(0);
-    render(<SecuritySettings autoLockMinutes={15} onAutoLock={vi.fn()} savedCount={0} onLock={vi.fn()} onForget={() => Promise.resolve()} onPassphraseChanged={changed} />);
+    render(<SecuritySettings autoLockMinutes={15} onAutoLock={vi.fn()} savedCount={0} onLock={vi.fn()} onForget={() => Promise.resolve()} onPassphraseChanged={changed} onRemoveConnection={removal} />);
     const button = await screen.findByRole("button", { name: "Change passphrase" });
     await screen.findByText("0 connections", { exact: false });
     expect(button).toBeDisabled();

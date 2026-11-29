@@ -161,8 +161,14 @@ describe("AC-101.4 every record, or none", () => {
     const other = await deriveKey("somebody else's passphrase", params);
     await connectionStore.put({ ...summary("odd"), credentials: { storage: "encrypted", ...(await seal(other, bindingOf(summary("odd")), keysOf("odd"), params)) } });
     const before = await records();
-    await expect(vault.changePassphrase(OLD, NEW)).rejects.toBeInstanceOf(UnreadableRecordError);
+    const error = await vault.changePassphrase(OLD, NEW).then(() => null, (thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(UnreadableRecordError);
+    // It says which, without anything sealed.
+    expect((error as UnreadableRecordError).connections).toEqual([summary("odd")]);
     expect(await records()).toBe(before);
+    // Without it the change goes through.
+    await vault.remove("odd");
+    await expect(vault.changePassphrase(OLD, NEW)).resolves.toBeUndefined();
   });
 
   it("does not open a locked vault", async () => {

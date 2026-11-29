@@ -27,9 +27,12 @@ export { RecordsChangedError } from "./connection-store";
 
 /** The passphrase opens some saved connections and not others, so they cannot all be sealed again. */
 export class UnreadableRecordError extends Error {
-  constructor() {
+  /** The ones that did not open, as summaries: no sealed record and no key. */
+  readonly connections: readonly ConnectionSummary[];
+  constructor(connections: readonly ConnectionSummary[]) {
     super("a saved connection cannot be opened");
     this.name = "UnreadableRecordError";
+    this.connections = connections;
   }
 }
 
@@ -254,7 +257,7 @@ async function resealAll(started: number, current: string, next: string): Promis
     }
   }
   if (opened.length === 0) throw new WrongPassphraseError();
-  if (opened.length < profiles.length) throw new UnreadableRecordError();
+  if (opened.length < profiles.length) throw new UnreadableRecordError(profiles.filter((profile) => !opened.some((item) => item.profile === profile)).map(summaryOf));
   const params = newKdfParams();
   const key = await deriveKey(next, params);
   const rewritten: ConnectionProfile[] = [];
