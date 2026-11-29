@@ -17,7 +17,7 @@ beforeEach(async () => {
   posted.length = 0;
   storage.clear();
   const local = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); }, removeItem: (key: string) => { storage.delete(key); }, length: 0, key: () => null, clear: () => { storage.clear(); } };
-  vi.stubGlobal("window", { localStorage: local, location: { hash: "#/files/a", reload: vi.fn() } });
+  vi.stubGlobal("window", { localStorage: local, location: { hash: "#/files/a", reload: vi.fn() }, addEventListener: () => undefined });
 });
 afterEach(() => {
   vi.unstubAllGlobals();

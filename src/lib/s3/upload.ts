@@ -71,6 +71,11 @@ export interface UploadOptions {
   onProgress?: (bytesDone: number) => void;
   /** A stable record id (a transfer id). Defaults to a random one. */
   id?: string;
+  /**
+   * Awaited before an upload that failed is aborted at the provider; a cancel does not wait. A page that is leaving answers
+   * late or never: its requests fail first (Firefox), and the upload has to survive for the next load (AC-42.12).
+   */
+  beforeGiveUp?: () => Promise<void>;
 }
 
 const randomId = () => crypto.randomUUID();
@@ -175,6 +180,7 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
     await store.delete(record.id);
   } catch (error) {
     stop.controller.abort();
+    if (!signal?.aborted) await options.beforeGiveUp?.();
     // Parts may still be in flight; none of them matters once the upload is aborted below.
     await giveUp(client, store, record);
     throw signal?.aborted ? new AppError("aborted") : toAppError(error);

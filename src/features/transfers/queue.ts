@@ -5,6 +5,7 @@ import { tryUploadLock, withUploadLock } from "@/lib/storage/locks";
 import { LockedError, vault } from "@/lib/storage/vault";
 import type { UploadBody } from "@/lib/s3/upload";
 import type { ConnectionSummary } from "@/lib/types";
+import { untilStaying } from "./leaving";
 import type { PlannedUpload } from "./plan";
 import { type Transfer, useTransfers } from "./store";
 
@@ -81,6 +82,7 @@ async function run(id: string, job: Job): Promise<void> {
         connection: { id: job.connection.id, endpoint: job.connection.endpoint },
         signal: controller.signal,
         id,
+        beforeGiveUp: untilStaying,
         onProgress: (bytesDone: number) => { useTransfers.getState().patch(id, { bytesDone }); },
       };
       try {

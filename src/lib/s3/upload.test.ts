@@ -175,6 +175,31 @@ describe("AC-41.2 and AC-41.3 failure and cancel", () => {
     expect(records.size).toBe(1);
   });
 
+  it("AC-42.12 aborts nothing while the caller holds the failure back, and aborts once it is let go", async () => {
+    const { client, calls } = fake({ UploadPart: () => { throw new TypeError("NetworkError when attempting to fetch resource."); } });
+    const { store, records } = memoryStore();
+    let letGo: () => void = () => undefined;
+    const beforeGiveUp = vi.fn(() => new Promise<void>((resolve) => { letGo = resolve; }));
+    const upload = uploadObject({ ...base, client, body: blob(20 * MIB), pool: pool(), store, beforeGiveUp }).catch((caught: unknown) => caught);
+    await vi.waitFor(() => { expect(beforeGiveUp).toHaveBeenCalled(); });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.map((call) => call.name)).not.toContain("AbortMultipartUpload");
+    expect([...records.values()].map((record) => record.discard)).toEqual([undefined]);
+    letGo();
+    expect(await upload).toBeInstanceOf(AppError);
+    expect(calls.map((call) => call.name)).toContain("AbortMultipartUpload");
+    expect(records.size).toBe(0);
+  });
+
+  it("AC-42.12 a cancel is not held back", async () => {
+    const controller = new AbortController();
+    const { client, calls } = fake({ UploadPart: () => { controller.abort(); return { ETag: '"x"' }; } });
+    const beforeGiveUp = vi.fn(() => new Promise<void>(() => undefined));
+    await uploadObject({ ...base, client, body: blob(20 * MIB), pool: pool(), store: memoryStore().store, signal: controller.signal, beforeGiveUp }).catch(() => undefined);
+    expect(beforeGiveUp).not.toHaveBeenCalled();
+    expect(calls.map((call) => call.name)).toContain("AbortMultipartUpload");
+  });
+
   it("fails and aborts when a part comes back without an ETag", async () => {
     const { client, calls } = fake({ UploadPart: () => ({}) });
     const error = await uploadObject({ ...base, client, body: blob(20 * MIB), pool: pool(), store: memoryStore().store }).catch((caught: unknown) => caught);
