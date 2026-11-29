@@ -31,7 +31,8 @@ export const INVENTORY: readonly InventoryItem[] = [
   { id: "uploads", kind: "indexeddb", where: `${DATABASE_NAME}/uploads`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/uploads.ts", "src/lib/storage/connection-data.ts"] },
   { id: "starred", kind: "indexeddb", where: `${DATABASE_NAME}/starred`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/library.ts"] },
   { id: "recent", kind: "indexeddb", where: `${DATABASE_NAME}/recent`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/library.ts"] },
-  { id: "meta", kind: "indexeddb", where: `${DATABASE_NAME}/meta`, encrypted: false, files: ["src/lib/storage/db.ts"] },
+  // Marks only: per connection id, which clear of its Recent was the latest (AC-81.8).
+  { id: "meta", kind: "indexeddb", where: `${DATABASE_NAME}/meta`, encrypted: false, files: ["src/lib/storage/db.ts", "src/lib/storage/connection-data.ts", "src/lib/storage/library.ts"] },
   { id: "settings", kind: "localStorage", where: "coffer:settings", encrypted: false, files: ["src/app/settings.ts"] },
   { id: "theme", kind: "localStorage", where: "coffer:theme", encrypted: false, files: ["src/app/theme.ts", "public/theme-init.js"] },
   { id: "saved-hint", kind: "localStorage", where: "coffer:saved", encrypted: false, files: ["src/lib/storage/hint.ts"] },

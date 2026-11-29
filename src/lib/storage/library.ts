@@ -10,6 +10,12 @@ import { sharedDb } from "./db";
 /** AC-81 edge case: Recent keeps the 50 latest per connection. */
 export const RECENT_LIMIT = 50;
 
+/**
+ * The mark in the `meta` store that names the latest clear of a connection's Recent: its id and a random token, never a
+ * name from a bucket. An Undo applies only while its token is there (AC-81.8); a removal deletes the mark.
+ */
+export const clearedMark = (connectionId: string): string => `recent-cleared:${connectionId}`;
+
 const range = (connectionId: string, bucket: string) => IDBKeyRange.bound([connectionId, bucket], [connectionId, bucket, []]);
 
 export async function listStarred(connectionId: string, bucket: string): Promise<StarredItem[]> {
@@ -52,13 +58,19 @@ export async function listRecent(connectionId: string, bucket: string): Promise<
   return newestFirst(items).slice(0, RECENT_LIMIT);
 }
 
-/** Write rows and drop the oldest of each connection past the limit, in one transaction. */
-async function putRecent(items: readonly RecentItem[]): Promise<void> {
-  const tx = (await sharedDb()).transaction("recent", "readwrite");
-  await Promise.all(items.map((item) => tx.store.put(item)));
-  for (const connectionId of new Set(items.map((item) => item.connectionId))) {
-    const all = newestFirst(await tx.store.getAll(IDBKeyRange.bound([connectionId], [connectionId, []])));
-    await Promise.all(all.slice(RECENT_LIMIT).map((old) => tx.store.delete([old.connectionId, old.bucket, old.key])));
+/**
+ * Write rows and drop the oldest of each connection past the limit, in one transaction. With `undo`, nothing is written
+ * unless that is still the connection's latest clear.
+ */
+async function putRecent(items: readonly RecentItem[], undo?: { connectionId: string; token: string }): Promise<void> {
+  const tx = (await sharedDb()).transaction(["recent", "meta"], "readwrite");
+  const store = tx.objectStore("recent");
+  const latest = undo ? (await tx.objectStore("meta").get(clearedMark(undo.connectionId)))?.value : undefined;
+  const wanted = undo && latest !== undo.token ? [] : items;
+  await Promise.all(wanted.map((item) => store.put(item)));
+  for (const connectionId of new Set(wanted.map((item) => item.connectionId))) {
+    const all = newestFirst(await store.getAll(IDBKeyRange.bound([connectionId], [connectionId, []])));
+    await Promise.all(all.slice(RECENT_LIMIT).map((old) => store.delete([old.connectionId, old.bucket, old.key])));
   }
   await tx.done;
 }
@@ -82,18 +94,31 @@ export async function removeRecent(connectionId: string, bucket: string, keys: r
   return found;
 }
 
-/** AC-81.5: empty the list of one connection and bucket. Returns what was removed, for Undo. */
-export async function clearRecent(connectionId: string, bucket: string): Promise<RecentItem[]> {
-  const tx = (await sharedDb()).transaction("recent", "readwrite");
-  const found = await tx.store.getAll(range(connectionId, bucket));
-  await tx.store.delete(range(connectionId, bucket));
-  await tx.done;
-  return found;
+/** What a clear took out, for its Undo. */
+export interface ClearedRecent {
+  connectionId: string;
+  items: RecentItem[];
+  /** Which clear it was. */
+  token: string;
 }
 
-/** Undo of a clear: the same entries with their times. Anything opened since stays, within the limit. */
-export async function restoreRecent(items: readonly RecentItem[]): Promise<void> {
-  await putRecent(items);
+/** AC-81.5: empty the list of one connection and bucket. Returns what was removed, for Undo. */
+export async function clearRecent(connectionId: string, bucket: string): Promise<ClearedRecent> {
+  const tx = (await sharedDb()).transaction(["recent", "meta"], "readwrite");
+  const token = crypto.randomUUID();
+  const items = await tx.objectStore("recent").getAll(range(connectionId, bucket));
+  await tx.objectStore("meta").put({ key: clearedMark(connectionId), value: token });
+  await tx.objectStore("recent").delete(range(connectionId, bucket));
+  await tx.done;
+  return { connectionId, items, token };
+}
+
+/**
+ * Undo of a clear: the same entries with their times. Anything opened since stays, within the limit. It does nothing
+ * after a later clear, a removal of the connection or Forget this device, also from another tab (AC-81.8).
+ */
+export async function restoreRecent(cleared: ClearedRecent): Promise<void> {
+  await putRecent(cleared.items, cleared);
 }
 
 /**

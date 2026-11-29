@@ -613,6 +613,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-81.5 Given `Clear recent`, Then the list is emptied at once and a notice offers `Undo`, which puts the same entries back with their times.
 - AC-81.6 Given an entry's remove button, Then only that entry leaves the list.
 - AC-81.7 Given any write or read, Then no more than 50 entries per connection are kept or returned.
+- AC-81.8 Given a later `Clear recent`, a removal of the connection or `Forget this device`, in this tab or another, Then `Undo` of an earlier clear puts nothing back.
 
 **Edge cases:** items for other connections are hidden. **Screens:** `S14_Home`
 

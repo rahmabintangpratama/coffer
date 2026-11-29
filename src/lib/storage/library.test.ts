@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
+import { purgeConnectionData } from "./connection-data";
 import { closeSharedDb, DB_NAME, sharedDb, unsealDbForTests } from "./db";
 import { addStars, carryLibrary, clearRecent, followStars, listRecent, listStarred, RECENT_LIMIT, recordRecent, removeRecent, removeStars, restoreRecent } from "./library";
 
@@ -103,7 +104,54 @@ describe("AC-81.5 to AC-81.7 clearing, removing and the cap", () => {
     await recordRecent(row(4), when(4));
     await restoreRecent(cleared);
     expect((await listRecent("c1", "b")).map((item) => [item.key, item.openedAt])).toEqual([["f4", when(4).toISOString()], ["f2", when(2).toISOString()], ["f1", when(1).toISOString()]]);
-    await restoreRecent(Array.from({ length: RECENT_LIMIT + 5 }, (_, index) => ({ ...row(100 + index), openedAt: when(100 + index).toISOString() })));
+    await restoreRecent({ ...cleared, items: Array.from({ length: RECENT_LIMIT + 5 }, (_, index) => ({ ...row(100 + index), openedAt: when(100 + index).toISOString() })) });
     expect(await stored()).toBe(RECENT_LIMIT);
+  });
+});
+
+describe("AC-81.8 what Undo cannot bring back", () => {
+  const row = (key: string, connectionId = "c1") => ({ connectionId, bucket: "b", key, name: key, fileKind: "unknown" as const });
+  const rows = async () => {
+    const db = await sharedDb();
+    return [...(await db.getAll("recent")), ...(await db.getAll("starred"))].map((item) => `${item.connectionId}/${item.key}`).sort();
+  };
+
+  it("does nothing after a later clear, from this tab or another", async () => {
+    await recordRecent(row("old.txt"));
+    const first = await clearRecent("c1", "b");
+    await recordRecent(row("new.txt"));
+    await clearRecent("c1", "b");
+    await restoreRecent(first);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("does nothing once the connection was removed, also after another tab cleared again", async () => {
+    await recordRecent(row("old.txt"));
+    const cleared = await clearRecent("c1", "b");
+    await recordRecent(row("kept.txt", "c2"));
+    await purgeConnectionData("c1");
+    await restoreRecent(cleared);
+    expect(await rows()).toEqual(["c2/kept.txt"]);
+    await clearRecent("c1", "b");
+    await restoreRecent(cleared);
+    expect(await rows()).toEqual(["c2/kept.txt"]);
+  });
+
+  it("does nothing in an empty database, as after Forget this device", async () => {
+    await recordRecent(row("old.txt"));
+    const cleared = await clearRecent("c1", "b");
+    await closeSharedDb();
+    await deleteDB(DB_NAME);
+    await restoreRecent(cleared);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("leaves a mark with the id and a random token only, and a removal takes it", async () => {
+    await recordRecent(row("secret-name.txt"));
+    await clearRecent("c1", "b");
+    await recordRecent(row("secret-name.txt", "c2"));
+    const { token } = await clearRecent("c2", "b");
+    await purgeConnectionData("c1");
+    expect(await (await sharedDb()).getAll("meta")).toEqual([{ key: "recent-cleared:c2", value: token }]);
   });
 });

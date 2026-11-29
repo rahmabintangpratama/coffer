@@ -78,7 +78,7 @@ export function useRecentActions(connection: ConnectionSummary, notify: NotifyWi
     const store = await library();
     const cleared = await store.clearRecent(connection.id, bucket);
     await refresh();
-    notify(t("home.recent.cleared"), { label: t("act.undo"), run: () => { void store.restoreRecent(cleared).then(refresh); } });
+    notify(t("home.recent.cleared"), { label: t("act.undo"), run: () => { void store.restoreRecent(cleared).then(refresh).catch(() => undefined); } });
   }, [connection.id, bucket, notify, refresh]);
   return { remove, clear };
 }
