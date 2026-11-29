@@ -180,6 +180,8 @@ test("AC-11.4 removing a connection locks the other tab, which cannot open it ag
 });
 
 test("AC-101.8 a saved connection the passphrase cannot open is named, and removing it lets the change through", async ({ page }) => {
+  // Up to six derivations of 600,000 iterations (save, change, unlock, change again): WebKit in CI went past 30 s.
+  test.setTimeout(90_000);
   const other = await bucketWith(["b.txt"]);
   await enterApp(page, "/files", { passphrase: PASS });
   await goToRoute(page, "/settings/connections");
