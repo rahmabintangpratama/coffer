@@ -135,13 +135,16 @@ export async function seal(key: CryptoKey, binding: string, credentials: Credent
   return { v: 1, cipher: "AES-GCM", kdf: "PBKDF2", iterations: params.iterations, salt: toBase64Url(params.salt), iv: toBase64Url(iv), data: toBase64Url(new Uint8Array(cipher)) };
 }
 
-/** Decrypt one record. Throws WrongPassphraseError when the key, the binding or the bytes do not match. */
+/** Decrypt one record. Throws WrongPassphraseError when the key, the binding or the bytes do not match; other failures as they are. */
 export async function open(key: CryptoKey, binding: string, sealed: SealedCredentials): Promise<Credentials> {
   assertSealed(sealed);
   let plain: ArrayBuffer;
   try {
     plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64Url(sealed.iv) as BufferSource, additionalData: aadFor(binding) as BufferSource }, key, fromBase64Url(sealed.data) as BufferSource);
-  } catch {
+  } catch (error) {
+    // Web Crypto reports a failed authentication as OperationError. Anything else says nothing about the passphrase or
+    // the record, and must not lead to an offer to remove it (AC-101.8).
+    if ((error as { name?: unknown } | null)?.name !== "OperationError") throw error;
     throw new WrongPassphraseError();
   }
   let value: Partial<Credentials>;

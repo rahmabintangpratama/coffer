@@ -110,30 +110,6 @@ describe("AC-101.4 every record, or none", () => {
     await expect(opens(NEW)).resolves.toHaveLength(4);
   });
 
-  it("leaves the old passphrase working when sealing fails half way", async () => {
-    const before = await records();
-    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
-    let calls = 0;
-    vi.spyOn(crypto.subtle, "encrypt").mockImplementation((...args) => ((calls += 1) === 2 ? Promise.reject(new Error("injected")) : encrypt(...args)));
-    await expect(vault.changePassphrase(OLD, NEW)).rejects.toThrow("injected");
-    vi.restoreAllMocks();
-    await unchanged(before);
-  });
-
-  it("leaves the old passphrase working when the second write of the swap fails", async () => {
-    const before = await records();
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with the store it was called on
-    const put = IDBObjectStore.prototype.put;
-    let calls = 0;
-    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
-      if ((calls += 1) === 2) throw new DOMException("injected", "DataError");
-      return put.apply(this, args);
-    });
-    await expect(vault.changePassphrase(OLD, NEW)).rejects.toThrow();
-    vi.restoreAllMocks();
-    await unchanged(before);
-  });
-
   it("refuses to swap when the stored records changed meanwhile", async () => {
     const list = connectionStore.list.bind(connectionStore);
     vi.spyOn(connectionStore, "list").mockImplementationOnce(async () => {
@@ -145,16 +121,6 @@ describe("AC-101.4 every record, or none", () => {
     await expect(vault.changePassphrase(OLD, NEW)).rejects.toThrow();
     expect((await connectionStore.list()).map((profile) => profile.id)).toEqual(["c1", "c2"]);
     await expect(opens(OLD)).resolves.toHaveLength(2);
-  });
-
-  it("lets a lock that arrives during the change win", async () => {
-    const before = await records();
-    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
-    vi.spyOn(crypto.subtle, "encrypt").mockImplementation((...args) => { vault.lock(); return encrypt(...args); });
-    await expect(vault.changePassphrase(OLD, NEW)).rejects.toBeInstanceOf(LockedError);
-    vi.restoreAllMocks();
-    expect(vault.isUnlocked()).toBe(false);
-    await unchanged(before);
   });
 
   it("changes nothing while one saved record cannot be opened with the current passphrase", async () => {
@@ -178,9 +144,133 @@ describe("AC-101.4 every record, or none", () => {
     expect(vault.isUnlocked()).toBe(false);
     await expect(opens(NEW)).resolves.toEqual(everyKey);
   });
+
+  it("never lowers the work factor of the records it replaces (ADR-005)", async () => {
+    const higher = KDF_ITERATIONS + 100_000;
+    const params = newKdfParams(higher);
+    const key = await deriveKey(OLD, params);
+    for (const id of ["c1", "c2", "c3"]) await connectionStore.put({ ...summary(id), credentials: { storage: "encrypted", ...(await seal(key, bindingOf(summary(id)), keysOf(id), params)) } });
+    await vault.changePassphrase(OLD, NEW);
+    const after = await connectionStore.list();
+    expect(after.map((profile) => (profile.credentials as { iterations: number }).iterations)).toEqual([higher, higher, higher]);
+    await expect(opens(NEW)).resolves.toEqual(everyKey);
+  });
+});
+
+/** Fail the `nth` call of a Web Crypto method with `error`; the others run. */
+function failCall(method: "deriveKey" | "encrypt" | "decrypt", nth: number, error: Error = new Error("injected")) {
+  const real = (crypto.subtle[method] as (...args: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+  let calls = 0;
+  vi.spyOn(crypto.subtle, method).mockImplementation(((...args: unknown[]) => ((calls += 1) === nth ? Promise.reject(error) : real(...args))) as never);
+}
+
+/** Run `hook` with the request of the `nth` put into IndexedDB. */
+function onPut(nth: number, hook: (store: IDBObjectStore, request: IDBRequest) => void) {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with the store it was called on
+  const put = IDBObjectStore.prototype.put;
+  let calls = 0;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+    const request = put.apply(this, args);
+    if ((calls += 1) === nth) hook(this, request);
+    return request;
+  });
+}
+
+// With three records under one salt: one old key and one new key are derived, and records are decrypted three times to
+// open them and three times to read the new ones back.
+const BEFORE_THE_COMMIT: readonly (readonly [string, () => void])[] = [
+  ["reading the saved records", () => { vi.spyOn(connectionStore, "list").mockRejectedValueOnce(new Error("injected")); }],
+  ["deriving the old key", () => { failCall("deriveKey", 1); }],
+  ["opening a record, for a reason that is not the passphrase", () => { failCall("decrypt", 2); }],
+  ["deriving the new key", () => { failCall("deriveKey", 2); }],
+  ["sealing the second record", () => { failCall("encrypt", 2); }],
+  ["reading a new record back", () => { failCall("decrypt", 4, new DOMException("injected", "OperationError")); }],
+  ["reading the records again inside the swap", () => {
+    const getAll = IDBObjectStore.prototype.getAll;
+    let calls = 0;
+    vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if ((calls += 1) === 2) throw new DOMException("injected", "UnknownError");
+      return getAll.apply(this, args);
+    });
+  }],
+  ["the second write of the swap", () => { onPut(2, () => { throw new DOMException("injected", "DataError"); }); }],
+  ["the commit, after every write was accepted", () => { onPut(3, (store, request) => { request.addEventListener("success", () => { store.transaction.abort(); }); }); }],
+];
+
+describe("AC-101.4 a failure before the commit changes nothing and the old passphrase works", () => {
+  it.each(BEFORE_THE_COMMIT)("%s", async (_point, inject) => {
+    const before = await records();
+    inject();
+    const error = await vault.changePassphrase(OLD, NEW).then(() => null, (thrown: unknown) => thrown);
+    expect(error).not.toBeNull();
+    // Not reported as a wrong passphrase, and no connection is offered for removal.
+    expect(error).not.toBeInstanceOf(WrongPassphraseError);
+    expect(error).not.toBeInstanceOf(UnreadableRecordError);
+    for (const passphrase of [OLD, NEW]) expect(`${String(error)} ${JSON.stringify(error)}`).not.toContain(passphrase);
+    vi.restoreAllMocks();
+    await unchanged(before);
+  });
+});
+
+describe("AC-101.4 once the swap is committed", () => {
+  it("a failure right after it leaves the new passphrase working, and the old key cannot write", async () => {
+    const swap = connectionStore.swap.bind(connectionStore);
+    vi.spyOn(connectionStore, "swap").mockImplementationOnce(async (expected, next) => {
+      await swap(expected, next);
+      throw new Error("injected");
+    });
+    await expect(vault.changePassphrase(OLD, NEW)).rejects.toThrow("injected");
+    vi.restoreAllMocks();
+    const after = await records();
+    vault.put("c4", keysOf("c4"));
+    await expect(vault.save(summary("c4"))).rejects.toBeInstanceOf(LockedError);
+    expect(await records()).toBe(after);
+    await expect(opens(NEW)).resolves.toEqual(everyKey);
+    vault.lock();
+    await expect(vault.unlock(OLD)).rejects.toBeInstanceOf(WrongPassphraseError);
+  });
+});
+
+describe("AC-101.9 a lock during the change", () => {
+  it.each([
+    ["while the old key is derived", "deriveKey"],
+    ["while the records are sealed", "encrypt"],
+    ["while the new records are read back", "decrypt"],
+  ] as const)("%s: nothing changes and the vault stays locked", async (_when, method) => {
+    const before = await records();
+    const real = (crypto.subtle[method] as (...args: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+    let calls = 0;
+    // The last of the three read-backs is the sixth decryption.
+    const at = method === "decrypt" ? 6 : 1;
+    vi.spyOn(crypto.subtle, method).mockImplementation(((...args: unknown[]) => { if ((calls += 1) === at) vault.lock(); return real(...args); }) as never);
+    await expect(vault.changePassphrase(OLD, NEW)).rejects.toBeInstanceOf(LockedError);
+    vi.restoreAllMocks();
+    expect(vault.isUnlocked()).toBe(false);
+    await unchanged(before);
+  });
+
+  it("once the swap has started: the change completes and the vault stays locked", async () => {
+    const swap = connectionStore.swap.bind(connectionStore);
+    vi.spyOn(connectionStore, "swap").mockImplementationOnce((expected, next) => {
+      const run = swap(expected, next);
+      vault.lock();
+      return run;
+    });
+    await expect(vault.changePassphrase(OLD, NEW)).resolves.toBeUndefined();
+    expect(vault.isUnlocked()).toBe(false);
+    expect(vault.has("c1")).toBe(false);
+    await expect(opens(NEW)).resolves.toEqual(everyKey);
+  });
 });
 
 describe("AC-101.6 neither passphrase is kept", () => {
+  it("writes neither to the console, whether the change works or not", async () => {
+    const console_ = (["log", "info", "warn", "error", "debug", "trace"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined));
+    await expect(vault.changePassphrase("not the passphrase at all", NEW)).rejects.toBeDefined();
+    await vault.changePassphrase(OLD, NEW);
+    for (const spy of console_) expect(spy).not.toHaveBeenCalled();
+  });
+
   it("stores neither, in IndexedDB or web storage", async () => {
     await vault.changePassphrase(OLD, NEW);
     const dump = (await records()) + JSON.stringify([...store]);

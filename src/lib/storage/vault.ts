@@ -1,6 +1,6 @@
 import type { ConnectionProfile, ConnectionSummary, Credentials } from "@/lib/types";
 import { connectionStore } from "./connection-store";
-import { assertSealed, bindingOf, deriveKey, type KdfParams, needsRehash, newKdfParams, open, paramsOf, passphraseProblem, type SealedCredentials, seal, toBase64Url, WrongPassphraseError } from "./crypto";
+import { assertSealed, bindingOf, deriveKey, KDF_ITERATIONS, type KdfParams, needsRehash, newKdfParams, open, paramsOf, passphraseProblem, type SealedCredentials, seal, toBase64Url, WrongPassphraseError } from "./crypto";
 import { setSavedHint } from "./hint";
 import { webLocksAvailable, withVaultLock } from "./locks";
 
@@ -260,19 +260,23 @@ async function resealAll(started: number, current: string, next: string): Promis
     oldKeys.set(id, key);
     try {
       opened.push({ profile, credentials: await open(key, bindingOf(profile), sealed) });
-    } catch {
+    } catch (error) {
+      if (!(error instanceof WrongPassphraseError)) throw error;
       // Counted below: one that opens and one that does not are different problems from a wrong passphrase.
     }
   }
   if (opened.length === 0) throw new WrongPassphraseError();
   if (opened.length < profiles.length) throw new UnreadableRecordError(profiles.filter((profile) => !opened.some((item) => item.profile === profile)).map(summaryOf));
-  const params = newKdfParams();
+  // Never weaker than what it replaces (ADR-005).
+  const params = newKdfParams(Math.max(KDF_ITERATIONS, ...profiles.map((profile) => sealedOf(profile).iterations)));
   const key = await deriveKey(next, params);
   const rewritten: ConnectionProfile[] = [];
   for (const { profile, credentials } of opened) {
     const sealed = await seal(key, bindingOf(profile), credentials, params);
-    // Read back before anything is replaced.
-    await open(key, bindingOf(profile), sealed);
+    // Read back before anything is replaced. A failure here is not about the passphrase that was typed.
+    await open(key, bindingOf(profile), sealed).catch(() => {
+      throw new Error("a new record did not read back");
+    });
     rewritten.push({ ...profile, credentials: { storage: "encrypted", ...sealed } });
   }
   assertNotLocked(started);
