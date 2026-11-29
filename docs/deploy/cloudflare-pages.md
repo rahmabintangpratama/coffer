@@ -2,7 +2,7 @@
 
 - **Purpose:** the exact steps to host Coffer on Cloudflare Pages, and how to prove the live site sends the headers the spec requires.
 - **Status:** Draft (the steps are written from the repo's build and from Cloudflare's documented Pages settings; the owner confirms them on first deploy, and any difference is noted in section 8).
-- **Last updated:** 2026-11-28
+- **Last updated:** 2026-11-29
 - **Source files:** `deploy/headers.json`, `public/_headers`, `package.json`, `.nvmrc`, `scripts/headers/check.ts`
 - **Related:** [all targets](README.md), [technical-spec.md](../technical-spec.md) sections 11.2 and 16, [release-checklist.md](../release-checklist.md), [manual-test-plan.md](../manual-test-plan.md)
 
@@ -37,21 +37,35 @@ Coffer is a static site. There is no server code, no Functions, no database and 
    - **Root directory (advanced):** leave empty.
 5. Under **Environment variables (advanced)** add, for both Production and Preview: `NODE_VERSION` = `22`.
 6. **Save and Deploy**. The first build takes a few minutes. Open the Build log if it fails; the most common cause is a missing `NODE_VERSION`.
+7. Turn automatic deployments off and make a Deploy Hook (section 3), before the next push.
 
-## 3. Production and preview deployments
+## 3. Deployments are made by hand
 
-| Kind | When it is made | Address |
-|---|---|---|
-| Production | A push to `main` | `https://<project>.pages.dev` |
-| Preview | A push to any other branch, and every pull request | `https://<hash>.<project>.pages.dev` and `https://<branch>.<project>.pages.dev` |
+A push deploys nothing. The owner deploys production through a Deploy Hook.
 
-Settings, **Builds & deployments**:
+In the project's **Settings**, under **Builds & deployments** (branch control):
 
-- Keep **Automatic production branch deployments** on.
-- Keep **Preview deployments** on for **All non-production branches**.
-- Preview deployments get `X-Robots-Tag: noindex` from Pages; the spec relies on that. Check it in section 5.
+- Turn **automatic production branch deployments** off.
+- Set **preview deployments** to **None**: no other branch and no pull request is built.
 
-**Each address is its own origin.** Saved connections belong to it: at a new address, save them again. A bucket's CORS rule must list the address you use. Coffer's connection helper always shows the rule with the current address, so copy it from the screen. Preview addresses change per deployment; use the stable branch address (`https://<branch>.<project>.pages.dev`) for tests, and use throwaway buckets.
+Then, under **Deploy hooks**, add a hook for the branch `main`.
+
+**The hook URL is a secret.** Anyone who has it can start a deployment. Keep it in your password manager and nowhere else: never in the repository, an `.env` file, CI, or the settings or prompts of a coding agent. If it may have leaked, delete the hook and make a new one.
+
+To deploy:
+
+1. Check that the commit you want is the head of `main` and that its CI run is green. The hook builds the head of its branch, not a commit you choose.
+2. Call the hook without leaving its URL in your shell history, and paste it when the prompt waits:
+
+   ```sh
+   read -rs HOOK && curl -fsS -X POST "$HOOK"; unset HOOK
+   ```
+
+3. Watch the build under **Deployments**, check that it shows the commit you expect, then run section 5.
+
+**Retry deployment** in the dashboard rebuilds the commit of that old deployment. It does not pick up newer commits: use the hook for those.
+
+**Each address is its own origin.** Saved connections belong to it: at a new address, save them again. A bucket's CORS rule must list the address you use. Coffer's connection helper always shows the rule with the current address, so copy it from the screen.
 
 ## 4. Do not change these settings
 
@@ -76,7 +90,7 @@ What it checks, on `/`, `/index.html`, `/theme-init.js`, `/favicon.svg`, a font 
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` and `Strict-Transport-Security: max-age=63072000; includeSubDomains`;
 - `Cache-Control` is `no-cache` for `/`, `/index.html` and `/theme-init.js`, and `public, max-age=31536000, immutable` for `/assets/*`, `/fonts/*` and `/favicon.svg`.
 
-To check a preview, pass its address the same way. The command also works against a local `pnpm preview` or `node scripts/serve/dist-server.ts` server.
+Pass a custom domain the same way. The command also works against a local `pnpm preview` or `node scripts/serve/dist-server.ts` server.
 
 If it fails, each line names the path and the header, for example `/: missing header referrer-policy.` Compare with `dist/_headers` in the build output of that deployment (Pages, **Deployments**, **View build**). A header missing on every path means `_headers` was not deployed; one missing on a single path means a path rule does not match.
 
@@ -84,7 +98,6 @@ Then look at it with your own eyes:
 
 1. Open the address in a private window and open the browser's developer tools, **Network**, select the document request, **Headers**, **Response Headers**: the same headers are there.
 2. **Console**: no red errors and no "Refused to ..." messages.
-3. `curl -sI https://<project>.pages.dev/ | grep -i x-robots-tag` on a preview address prints `x-robots-tag: noindex`.
 
 ## 6. Roll back
 
@@ -109,5 +122,5 @@ These come from documentation rather than from a run on your account. Write what
 | pnpm | The log shows pnpm 12.x (corepack). If Pages ignores `packageManager`, add the environment variable `PNPM_VERSION=12.21.0` or use `npx pnpm@12.21.0` in the build command. | |
 | Output | The deployment lists `index.html`, `_headers`, `assets/`, `fonts/`. | |
 | Headers | Section 5 prints `OK`. | |
-| Preview noindex | The `x-robots-tag` check in section 5 on a preview address. | |
-| Environment | Settings, Variables and secrets lists `NODE_VERSION` and nothing else, for Production and Preview. `VITE_COFFER_LOAD_ALL_CAP` and `VITE_COFFER_AUTOLOCK_TEST_MS` are test switches that Vite would bake into the bundle (security audit lead B-1). | |
+| Deployments | A push to `main` and to another branch starts no build; the Deploy Hook builds the head of `main`. | |
+| Environment | Settings, Variables and secrets lists `NODE_VERSION` and nothing else. `VITE_COFFER_LOAD_ALL_CAP` and `VITE_COFFER_AUTOLOCK_TEST_MS` are test switches that Vite would bake into the bundle (security audit lead B-1). | |
