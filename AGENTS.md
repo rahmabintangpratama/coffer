@@ -135,6 +135,7 @@ A gate is lint, typecheck, test, e2e, build or the size check.
 - **Every commit must be signed** (SSH signing is configured for the maintainer). Never disable signing: no `-c commit.gpgsign=false`, no `--no-gpg-sign`. If signing fails, stop and tell the maintainer.
 - Before the first commit of a session, check that `ssh-add -l` lists the signing key; if not, stop and ask.
 - **Before any history rewrite** (a rebase, an amend of more than the last commit, `filter-branch` or the like) create a backup branch named `backup/<YYYY-MM-DD>-<purpose>`. Delete it only after the result is verified (log, signatures, a diff against the backup). Never run `git reset --hard` without such a backup. Rewrite only commits that were never pushed.
+- Optional, for a push whose pre-push hook runs for several minutes: GitHub may close the idle SSH connection after the hook has passed (`Connection to github.com closed by remote host`). Push that once with a keepalive, `GIT_SSH_COMMAND="ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=60" git push`. The hook still runs. Do not change the git configuration or `~/.ssh/config` for it.
 - Commit and push only when asked. Keep each commit to one logical change.
 - **Never trigger a deployment** (a Deploy Hook, a dashboard or API deploy, or a deploy workflow such as `pages.yml`), and **never ask for the Deploy Hook URL**. The maintainer deploys by hand ([deploy guide](docs/deploy/cloudflare-pages.md) section 3).
 - Tests are committed together with or after the code they test, never before it, so every commit builds and passes.
