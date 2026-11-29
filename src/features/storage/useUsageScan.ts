@@ -41,21 +41,29 @@ export function useUsageScan(connection: ConnectionSummary) {
     controller.current = abort;
     const root = connection.prefix ?? "";
     let usage = emptyUsage();
-    save(id, { phase: "running", usage, finishedAt: null });
+    // A scan that a lock overtook writes nothing more: its folder names went with the keys.
+    let locked = false;
+    const unsubscribe = vault.onLock(() => { locked = true; });
+    // Read through a call: the flag changes while the scan awaits, which type narrowing cannot see.
+    const overtaken = () => locked;
+    const keep = (next: ScanState) => { if (!overtaken()) save(id, next); };
+    keep({ phase: "running", usage, finishedAt: null });
     void (async () => {
       try {
         const { clientFor, listUnder } = await import("@/lib/s3");
         for await (const page of listUnder(clientFor(connection), { bucket: connection.bucket ?? "", prefix: root, signal: abort.signal })) {
           usage = addPage(usage, page, root);
-          save(id, { phase: "running", usage, finishedAt: null });
+          keep({ phase: "running", usage, finishedAt: null });
         }
         // An empty bucket answers one empty page, which the lister does not yield.
         if (usage.requests === 0) usage = { ...usage, requests: 1 };
         // A bucket search is automatic for a bucket this count shows to be small (AC-23.8).
-        noteCount(scopeOf(connection), usage.objects);
-        save(id, { phase: "done", usage, finishedAt: new Date() });
+        if (!overtaken()) noteCount(scopeOf(connection), usage.objects);
+        keep({ phase: "done", usage, finishedAt: new Date() });
       } catch {
-        save(id, { phase: abort.signal.aborted ? "cancelled" : "error", usage, finishedAt: new Date() });
+        keep({ phase: abort.signal.aborted ? "cancelled" : "error", usage, finishedAt: new Date() });
+      } finally {
+        unsubscribe();
       }
     })();
   }, [connection, id, save]);
