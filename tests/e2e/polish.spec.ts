@@ -265,7 +265,7 @@ test("AC-9.9 the Unlock field shows and hides the passphrase with a full-size bu
   await expect(show).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(field).toHaveAttribute("type", "text");
-  await expect(page.getByRole("button", { name: "Hide passphrase" })).toHaveAttribute("aria-pressed", "true");
+  await expect(show).toHaveAttribute("aria-pressed", "true");
   expect(serious(await axeViolations(page))).toEqual([]);
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });

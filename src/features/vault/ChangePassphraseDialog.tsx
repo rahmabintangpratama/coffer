@@ -122,7 +122,7 @@ function ChangeForm({ working, setWorking, onClose, onChanged, removal }: { work
     );
   }
 
-  const input = { showLabel: t("ob.toggle.show"), hideLabel: t("ob.toggle.hide"), hideOn: onLocked, autoCapitalize: "none", spellCheck: false } as const;
+  const input = { toggleLabel: t("ob.toggle.passphrase"), hideOn: onLocked, autoCapitalize: "none", spellCheck: false } as const;
   return (
     <form
       data-component="ChangePassphrase"

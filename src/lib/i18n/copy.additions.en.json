@@ -220,10 +220,9 @@
   },
   "ob": {
     "toggle": {
-      "show": "Show passphrase",
-      "hide": "Hide passphrase",
-      "showField": "Show {field}",
-      "hideField": "Hide {field}"
+      "passphrase": "Show passphrase",
+      "secretKey": "Show secret key",
+      "sessionToken": "Show session token"
     },
     "cors": {
       "anyBucket": "the bucket you want to use",

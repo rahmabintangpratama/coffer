@@ -305,18 +305,31 @@ describe("CredentialsScreen: paste (O34, FR-4)", () => {
 });
 
 describe("AC-9.9 show and hide on key fields", () => {
-  it("names the button after the provider's own label and the session token, and a lock hides both", async () => {
+  it("names the buttons Show secret key and Show session token whatever the provider calls them, and a lock hides both", async () => {
     setup("custom");
     await userEvent.type(field("Secret Access Key"), "example-secret-value");
-    await userEvent.click(screen.getByRole("button", { name: "Show Secret Access Key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show secret key" }));
     expect(field("Secret Access Key")).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Show secret key" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByText("Advanced options"));
-    await userEvent.click(screen.getByRole("button", { name: "Show Session token" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show session token" }));
     expect(field("Session token")).toHaveAttribute("type", "text");
     act(() => { vault.lock(); });
     expect(field("Secret Access Key")).toHaveAttribute("type", "password");
     expect(field("Session token")).toHaveAttribute("type", "password");
     // The access key ID is not a secret field and has no button.
     expect(screen.queryByRole("button", { name: /Access Key ID/ })).toBeNull();
+  });
+
+  it("a key the provider names differently keeps the same button name", async () => {
+    setup("supabase");
+    expect(screen.getByRole("button", { name: "Show secret key" })).toBeInTheDocument();
+    // With a session token Supabase asks for a publishable key in the secret key's place.
+    const session = document.querySelector<HTMLInputElement>('input[type="radio"][value="session"]');
+    if (!session) throw new Error("no session mode");
+    await userEvent.click(session);
+    expect(field("Publishable key")).toHaveAttribute("type", "password");
+    expect(screen.getByRole("button", { name: "Show secret key" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show session token" })).toBeInTheDocument();
   });
 });

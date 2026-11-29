@@ -182,7 +182,7 @@ describe("AC-9.9 show and hide on Unlock", () => {
     await userEvent.type(screen.getByLabelText("Passphrase"), "typed passphrase");
     await userEvent.click(screen.getByRole("button", { name: "Show passphrase" }));
     expect(screen.getByLabelText("Passphrase")).toHaveAttribute("type", "text");
-    expect(screen.getByRole("button", { name: "Hide passphrase" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Show passphrase" })).toHaveAttribute("aria-pressed", "true");
     act(() => { vault.lock(); });
     expect(screen.getByLabelText("Passphrase")).toHaveAttribute("type", "password");
     expect(screen.getByRole("button", { name: "Show passphrase" })).toHaveAttribute("aria-pressed", "false");

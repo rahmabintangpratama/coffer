@@ -106,9 +106,8 @@ export function TextInput({ className, mono, ...rest }: ComponentProps<"input"> 
 
 export interface PasswordInputProps extends Omit<ComponentProps<"input">, "type"> {
   mono?: boolean;
-  /** The button's name while the value is hidden and while it is shown, such as "Show passphrase". */
-  showLabel: string;
-  hideLabel: string;
+  /** The button's name, such as "Show passphrase". It stays the same; `aria-pressed` says whether the value is shown. */
+  toggleLabel: string;
   /** Something else that hides the value again, such as a lock: called with `hide`, returns how to stop listening. */
   hideOn?: (hide: () => void) => () => void;
 }
@@ -119,7 +118,7 @@ export interface PasswordInputProps extends Omit<ComponentProps<"input">, "type"
  * the caller's state only. Shown, it is a text field that the keyboard does not correct or capitalize; `autocomplete`
  * and `name` stay as given, so password managers see the same field either way.
  */
-export function PasswordInput({ showLabel, hideLabel, hideOn, className, ...rest }: PasswordInputProps) {
+export function PasswordInput({ toggleLabel, hideOn, className, ...rest }: PasswordInputProps) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const hide = () => { setShown(false); };
@@ -147,7 +146,7 @@ export function PasswordInput({ showLabel, hideLabel, hideOn, className, ...rest
           variant="ghost"
           iconOnly
           type="button"
-          aria-label={shown ? hideLabel : showLabel}
+          aria-label={toggleLabel}
           aria-pressed={shown}
           icon={shown ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
           onClick={() => { setShown((current) => !current); }}

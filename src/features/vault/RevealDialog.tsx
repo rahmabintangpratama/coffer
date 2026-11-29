@@ -76,7 +76,7 @@ function RevealBody({ connection, onClose, notify }: { connection: ConnectionSum
         >
           <PasswordOwner name={t("app.name")} />
           <Field label={t("ob.unlock.label")} error={wrong ? t("reveal.wrong") : undefined}>
-            <PasswordInput showLabel={t("ob.toggle.show")} hideLabel={t("ob.toggle.hide")} hideOn={onLocked} name="passphrase" value={passphrase} autoComplete="current-password" autoCapitalize="none" spellCheck={false} onChange={(event) => { setPassphrase(event.target.value); }} />
+            <PasswordInput toggleLabel={t("ob.toggle.passphrase")} hideOn={onLocked} name="passphrase" value={passphrase} autoComplete="current-password" autoCapitalize="none" spellCheck={false} onChange={(event) => { setPassphrase(event.target.value); }} />
           </Field>
           {failed && <p role="alert" className="text-sm text-danger-fg">{t("reveal.failed")}</p>}
           <div className="flex flex-col-reverse gap-2 @md:flex-row @md:justify-end">

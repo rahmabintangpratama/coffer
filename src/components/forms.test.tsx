@@ -252,13 +252,13 @@ describe("AC-9.9 PasswordInput", () => {
       <main><form>
         <PasswordOwner name="Coffer" />
         <Field label="Passphrase">
-          <PasswordInput name="passphrase" value={value} autoComplete="current-password" autoCapitalize="none" spellCheck={false} showLabel="Show passphrase" hideLabel="Hide passphrase" {...(hideOn ? { hideOn } : {})} onChange={(event) => { setValue(event.target.value); }} />
+          <PasswordInput name="passphrase" value={value} autoComplete="current-password" autoCapitalize="none" spellCheck={false} toggleLabel="Show passphrase" {...(hideOn ? { hideOn } : {})} onChange={(event) => { setValue(event.target.value); }} />
         </Field>
       </form></main>
     );
   }
   const input = () => screen.getByLabelText("Passphrase");
-  const shown = () => screen.queryByRole("button", { name: "Hide passphrase" });
+  const shown = () => screen.queryByRole("button", { name: "Show passphrase", pressed: true });
   async function typedAndShown(hideOn?: (hide: () => void) => () => void) {
     const view = render(<Form {...(hideOn ? { hideOn } : {})} />);
     await userEvent.type(input(), SECRET);
@@ -271,6 +271,7 @@ describe("AC-9.9 PasswordInput", () => {
     const button = screen.getByRole("button", { name: "Show passphrase" });
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button).toHaveAttribute("type", "button");
+    expect(button.querySelector("svg")).toHaveClass("lucide-eye");
     expect(input()).toHaveAttribute("type", "password");
     expect(input()).toHaveAttribute("autocomplete", "current-password");
     expect(input()).toHaveAttribute("name", "passphrase");
@@ -280,8 +281,11 @@ describe("AC-9.9 PasswordInput", () => {
 
   it("shows the value as text that is not corrected or capitalized, and keeps its name and autocomplete", async () => {
     await typedAndShown();
-    const button = screen.getByRole("button", { name: "Hide passphrase" });
+    // One name in both states: the state is the pressed attribute, and the picture changes with it.
+    const button = screen.getByRole("button", { name: "Show passphrase" });
     expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button.querySelector("svg")).toHaveClass("lucide-eye-off");
+    expect(screen.queryByRole("button", { name: /Hide/ })).toBeNull();
     expect(input()).toHaveAttribute("type", "text");
     expect(input()).toHaveValue(SECRET);
     for (const [name, value] of [["autocapitalize", "off"], ["autocorrect", "off"], ["spellcheck", "false"], ["autocomplete", "current-password"], ["name", "passphrase"]] as const) expect(input()).toHaveAttribute(name, value);

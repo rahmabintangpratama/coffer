@@ -165,8 +165,7 @@ export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOth
             <PasswordOwner name={t("app.name")} />
             <Field label={t("ob.unlock.label")} error={wrong ? t("ob.unlock.wrong") : undefined}>
               <PasswordInput
-                showLabel={t("ob.toggle.show")}
-                hideLabel={t("ob.toggle.hide")}
+                toggleLabel={t("ob.toggle.passphrase")}
                 hideOn={onLocked}
                 name="passphrase"
                 value={passphrase}

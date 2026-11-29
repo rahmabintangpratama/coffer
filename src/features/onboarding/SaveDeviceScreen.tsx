@@ -73,8 +73,7 @@ export function SaveDeviceScreen({ summary, onSaved, onSkip }: { summary: Connec
               hint={!verifying && !showTooShort && isStrongPassphrase(passphrase) ? t("ob.save.strong") : undefined}
             >
               <PasswordInput
-                showLabel={t("ob.toggle.show")}
-                hideLabel={t("ob.toggle.hide")}
+                toggleLabel={t("ob.toggle.passphrase")}
                 hideOn={onLocked}
                 name="passphrase"
                 value={passphrase}

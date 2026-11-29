@@ -199,7 +199,8 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     });
   };
 
-  const secretToggle = (field: string) => ({ showLabel: t("ob.toggle.showField", { field }), hideLabel: t("ob.toggle.hideField", { field }), hideOn: onLocked });
+  // One name per kind of key, whatever the provider calls the field (C-75).
+  const secretToggle = (id: string) => ({ toggleLabel: id === ADVANCED_FIELDS.sessionToken ? t("ob.toggle.sessionToken") : t("ob.toggle.secretKey"), hideOn: onLocked });
   const marker = (id: string) => (detected.includes(id) ? t("ob.paste.detected") : undefined);
 
   const control = (field: ProviderField): ReactNode => {
@@ -218,7 +219,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
         return (
           <PasswordInput
             {...common}
-            {...secretToggle(field.label)}
+            {...secretToggle(field.id)}
             mono={field.mono}
             onChange={(event) => { set(field.id, event.target.value); }}
           />
@@ -400,7 +401,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
             {needsGenericSessionToken(preset) ? (
               <Field label={t("form.sessionTokenLabel")} optionalLabel={t("form.optional")} marker={marker(ADVANCED_FIELDS.sessionToken)}>
                 <PasswordInput
-                  {...secretToggle(t("form.sessionTokenLabel"))}
+                  {...secretToggle(ADVANCED_FIELDS.sessionToken)}
                   mono
                   name={nameOf(ADVANCED_FIELDS.sessionToken)}
                   value={values[ADVANCED_FIELDS.sessionToken] ?? ""}
