@@ -1,11 +1,14 @@
 import { lazy, Suspense } from "react";
 import { useLocation } from "wouter";
 import { CofferMark } from "@/components/CofferMark";
+import { useLayout } from "@/components/layout";
 import { useFilesChrome } from "@/features/files/chrome";
+import { canWrite } from "@/features/readonly";
 import { t } from "@/lib/i18n";
 import { ConnectionSwitch } from "./ConnectionSwitch";
 import { ReadOnlyChip } from "./ReadOnlyChip";
 import { isActiveRoute, routes } from "./routes";
+import { useSession } from "./session";
 
 // The Files route's search, chips and selection bar. It is part of the Files chunk; the shell only asks for it while Files is showing.
 const FilesAppBar = lazy(() => import("@/features/files/AppBarContent"));
@@ -22,6 +25,9 @@ export function AppBar() {
   const [location] = useLocation();
   const screenMounted = useFilesChrome((state) => state.active);
   const onFiles = isActiveRoute(routes.files, location);
+  // From 768 px the mark lives at the top of the rail and the sidebar (AC-22.2).
+  const compact = useLayout() === "compact";
+  const readOnly = useSession((state) => state.connection !== null && !canWrite(state.connection));
   const brand = (
     <span className="flex shrink-0 items-center gap-2">
       <CofferMark size={8} />
@@ -33,7 +39,7 @@ export function AppBar() {
   const avatar = <ConnectionSwitch variant="avatar" part="button" className="@md:hidden" />;
   const plain = (
     <div className="flex h-(--cf-size-appbar-height) items-center gap-2 px-3 @md:px-6">
-      {brand}
+      {compact && brand}
       <span className="ms-auto flex items-center gap-2">
         <ReadOnlyChip />
         <span className="flex @md:hidden">{avatar}</span>
@@ -51,14 +57,17 @@ export function AppBar() {
       </div>
     </div>
   );
+  const dialog = <ConnectionSwitch variant="avatar" part="dialog" />;
+  // A wide page other than Files has nothing to put in a bar unless the key is read-only.
+  if (!onFiles && !compact && !readOnly) return dialog;
   return (
     <header data-component="AppBar" className="sticky top-0 z-(--cf-z-sticky) shrink-0 border-b border-line bg-surface">
       {/* The avatar's dialog is drawn here, once: the button beside the search pill is rebuilt when the Files bar loads. */}
-      <ConnectionSwitch variant="avatar" part="dialog" />
+      {dialog}
       {onFiles ? (
         screenMounted ? (
           <Suspense fallback={filesFallback}>
-            <FilesAppBar brand={brand} badge={<ReadOnlyChip />} trailing={avatar} />
+            <FilesAppBar badge={<ReadOnlyChip />} trailing={avatar} />
           </Suspense>
         ) : (
           filesFallback

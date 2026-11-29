@@ -11,11 +11,11 @@ const icon = (Component: typeof Plus) => <Component aria-hidden="true" className
 
 /**
  * The New control (FR-35, FR-40): a 56 px FAB above the bottom nav below 768 px, a
- * button in the toolbar from 768 px. It opens New folder, Upload files and Upload
+ * compact button under the mark in the rail and the sidebar from 768 px (AC-22.10). It opens New folder, Upload files and Upload
  * folder. The pickers are hidden file inputs started from the menu click, which
  * is the user gesture the browser needs.
  */
-export function NewMenu({ onNewFolder, onFiles, raised, place = "toolbar" }: { onNewFolder: () => void; onFiles: (candidates: UploadCandidate[]) => void; raised: boolean; /** In the sidebar it fills the width, or shows only its icon when the sidebar is collapsed. */ place?: "toolbar" | "sidebar" | "sidebar-collapsed" }) {
+export function NewMenu({ onNewFolder, onFiles, raised, place = "toolbar" }: { onNewFolder: () => void; onFiles: (candidates: UploadCandidate[]) => void; raised: boolean; /** In the navigation it shows only its icon in the rail and the collapsed sidebar. */ place?: "toolbar" | "nav" | "nav-collapsed" }) {
   const layout = useLayout();
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
@@ -60,14 +60,12 @@ export function NewMenu({ onNewFolder, onFiles, raised, place = "toolbar" }: { o
                 raised ? "bottom-[calc(var(--cf-size-bnav-height)+var(--cf-size-fab-size)+var(--cf-space-4))]" : "bottom-[calc(var(--cf-size-bnav-height)+var(--cf-space-4))]",
               )}
             />
+          ) : place === "nav-collapsed" ? (
+            <Button {...props} variant="primary" iconOnly aria-label={t("act.new")} title={t("act.new")} icon={<Plus aria-hidden="true" className="size-5" />} data-component="NewMenuButton" />
           ) : (
-            place === "sidebar-collapsed" ? (
-              <Button {...props} variant="primary" iconOnly aria-label={t("act.new")} icon={<Plus aria-hidden="true" className="size-5" />} data-component="NewMenuButton" className="mx-auto" />
-            ) : (
-              <Button {...props} variant="primary" icon={<Plus aria-hidden="true" className="size-5" />} data-component="NewMenuButton" className={place === "sidebar" ? "w-full justify-start" : undefined}>
-                {t("act.new")}
-              </Button>
-            )
+            <Button {...props} variant="primary" icon={<Plus aria-hidden="true" className="size-5" />} data-component="NewMenuButton">
+              {t("act.new")}
+            </Button>
           )
         }
       />

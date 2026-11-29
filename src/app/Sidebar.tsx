@@ -1,13 +1,15 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/Button";
+import { SIDEBAR_NEW_ID } from "@/components/layout";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ConnectionSwitch } from "./ConnectionSwitch";
 import { mainDestinations } from "./nav-items";
+import { NavBrand } from "./NavBrand";
 import { NavLink } from "./NavLink";
-import { SIDEBAR_NEW_ID } from "@/components/layout";
+import { NavNew } from "./NavNew";
 
-/** Sidebar from 1024 px. Collapsing keeps the icons and moves the labels to the accessible name. */
+/** Sidebar from 1024 px. Collapsing keeps the icons and moves the labels to the accessible name and the title. */
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const label = collapsed ? t("nav.sidebar.expand") : t("nav.sidebar.collapse");
@@ -22,8 +24,10 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         collapsed ? "w-(--cf-size-rail-width)" : "w-(--cf-size-sidebar-width)",
       )}
     >
-      {/* Files fills it with New; elsewhere it keeps its height, so the destinations do not move from page to page. */}
-      <div id={SIDEBAR_NEW_ID} className="mb-2 flex min-h-(--cf-size-control-md)" />
+      <NavBrand wordmark={!collapsed} stacked={collapsed}>
+        <Button variant="ghost" iconOnly aria-label={label} title={label} aria-expanded={!collapsed} icon={<Icon aria-hidden="true" className="size-5" />} onClick={onToggle} />
+      </NavBrand>
+      <NavNew id={SIDEBAR_NEW_ID} iconOnly={collapsed} />
       <div className="flex flex-1 flex-col gap-1">
         {mainDestinations.map((destination) => (
           <NavLink
@@ -32,20 +36,12 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             label={t(destination.labelKey)}
             layout="row"
             iconOnly={collapsed}
+            tooltip={collapsed}
             className={collapsed ? "justify-center px-0" : ""}
           />
         ))}
       </div>
       <ConnectionSwitch variant={collapsed ? "icon" : "block"} className={collapsed ? "self-center" : "w-full"} />
-      <Button
-        variant="ghost"
-        iconOnly
-        aria-label={label}
-        aria-expanded={!collapsed}
-        icon={<Icon aria-hidden="true" className="size-5" />}
-        onClick={onToggle}
-        className="self-end"
-      />
     </nav>
   );
 }

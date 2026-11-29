@@ -45,7 +45,7 @@ function renderScreen(layout: "compact" | "rail" = "compact", over: Partial<Para
       <LayoutContext value={layout}>
         {/* The search pill, chips and selection bar live in the app bar; its Files content is rendered here without the shell. */}
         <header>
-          <FilesAppBar brand={null} />
+          <FilesAppBar />
         </header>
         <FilesScreen connection={connection} settings={settings} onSettings={vi.fn()} notify={vi.fn()} onUseAnotherKey={vi.fn()} {...over} />
       </LayoutContext>
@@ -468,7 +468,7 @@ describe("AC-26.4 the search is asked for before the pill is on screen", () => {
     useFilesChrome.getState().requestSearchFocus();
     render(
       <LayoutContext value="sidebar">
-        <FilesAppBar brand={null} />
+        <FilesAppBar />
       </LayoutContext>,
     );
     expect(screen.getByRole("searchbox")).toHaveFocus();
@@ -479,7 +479,7 @@ describe("AC-26.4 the search is asked for before the pill is on screen", () => {
     useFilesChrome.getState().deactivate();
     render(
       <LayoutContext value="sidebar">
-        <FilesAppBar brand={null} />
+        <FilesAppBar />
       </LayoutContext>,
     );
     expect(screen.getByRole("searchbox")).not.toHaveFocus();

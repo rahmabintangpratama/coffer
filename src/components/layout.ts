@@ -7,5 +7,6 @@ export const LayoutContext = createContext<LayoutMode>("compact");
 
 export const useLayout = (): LayoutMode => useContext(LayoutContext);
 
-/** Where Files puts its New menu from 1024 px (design: "+ New" at the top of the sidebar). Empty on other screens. */
+/** Where a page that creates things puts its New menu: under the mark in the sidebar (from 1024 px) or in the rail (AC-22.10). */
 export const SIDEBAR_NEW_ID = "coffer-sidebar-new";
+export const RAIL_NEW_ID = "coffer-rail-new";

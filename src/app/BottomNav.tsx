@@ -30,7 +30,7 @@ export function BottomNav({
           destination={destination}
           label={t(destination.labelKey)}
           layout="stacked"
-          className="flex-1 justify-center rounded-none"
+          className="m-0.5 flex-1 justify-center"
         />
       ))}
       <button

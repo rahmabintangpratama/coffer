@@ -3,14 +3,16 @@ import { RecentSection } from "@/features/library";
 import { getPreset } from "@/lib/providers";
 import { t } from "@/lib/i18n";
 import type { ConnectionSummary } from "@/lib/types";
+import { HomeCreate } from "./HomeCreate";
 import { pathFromPrefix } from "./model";
 
 /** Home (FR-24): the connection's bucket as a card, then Recent files (FR-81). The object count is not known without listing, so it is not shown (AC-24.1 "when known"). */
-export function HomeScreen({ connection }: { connection: ConnectionSummary }) {
+export function HomeScreen({ connection, notify }: { connection: ConnectionSummary; notify: (message: string, action?: { label: string; run: () => void }) => void }) {
   const provider = getPreset(connection.providerId).displayName;
   return (
     <section data-component="HomeScreen">
       <h1 className="text-xl font-semibold">{t("nav.home")}</h1>
+      <HomeCreate connection={connection} notify={notify} />
       {connection.bucket !== undefined && (
         <>
           <h2 className="mt-6 text-md font-semibold">{t("home.buckets")}</h2>

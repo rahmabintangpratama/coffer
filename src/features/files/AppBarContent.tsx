@@ -27,11 +27,11 @@ const modifiedLabel: Record<ModifiedFilter, CopyKey> = {
 
 /**
  * The app bar on the Files route (FR-22, FR-23, FR-30). Below 768 px the search
- * pill is the app bar: the pill and the connection avatar on one row. From 768 px
- * the brand comes first. Filter chips sit under it. While items are selected the selection
+ * pill is the app bar: the pill and the connection avatar on one row. The mark is
+ * in the navigation. Filter chips sit under it. While items are selected the selection
  * bar takes the whole bar; the chips row keeps its height so the list does not move.
  */
-export default function FilesAppBar({ brand, badge, trailing }: { brand: ReactNode; badge?: ReactNode; trailing?: ReactNode }) {
+export default function FilesAppBar({ badge, trailing }: { badge?: ReactNode; trailing?: ReactNode }) {
   const layout = useLayout();
   const compact = layout === "compact";
   const { searchPlaceholder, filters, setFilters, selectedCount, selectionActions, searchFocusRequest, searchFocusHandled, searchFocused, submitSearch } = useFilesChrome();
@@ -83,7 +83,6 @@ export default function FilesAppBar({ brand, badge, trailing }: { brand: ReactNo
           />
         ) : (
           <>
-            {!compact && brand}
             <SearchPill value={filters.query} onChange={(query) => { setFilters({ ...filters, query }); }} onSubmit={submitSearch} placeholder={searchPlaceholder} clearLabel={t("search.clear")} />
             {!compact && badge}
             {trailing}

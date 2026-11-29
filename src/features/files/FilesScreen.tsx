@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import { Banner } from "@/components/Banner";
 import { Button } from "@/components/Button";
 import { ContextMenuArea, type MenuGroup } from "@/components/ActionMenu";
-import { SIDEBAR_NEW_ID, useLayout } from "@/components/layout";
+import { useLayout } from "@/components/layout";
 import { Skeleton } from "@/components/Skeleton";
 import { t } from "@/lib/i18n";
 import type { AppError } from "@/lib/s3/errors";
@@ -37,6 +37,7 @@ import type { ItemShortcut } from "./shortcuts";
 // The viewer is its own chunk, loaded the first time a file is opened.
 const Preview = lazy(() => import("@/features/preview").then((module) => ({ default: module.Preview })));
 import { useListing } from "./useListing";
+import { useNavSlot } from "./useNavSlot";
 import { bucketChanged, cachedListing, knownCount, noteCount, scopeOf } from "@/lib/s3/inventory";
 import { BucketSearchHeader } from "./BucketSearchHeader";
 import { AUTO_SEARCH_BELOW, SEARCH_DEBOUNCE_MS } from "./config";
@@ -200,7 +201,6 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
   const activate = useFilesChrome((state) => state.activate);
   const deactivate = useFilesChrome((state) => state.deactivate);
   const setSelection = useFilesChrome((state) => state.setSelection);
-  const sidebarCollapsed = useFilesChrome((state) => state.sidebarCollapsed);
   // The app bar shows this folder's search and chips for as long as the screen is mounted.
   // A phone's pill has no room for both scopes: it names the folder, and the Enter hint sits above the matches.
   const searchPlaceholder = layout === "compact" ? t("search.placeholderShort", { folder: folderLabel })
@@ -456,10 +456,8 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
 
   const viewProps = { readOnly, onShortcut, items: shown, density: settings.density, folderLabel, handlers, onOpenFolder: openFolder, onContextItem, focusRequest };
 
-  // From 1024 px New sits at the top of the sidebar (design screens.md); the sidebar leaves an empty slot for it.
-  const sidebarNew = layout === "sidebar" ? document.getElementById(SIDEBAR_NEW_ID) : null;
-  const newPlace = sidebarNew ? (sidebarCollapsed ? "sidebar-collapsed" : "sidebar") : "toolbar";
-  const newMenu = <NewMenu onNewFolder={() => { setNewFolderOpen(true); }} onFiles={(candidates) => void upload(candidates)} raised={hasTransfers} place={newPlace} />;
+  const nav = useNavSlot(writable);
+  const newMenu = <NewMenu onNewFolder={() => { setNewFolderOpen(true); }} onFiles={(candidates) => void upload(candidates)} raised={hasTransfers} place={nav.place} />;
 
   let body;
   if (listing.isPending) {
@@ -527,7 +525,7 @@ function Folder({ connection, relative, root, settings, onSettings, notify, onUs
                 }}
               />
             )}
-            {writable && (sidebarNew ? createPortal(newMenu, sidebarNew) : newMenu)}
+            {writable && (nav.slot ? createPortal(newMenu, nav.slot) : newMenu)}
           </div>
         </div>
         {!everywhere && !listing.isPending && !listing.error && (

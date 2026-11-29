@@ -215,7 +215,9 @@
       "collapse": "Collapse sidebar",
       "expand": "Expand sidebar"
     },
-    "skip": "Skip to content"
+    "skip": "Skip to content",
+    "newElsewhere": "Open Home or Files to add something",
+    "newReadOnly": "This key is read-only"
   },
   "ob": {
     "cors": {

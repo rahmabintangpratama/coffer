@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { CURRENT_ITEM } from "@/components/navStyle";
 import { useFilesChrome } from "@/features/files/chrome";
 import { cn } from "@/lib/utils";
 import type { Destination } from "./nav-items";
@@ -14,10 +15,12 @@ interface NavLinkProps {
   className?: string;
   /** Hide the visible label but keep it as the accessible name. */
   iconOnly?: boolean;
+  /** Show the label as a title on hover: the rail and the collapsed sidebar. */
+  tooltip?: boolean;
 }
 
 /** A link to a destination. It marks itself with aria-current="page" and data-status="active". */
-export function NavLink({ destination, label, layout, onNavigate, className, iconOnly = false }: NavLinkProps) {
+export function NavLink({ destination, label, layout, onNavigate, className, iconOnly = false, tooltip = false }: NavLinkProps) {
   const [location] = useLocation();
   const active = isActiveRoute(destination.to, location);
   const Icon = destination.icon;
@@ -31,22 +34,17 @@ export function NavLink({ destination, label, layout, onNavigate, className, ico
       {...(onNavigate ? { onClick: onNavigate } : {})}
       aria-current={active ? "page" : undefined}
       data-status={active ? "active" : "inactive"}
+      {...(tooltip ? { title: label } : {})}
       className={cn(
-        "group flex items-center rounded-md text-fg",
+        "flex items-center rounded-md text-fg",
         "min-h-(--cf-size-touch-min) min-w-(--cf-size-touch-min)",
         "hover:bg-hover active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         layout === "stacked" ? "flex-col justify-center gap-0.5 px-1 py-1 text-sm" : "gap-3 px-3 py-2 text-base",
-        "data-[status=active]:font-semibold",
+        CURRENT_ITEM,
         className,
       )}
     >
-      <span
-        className={cn(
-          "flex items-center justify-center rounded-full",
-          layout === "stacked" ? "h-8 w-14" : "size-6",
-          "group-data-[status=active]:bg-accent-subtle group-data-[status=active]:text-accent-fg",
-        )}
-      >
+      <span className={cn("flex items-center justify-center", layout === "stacked" ? "h-8 w-14" : "size-6")}>
         <Icon aria-hidden="true" className="size-6" />
       </span>
       <span className={iconOnly ? "sr-only" : undefined}>{label}</span>

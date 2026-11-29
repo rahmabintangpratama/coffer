@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useLocation } from "wouter";
 import { useLayout } from "@/components/layout";
+import { CURRENT_ITEM } from "@/components/navStyle";
 import { ConnectionsSettings, SecuritySettings } from "@/features/vault";
 import { t } from "@/lib/i18n";
 import { vault } from "@/lib/storage/vault";
@@ -134,7 +135,7 @@ export function SettingsScreen({ connection, notify }: { connection: ConnectionS
                   aria-current={page === entry ? "page" : undefined}
                   className={cn(
                     "flex min-h-(--cf-size-control-md) items-center rounded-md px-3 text-base hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-                    page === entry && "bg-accent-subtle font-medium text-accent-fg",
+                    CURRENT_ITEM,
                   )}
                 >
                   {t(pageLabel[entry])}

@@ -68,7 +68,7 @@ export default function ConnectedApp({ connection }: { connection: ConnectionSum
             <Route path={routes.home}>
               <CopyBoundary groups={filesGroups} fallback={screenFallback} errorFallback={<LoadError />}>
                 <Suspense fallback={screenFallback}>
-                  <HomeScreen connection={connection} />
+                  <HomeScreen connection={connection} notify={notifyToast} />
                 </Suspense>
               </CopyBoundary>
             </Route>

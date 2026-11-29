@@ -59,10 +59,10 @@ export function ConnectionSwitcher({ active, onSwitch, onAdd, onLock, variant, c
         // The design's avatar: a round button at the end of the app bar, a 44 px target, opening a sheet.
         <Button ref={ownTrigger} data-switcher="avatar" variant="tonal" iconOnly aria-label={label} aria-haspopup="dialog" icon={<Database aria-hidden="true" className="size-5" />} onClick={() => { setOpen(true); }} className={cn("shrink-0 rounded-full", className)} />
       ) : variant === "icon" ? (
-        <Button ref={ownTrigger} data-switcher="icon" variant="ghost" iconOnly aria-label={label} aria-haspopup="dialog" icon={<Database aria-hidden="true" className="size-5" />} onClick={() => { setOpen(true); }} className={className} />
+        <Button ref={ownTrigger} data-switcher="icon" variant="ghost" iconOnly aria-label={label} title={active.name} aria-haspopup="dialog" icon={<Database aria-hidden="true" className="size-5" />} onClick={() => { setOpen(true); }} className={className} />
       ) : (
-        <Button ref={ownTrigger} data-switcher="block" variant="ghost" aria-label={label} aria-haspopup="dialog" icon={<Database aria-hidden="true" className="size-5 shrink-0" />} onClick={() => { setOpen(true); }} className={cn("min-w-0 justify-start", className)}>
-          <span className="min-w-0 truncate">{active.name}</span>
+        <Button ref={ownTrigger} data-switcher="block" variant="ghost" aria-label={label} title={active.name} aria-haspopup="dialog" icon={<Database aria-hidden="true" className="size-5 shrink-0" />} onClick={() => { setOpen(true); }} className={cn("min-w-0 justify-start", className)}>
+          <span className="min-w-0 truncate">{active.bucket ?? active.name}</span>
         </Button>
       )}
       {part === "button" ? null : <Dialog open={open} onClose={close} title={t("conn.switcherTitle")} closeLabel={t("act.close")} returnFocusRef={trigger}>
