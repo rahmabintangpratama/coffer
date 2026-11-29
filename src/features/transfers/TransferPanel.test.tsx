@@ -149,6 +149,12 @@ describe("FR-42 paused uploads in the panel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(message);
   });
 
+  it("AC-44.2 SE-10 a continued upload the key may not do names the permission it needs", () => {
+    useTransfers.getState().add([transfer({ status: "failed", error: "accessDenied", resumed: true })]);
+    render(<TransferPanel />);
+    expect(screen.getByRole("alert")).toHaveTextContent("This key isn’t allowed to continue this upload. A key limited by a policy also needs s3:ListMultipartUploadParts.");
+  });
+
   it("AC-42.10 collapsed, the header carries a badge with the number of paused uploads", async () => {
     useTransfers.getState().addPaused([paused(), paused({ id: "u2", name: "b.bin" })]);
     const { container } = render(<TransferPanel />);

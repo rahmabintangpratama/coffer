@@ -42,12 +42,14 @@ function ProgressRow({ transfer }: { transfer: Transfer }) {
           ? t("upl.row.done")
           : t("upl.progress", { percent, done: formatBytes(transfer.bytesDone), total: formatBytes(transfer.size) });
   const failed = transfer.status === "failed";
+  // Continuing reads the parts already there, which is a permission of its own: say so rather than "can't write".
+  const reason: CopyKey = transfer.resumed === true && transfer.error === "accessDenied" ? "upl.resume.denied" : errorCopy[transfer.error ?? ""] ?? "upl.error.generic";
   return (
     <li data-component="TransferRow" data-status={transfer.status} className="flex items-start gap-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="truncate text-base" title={isolate(transfer.name)}><bdi>{transfer.name}</bdi></p>
         {failed ? (
-          <p role="alert" className="text-sm text-danger-fg">{t(errorCopy[transfer.error ?? ""] ?? "upl.error.generic")}</p>
+          <p role="alert" className="text-sm text-danger-fg">{t(reason)}</p>
         ) : (
           <>
             <div
