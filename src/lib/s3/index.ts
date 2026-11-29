@@ -30,6 +30,9 @@ export { folderNameProblem, keepBothKey, keyProblem, type KeyProblem } from "./k
 export { RequestPool } from "./pool";
 export {
   abortUpload,
+  DifferentFileError,
+  resumeUpload,
+  sameFile,
   MAX_OBJECT_BYTES,
   MAX_PARTS,
   MIB,

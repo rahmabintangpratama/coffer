@@ -2,6 +2,7 @@ import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  ListPartsCommand,
   PutObjectCommand,
   type S3Client,
   UploadPartCommand,
@@ -25,6 +26,9 @@ export function partSizeFor(size: number): number {
 export interface UploadBody {
   readonly size: number;
   readonly type: string;
+  /** A File's name and modified time: how the same file is known again after a reload (FR-42). A Blob has neither. */
+  readonly name?: string;
+  readonly lastModified?: number;
   slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
 }
 
@@ -40,6 +44,10 @@ export interface UploadRecord {
   size: number;
   parts: { partNumber: number; etag: string }[];
   startedAt: string;
+  /** The file being uploaded (0.2.0). A record without it is from an earlier version and cannot be continued. */
+  file?: { name: string; lastModified: number };
+  /** Cancelled or failed, and the abort did not get through: the next load aborts it and never offers it (D-55). */
+  discard?: true;
 }
 
 /** Implemented by lib/storage (the `uploads` store) and injected, so lib/storage never imports lib/s3. */
@@ -91,7 +99,8 @@ async function withThrottleRetry<T>(pool: RequestPool, signal: AbortSignal | und
  * From 16 MiB: CreateMultipartUpload, the record is stored before the first
  * part, parts go through the shared pool, then CompleteMultipartUpload with the
  * parts sorted. Any failure or cancel aborts the multipart upload at the
- * provider; if that abort fails the record stays so the next load retries it.
+ * provider; if that abort fails the record stays, marked, so the next load retries it. A page that closes in the middle
+ * leaves the record unmarked: it can be continued (`resumeUpload`).
  */
 export async function uploadObject(options: UploadOptions): Promise<void> {
   const { client, bucket, key, body, pool, store, signal } = options;
@@ -147,6 +156,7 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
     size: body.size,
     parts: [],
     startedAt: new Date().toISOString(),
+    ...(body.name === undefined || body.lastModified === undefined ? {} : { file: { name: body.name, lastModified: body.lastModified } }),
   };
 
   // The record exists before the first part, so a crash at any later point leaves something that can be aborted.
@@ -157,66 +167,162 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
     throw toAppError(error);
   }
 
-  // One controller stops the other parts as soon as one fails, and follows the caller's signal.
-  const inner = new AbortController();
-  const onOuterAbort = () => { inner.abort(); };
-  if (signal?.aborted) inner.abort();
-  signal?.addEventListener("abort", onOuterAbort, { once: true });
-
-  const done: { PartNumber: number; ETag: string }[] = [];
-  let bytesDone = 0;
+  const stop = follow(signal);
+  const done: CompletedPart[] = [];
   try {
-    await Promise.all(
-      Array.from({ length: count }, (_, index) => {
-        const partNumber = index + 1;
-        const start = index * partSize;
-        const end = Math.min(start + partSize, body.size);
-        return pool
-          .run(async () => {
-            const bytes = new Uint8Array(await body.slice(start, end).arrayBuffer());
-            const response = await withThrottleRetry(pool, inner.signal, () =>
-              client.send(
-                new UploadPartCommand({ Bucket: bucket, Key: key, UploadId: uploadId, PartNumber: partNumber, Body: bytes, ContentLength: bytes.byteLength }),
-                { abortSignal: inner.signal },
-              ),
-            );
-            // Without the ETag the upload cannot be completed; a CORS rule that does not expose it is the usual cause.
-            if (response.ETag === undefined) throw new AppError("cors");
-            done.push({ PartNumber: partNumber, ETag: response.ETag });
-            await store.addPart(record.id, { partNumber, etag: response.ETag });
-            bytesDone += end - start;
-            options.onProgress?.(bytesDone);
-          }, inner.signal)
-          .catch((error: unknown) => {
-            inner.abort();
-            throw error;
-          });
-      }),
-    );
-    done.sort((a, b) => a.PartNumber - b.PartNumber);
-    await client.send(
-      new CompleteMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId, MultipartUpload: { Parts: done } }),
-      abortOption,
-    );
+    await sendParts({ options, uploadId, partSize, numbers: range(count), done, bytesDone: 0, inner: stop.controller, recordId: record.id });
+    await complete(client, { bucket, key, uploadId }, done, abortOption);
     await store.delete(record.id);
   } catch (error) {
-    inner.abort();
+    stop.controller.abort();
     // Parts may still be in flight; none of them matters once the upload is aborted below.
-    try {
-      await abortUpload(client, { bucket, key, uploadId });
-      await store.delete(record.id);
-    } catch {
-      // Keep the record: the next load retries the abort (technical-spec 7).
-    }
+    await giveUp(client, store, record);
     throw signal?.aborted ? new AppError("aborted") : toAppError(error);
   } finally {
-    signal?.removeEventListener("abort", onOuterAbort);
+    stop.release();
+  }
+}
+
+interface CompletedPart { PartNumber: number; ETag: string }
+
+const range = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1);
+
+/** One controller that stops the parts as soon as one fails, and follows the caller's signal. */
+function follow(signal: AbortSignal | undefined): { controller: AbortController; release: () => void } {
+  const controller = new AbortController();
+  const onAbort = () => { controller.abort(); };
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  return { controller, release: () => { signal?.removeEventListener("abort", onAbort); } };
+}
+
+/** Send the named parts through the shared pool, noting each in the record. `bytesDone` is what the provider already has. */
+async function sendParts(send: { options: UploadOptions; uploadId: string; partSize: number; numbers: readonly number[]; done: CompletedPart[]; bytesDone: number; inner: AbortController; recordId: string }): Promise<void> {
+  const { options, uploadId, partSize, numbers, done, inner, recordId } = send;
+  const { client, bucket, key, body, pool, store } = options;
+  let bytesDone = send.bytesDone;
+  await Promise.all(
+    numbers.map((partNumber) => {
+      const start = (partNumber - 1) * partSize;
+      const end = Math.min(start + partSize, body.size);
+      return pool
+        .run(async () => {
+          const bytes = new Uint8Array(await body.slice(start, end).arrayBuffer());
+          const response = await withThrottleRetry(pool, inner.signal, () =>
+            client.send(
+              new UploadPartCommand({ Bucket: bucket, Key: key, UploadId: uploadId, PartNumber: partNumber, Body: bytes, ContentLength: bytes.byteLength }),
+              { abortSignal: inner.signal },
+            ),
+          );
+          // Without the ETag the upload cannot be completed; a CORS rule that does not expose it is the usual cause.
+          if (response.ETag === undefined) throw new AppError("cors");
+          done.push({ PartNumber: partNumber, ETag: response.ETag });
+          await store.addPart(recordId, { partNumber, etag: response.ETag });
+          bytesDone += end - start;
+          options.onProgress?.(bytesDone);
+        }, inner.signal)
+        .catch((error: unknown) => {
+          inner.abort();
+          throw error;
+        });
+    }),
+  );
+}
+
+async function complete(client: S3Client, target: { bucket: string; key: string; uploadId: string }, done: CompletedPart[], abortOption: { abortSignal: AbortSignal } | undefined): Promise<void> {
+  const parts = [...done].sort((a, b) => a.PartNumber - b.PartNumber);
+  await client.send(
+    new CompleteMultipartUploadCommand({ Bucket: target.bucket, Key: target.key, UploadId: target.uploadId, MultipartUpload: { Parts: parts } }),
+    abortOption,
+  );
+}
+
+/** Abort an upload that was cancelled or has failed. If the abort does not get through, the record says so for the next load. */
+async function giveUp(client: S3Client, store: UploadStateStore, record: UploadRecord): Promise<void> {
+  try {
+    await abortUpload(client, record);
+    await store.delete(record.id);
+  } catch {
+    // The next load retries the abort (technical-spec 7). A storage failure here leaves the record as it was.
+    await store.put({ ...record, discard: true }).catch(() => undefined);
+  }
+}
+
+/** A file chosen to continue an upload that is not the one the record was made from. Nothing is sent. */
+export class DifferentFileError extends Error {
+  constructor() {
+    super("not the file of this upload");
+    this.name = "DifferentFileError";
+  }
+}
+
+/** Whether this is the file the upload was started from: the same name, size and modified time (FR-42, C-78). */
+export const sameFile = (record: Pick<UploadRecord, "size" | "file">, file: Pick<UploadBody, "size" | "name" | "lastModified">): boolean =>
+  record.file !== undefined && file.size === record.size && file.name === record.file.name && file.lastModified === record.file.lastModified;
+
+/** Every part the provider has for an upload, page by page. */
+async function listedParts(client: S3Client, record: UploadRecord, signal: AbortSignal): Promise<{ number: number; size: number; etag: string }[]> {
+  const parts: { number: number; size: number; etag: string }[] = [];
+  let marker: string | undefined;
+  for (;;) {
+    const page = await client.send(
+      new ListPartsCommand({ Bucket: record.bucket, Key: record.key, UploadId: record.uploadId, ...(marker === undefined ? {} : { PartNumberMarker: marker }) }),
+      { abortSignal: signal },
+    );
+    for (const part of page.Parts ?? []) if (part.PartNumber !== undefined && part.ETag !== undefined) parts.push({ number: part.PartNumber, size: part.Size ?? -1, etag: part.ETag });
+    // A page that says there is more without saying from where would loop for ever.
+    if (page.IsTruncated !== true || page.NextPartNumberMarker === undefined || page.NextPartNumberMarker === marker) return parts;
+    marker = page.NextPartNumberMarker;
   }
 }
 
 /**
+ * Continue an upload that a reload cut off (FR-42, D-55). The caller holds the upload's Web Lock. The provider's list is
+ * the truth: a part counts as there only with a number inside the file and the expected size, and every other part is sent
+ * again. If the provider no longer has the upload, the file is uploaded from the start (`"restarted"`). A failure keeps the
+ * upload and its record, so that it can be continued; a cancel aborts both.
+ */
+export async function resumeUpload(options: UploadOptions & { record: UploadRecord }): Promise<"resumed" | "restarted"> {
+  const { client, body, store, signal, record } = options;
+  if (!sameFile(record, body)) throw new DifferentFileError();
+  const { bucket, key, uploadId, partSize } = record;
+  const target = { ...options, bucket, key, id: record.id };
+  const count = Math.ceil(body.size / partSize);
+  const sizeOf = (number: number) => Math.min(partSize, body.size - (number - 1) * partSize);
+
+  const stop = follow(signal);
+  try {
+    const there = new Map<number, string>();
+    for (const part of await listedParts(client, record, stop.controller.signal)) {
+      if (part.number >= 1 && part.number <= count && part.size === sizeOf(part.number)) there.set(part.number, part.etag);
+    }
+    const done: CompletedPart[] = [...there].map(([number, etag]) => ({ PartNumber: number, ETag: etag }));
+    await store.put({ ...record, parts: done.map((part) => ({ partNumber: part.PartNumber, etag: part.ETag })) });
+    const bytesDone = done.reduce((sum, part) => sum + sizeOf(part.PartNumber), 0);
+    options.onProgress?.(bytesDone);
+    await sendParts({ options: target, uploadId, partSize, numbers: range(count).filter((number) => !there.has(number)), done, bytesDone, inner: stop.controller, recordId: record.id });
+    await complete(client, record, done, signal ? { abortSignal: signal } : undefined);
+    await store.delete(record.id);
+    return "resumed";
+  } catch (error) {
+    stop.controller.abort();
+    if (signal?.aborted) {
+      await giveUp(client, store, record);
+      throw new AppError("aborted");
+    }
+    if (toAppError(error).code !== "noSuchKey") throw toAppError(error);
+  } finally {
+    stop.release();
+  }
+  await store.delete(record.id);
+  options.onProgress?.(0);
+  await uploadObject(target);
+  return "restarted";
+}
+
+/**
  * Abort a multipart upload at the provider. An upload that is already gone counts
- * as aborted. Used on cancel, on failure and by the app's abort-on-load (C-43).
+ * as aborted. Used on cancel, on failure, on Discard and by the app on load (FR-42).
  */
 export async function abortUpload(client: S3Client, target: { bucket: string; key: string; uploadId: string }): Promise<void> {
   try {

@@ -1,0 +1,195 @@
+// @vitest-environment node
+import type { S3Client } from "@aws-sdk/client-s3";
+import { describe, expect, it, vi } from "vitest";
+import { RequestPool } from "./pool";
+import { DifferentFileError, MIB, resumeUpload, sameFile, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "./upload";
+
+// FR-42, D-55: continuing a multipart upload after a reload, against a fake client. The provider's list of parts is the truth.
+interface Call { name: string; input: Record<string, unknown> }
+interface Listed { PartNumber: number; ETag: string; Size: number }
+
+const MODIFIED = Date.parse("2026-11-20T10:00:00Z");
+/** 40 MiB in parts of 8 MiB: five parts. */
+const SIZE = 40 * MIB;
+const body = (over: Partial<{ name: string; size: number; lastModified: number }> = {}): UploadBody => {
+  const size = over.size ?? SIZE;
+  return { size, type: "application/octet-stream", name: over.name ?? "film.mp4", lastModified: over.lastModified ?? MODIFIED, slice: (start, end) => ({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(end - start)) }) };
+};
+const record = (over: Partial<UploadRecord> = {}): UploadRecord => ({
+  id: "t1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "dir/film (1).mp4", uploadId: "up-old", partSize: 8 * MIB, size: SIZE,
+  parts: [{ partNumber: 1, etag: '"e1"' }], startedAt: "2026-11-29T00:00:00.000Z", file: { name: "film.mp4", lastModified: MODIFIED }, ...over,
+});
+const there = (...numbers: number[]): Listed[] => numbers.map((n) => ({ PartNumber: n, ETag: `"e${n.toString()}"`, Size: 8 * MIB }));
+const gone = () => { throw Object.assign(new Error("The specified upload does not exist."), { name: "NoSuchUpload", $metadata: { httpStatusCode: 404 } }); };
+
+function fake(handlers: Partial<Record<string, (input: Record<string, unknown>, call: number) => unknown>> = {}) {
+  const calls: Call[] = [];
+  const counts: Record<string, number> = {};
+  const client = {
+    send: vi.fn((command: { constructor: { name: string }; input: Record<string, unknown> }, options?: { abortSignal?: AbortSignal }) => {
+      const name = command.constructor.name.replace("Command", "");
+      calls.push({ name, input: command.input });
+      const call = (counts[name] = (counts[name] ?? 0) + 1);
+      return Promise.resolve().then(() => {
+        if (options?.abortSignal?.aborted) throw Object.assign(new Error("x"), { name: "AbortError" });
+        const handler = handlers[name];
+        if (handler) return handler(command.input, call);
+        if (name === "ListParts") return { Parts: there(1, 2), IsTruncated: false };
+        if (name === "CreateMultipartUpload") return { UploadId: "up-new" };
+        if (name === "UploadPart") return { ETag: `"sent-${String(command.input.PartNumber)}"` };
+        return {};
+      });
+    }),
+  };
+  return { client: client as unknown as S3Client, calls, names: () => calls.map((call) => call.name), sent: () => calls.filter((call) => call.name === "UploadPart").map((call) => call.input.PartNumber as number).sort() };
+}
+
+function memoryStore(initial?: UploadRecord) {
+  const records = new Map<string, UploadRecord>(initial ? [[initial.id, initial]] : []);
+  const store: UploadStateStore = {
+    put: (next) => { records.set(next.id, structuredClone(next)); return Promise.resolve(); },
+    addPart: (id, part) => { records.get(id)?.parts.push(part); return Promise.resolve(); },
+    delete: (id) => { records.delete(id); return Promise.resolve(); },
+  };
+  return { store, records };
+}
+
+const options = (client: S3Client, store: UploadStateStore, over: Partial<Parameters<typeof resumeUpload>[0]> = {}) => ({
+  client, bucket: "b", key: "dir/film (1).mp4", body: body(), pool: new RequestPool(() => 4), store, connection: { id: "c2", endpoint: "https://s3.example.test" }, record: record(), ...over,
+});
+
+describe("AC-42.3 the same file", () => {
+  it("is the one with the record's name, size and modified time", () => {
+    expect(sameFile(record(), body())).toBe(true);
+  });
+
+  it.each([["another name", { name: "film2.mp4" }], ["another size", { size: SIZE - 1 }], ["another modified time", { lastModified: MODIFIED + 1000 }]])("not one with %s, and nothing is sent", async (_what, change) => {
+    const { client, calls } = fake();
+    const { store, records } = memoryStore(record());
+    expect(sameFile(record(), body(change))).toBe(false);
+    await expect(resumeUpload(options(client, store, { body: body(change) }))).rejects.toBeInstanceOf(DifferentFileError);
+    expect(calls).toEqual([]);
+    expect(records.has("t1")).toBe(true);
+  });
+
+  it("never a record from before 0.2.0, which does not name its file", () => {
+    const old = record();
+    delete old.file;
+    expect(sameFile(old, body())).toBe(false);
+  });
+});
+
+describe("AC-42.2 only the missing parts are sent", () => {
+  it("asks the provider what it has, sends the rest to the old upload and completes with every part in order", async () => {
+    const { client, calls, names, sent } = fake();
+    const { store, records } = memoryStore(record());
+    const progress: number[] = [];
+    await expect(resumeUpload(options(client, store, { onProgress: (n) => progress.push(n) }))).resolves.toBe("resumed");
+    expect(names()[0]).toBe("ListParts");
+    expect(calls[0]?.input).toMatchObject({ Bucket: "b", Key: "dir/film (1).mp4", UploadId: "up-old" });
+    expect(sent()).toEqual([3, 4, 5]);
+    expect(names()).not.toContain("CreateMultipartUpload");
+    const complete = calls.at(-1)?.input as { UploadId: string; MultipartUpload: { Parts: { PartNumber: number; ETag: string }[] } };
+    expect(complete.UploadId).toBe("up-old");
+    expect(complete.MultipartUpload.Parts).toEqual([1, 2].map((n) => ({ PartNumber: n, ETag: `"e${n.toString()}"` })).concat([3, 4, 5].map((n) => ({ PartNumber: n, ETag: `"sent-${n.toString()}"` }))));
+    expect(progress[0]).toBe(16 * MIB);
+    expect(progress.at(-1)).toBe(SIZE);
+    expect(records.size).toBe(0);
+  });
+
+  it("reads every page of the list", async () => {
+    const { client, calls, sent } = fake({
+      ListParts: (input) => (input.PartNumberMarker === undefined ? { Parts: there(1, 2), IsTruncated: true, NextPartNumberMarker: "2" } : { Parts: there(4), IsTruncated: false }),
+    });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(calls.filter((call) => call.name === "ListParts").map((call) => call.input.PartNumberMarker)).toEqual([undefined, "2"]);
+    expect(sent()).toEqual([3, 5]);
+  });
+
+  it("sends again a part of the wrong size and ignores one the file has no place for", async () => {
+    const { client, calls, sent } = fake({
+      ListParts: () => ({ Parts: [...there(1), { PartNumber: 2, ETag: '"short"', Size: 100 }, { PartNumber: 3, ETag: undefined, Size: 8 * MIB }, ...there(9)], IsTruncated: false }),
+    });
+    await resumeUpload(options(client, memoryStore(record()).store));
+    expect(sent()).toEqual([2, 3, 4, 5]);
+    const complete = calls.at(-1)?.input as { MultipartUpload: { Parts: { PartNumber: number }[] } };
+    expect(complete.MultipartUpload.Parts.map((part) => part.PartNumber)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("the last part may be shorter", async () => {
+    const size = 17 * MIB;
+    const { client, sent } = fake({ ListParts: () => ({ Parts: [...there(1, 2), { PartNumber: 3, ETag: '"e3"', Size: MIB }], IsTruncated: false }) });
+    await resumeUpload(options(client, memoryStore(record({ size })).store, { record: record({ size }), body: body({ size }) }));
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("AC-42.5 the provider no longer has the upload", () => {
+  it.each(["ListParts", "UploadPart", "CompleteMultipartUpload"])("starts again from the first part when %s says so", async (command) => {
+    const { client, names, sent } = fake({ [command]: (input: Record<string, unknown>) => (input.UploadId === "up-old" ? gone() : command === "UploadPart" ? { ETag: '"n"' } : {}) });
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(client, store))).resolves.toBe("restarted");
+    expect(names()).toContain("CreateMultipartUpload");
+    expect(sent().filter((n) => n === 1).length).toBeGreaterThanOrEqual(1);
+    expect(names().at(-1)).toBe("CompleteMultipartUpload");
+    expect(records.size).toBe(0);
+  });
+});
+
+describe("D-55 when continuing fails, or is cancelled", () => {
+  it("keeps the upload and its record after a failure, so that it can be continued again", async () => {
+    const { client, names } = fake({ UploadPart: () => { throw Object.assign(new Error("denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }); } });
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(client, store))).rejects.toMatchObject({ code: "accessDenied" });
+    expect(names()).not.toContain("AbortMultipartUpload");
+    expect(records.get("t1")?.uploadId).toBe("up-old");
+    expect(records.get("t1")?.discard).toBeUndefined();
+  });
+
+  it("aborts at the provider and drops the record when it is cancelled", async () => {
+    const controller = new AbortController();
+    const { client, names } = fake({ UploadPart: () => { controller.abort(); throw Object.assign(new Error("x"), { name: "AbortError" }); } });
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(client, store, { signal: controller.signal }))).rejects.toMatchObject({ code: "aborted" });
+    expect(names().at(-1)).toBe("AbortMultipartUpload");
+    expect(records.size).toBe(0);
+  });
+
+  it("marks the record to be discarded when that abort does not get through", async () => {
+    const controller = new AbortController();
+    const { client } = fake({
+      UploadPart: () => { controller.abort(); throw Object.assign(new Error("x"), { name: "AbortError" }); },
+      AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); },
+    });
+    const { store, records } = memoryStore(record());
+    await expect(resumeUpload(options(client, store, { signal: controller.signal }))).rejects.toMatchObject({ code: "aborted" });
+    expect(records.get("t1")?.discard).toBe(true);
+  });
+});
+
+describe("AC-42.1 and AC-41.3 what a first upload leaves in its record", () => {
+  it("names the file and its modified time", async () => {
+    const puts: UploadRecord[] = [];
+    const { store } = memoryStore();
+    const { client } = fake();
+    await uploadObject({ client, bucket: "b", key: "k", body: body(), pool: new RequestPool(() => 4), store: { ...store, put: (next) => { puts.push(next); return store.put(next); } }, connection: { id: "c1", endpoint: "e" } });
+    expect(puts[0]?.file).toEqual({ name: "film.mp4", lastModified: MODIFIED });
+  });
+
+  it("has no file when the body has no name, as a blob", async () => {
+    const puts: UploadRecord[] = [];
+    const { client } = fake();
+    await uploadObject({ client, bucket: "b", key: "k", body: new Blob([new Uint8Array(SIZE)]), pool: new RequestPool(() => 4), store: { ...memoryStore().store, put: (next) => { puts.push(next); return Promise.resolve(); } }, connection: { id: "c1", endpoint: "e" } });
+    expect(puts[0]).not.toHaveProperty("file");
+  });
+
+  it("marks a failed upload whose abort did not get through, so it is never offered again", async () => {
+    const { client } = fake({
+      UploadPart: () => { throw Object.assign(new Error("denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }); },
+      AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); },
+    });
+    const { store, records } = memoryStore();
+    await expect(uploadObject({ client, bucket: "b", key: "k", body: body(), pool: new RequestPool(() => 4), store, connection: { id: "c1", endpoint: "e" }, id: "t9" })).rejects.toBeDefined();
+    expect(records.get("t9")?.discard).toBe(true);
+  });
+});
