@@ -273,7 +273,11 @@ test.describe("M11 Settings → Connections", () => {
       sent.push(`${request.url()} ${JSON.stringify(request.headers())}`);
     });
     await page.getByRole("list", { name: "Connections" }).getByRole("button", { name: /^Edit: / }).click();
+    // AC-3.11: the key fields carry names no password manager has seen, and what was typed goes with the server.
+    for (const label of ["Access Key ID", "Secret Access Key"]) expect(await page.getByLabel(label, { exact: true }).getAttribute("name")).not.toMatch(/key|secret|access/i);
+    await page.getByLabel("Secret Access Key", { exact: true }).fill("typed-before-the-move");
     await page.getByLabel("Endpoint URL").fill(otherHost);
+    await expect(page.getByLabel("Secret Access Key", { exact: true })).toHaveValue("");
     await expect(page.getByText(/the saved keys are not sent there/)).toBeVisible();
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByText("Access Key ID is required.")).toBeVisible();

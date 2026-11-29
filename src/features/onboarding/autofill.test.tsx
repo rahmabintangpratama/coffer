@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { describe, expect, it, vi } from "vitest";
 import { getPreset, providersFile } from "@/lib/providers";
@@ -24,6 +25,32 @@ describe("autofill", () => {
     render(<CredentialsScreen preset={getPreset("custom")} edit={{ connectionId: "c", name: "n", endpoint: "https://s3.example-provider.test" }} onBack={noop} onSubmit={noop} />);
     expect(input("Access Key ID").autocomplete).toBe("off");
     expect(input("Secret Access Key").autocomplete).toBe("new-password");
+  });
+
+  it("AC-3.11 gives the key fields of the edit form names no manager has seen, different in every form", () => {
+    const edit = { connectionId: "c", name: "n", endpoint: "https://s3.example-provider.test" };
+    const first = render(<CredentialsScreen preset={getPreset("custom")} edit={edit} onBack={noop} onSubmit={noop} />);
+    const names = [input("Access Key ID").name, input("Secret Access Key").name];
+    for (const name of names) expect(name).not.toMatch(/key|secret|access|token|user|pass/i);
+    first.unmount();
+    render(<CredentialsScreen preset={getPreset("custom")} edit={edit} onBack={noop} onSubmit={noop} />);
+    expect([input("Access Key ID").name, input("Secret Access Key").name]).not.toEqual(names);
+  });
+
+  it("AC-3.11 empties the key fields, also what was typed, when the endpoint moves to another server", async () => {
+    render(<CredentialsScreen preset={getPreset("custom")} initialValues={{ endpoint: "https://s3.example-provider.test" }} edit={{ connectionId: "c", name: "n", endpoint: "https://s3.example-provider.test" }} onBack={noop} onSubmit={noop} />);
+    await userEvent.type(input("Access Key ID"), "typed-id");
+    await userEvent.type(input("Secret Access Key"), "typed-secret");
+    // A change on the same server keeps them.
+    await userEvent.type(input("Endpoint URL"), "/");
+    expect(input("Secret Access Key")).toHaveValue("typed-secret");
+    await userEvent.clear(input("Endpoint URL"));
+    await userEvent.type(input("Endpoint URL"), "https://other.example.test");
+    expect(input("Access Key ID")).toHaveValue("");
+    expect(input("Secret Access Key")).toHaveValue("");
+    // Keys typed for the new server stay while it does not change.
+    await userEvent.type(input("Secret Access Key"), "new-secret");
+    expect(input("Secret Access Key")).toHaveValue("new-secret");
   });
 
   it("gives every preset's keys a value that fits their role", () => {

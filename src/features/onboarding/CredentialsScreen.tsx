@@ -80,8 +80,34 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     [preset],
   );
 
+  // Edit connection (AC-3.11, SD-7): the key fields get names made for this form, which no password manager has saved
+  // anything under, and a move to another server empties them.
+  const [nameSeed] = useState(() => crypto.randomUUID().replaceAll("-", "").slice(0, 12));
+  const nameOf = (id: string) => (edit ? `f${nameSeed}${fieldIndex(id)}` : id);
+  const fieldIndex = (id: string) => (id === ADVANCED_FIELDS.sessionToken ? "t" : preset.fields.findIndex((candidate) => candidate.id === id).toString());
+  /** The server (scheme, host and port) the form points at with these values; the text itself while it is not a URL. */
+  const serverOf = (formValues: Record<string, string>, override: string | null = endpointOverride): string => {
+    let text = override ?? formValues.endpoint ?? "";
+    if (override === null && hasTemplate(preset)) {
+      const built = buildEndpoint(preset, formValues, resolveRegion(preset, formValues).region);
+      text = built.ok ? built.endpoint : "";
+    }
+    try {
+      return new URL(text).origin;
+    } catch {
+      return text.trim();
+    }
+  };
+
   const set = (id: string, value: string) => {
-    setValues((current) => ({ ...current, [id]: value }));
+    setValues((current) => {
+      const next = { ...current, [id]: value };
+      return edit && serverOf(next) !== serverOf(current) ? withoutSecrets(preset, next) : next;
+    });
+  };
+  const overrideEndpoint = (text: string) => {
+    if (edit && serverOf(values, text) !== serverOf(values)) setValues((current) => withoutSecrets(preset, current));
+    setEndpointOverride(text);
   };
   const problemFor = (id: string) => problems.find((problem) => problem.target === id)?.text;
 
@@ -181,7 +207,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     const common = {
       value,
       placeholder: kept && isSecretField(field) ? t("conn.editKept") : field.placeholder,
-      name: field.id,
+      name: nameOf(field.id),
       autoComplete: autofillOf(field, edit !== undefined),
       autoCapitalize: "none",
       autoCorrect: "off",
@@ -325,7 +351,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
             note={t("form.endpoint.note")}
             editLabel={t("act.edit")}
             value={endpointText}
-            onChange={setEndpointOverride}
+            onChange={overrideEndpoint}
             warning={endpointWarning}
             error={problemFor("endpoint")}
           />
@@ -376,7 +402,7 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
                 <PasswordInput
                   {...secretToggle(t("form.sessionTokenLabel"))}
                   mono
-                  name={ADVANCED_FIELDS.sessionToken}
+                  name={nameOf(ADVANCED_FIELDS.sessionToken)}
                   value={values[ADVANCED_FIELDS.sessionToken] ?? ""}
                   autoComplete="new-password"
                   autoCapitalize="none"
