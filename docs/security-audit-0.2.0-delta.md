@@ -1,7 +1,7 @@
 # Security audit for Coffer 0.2.0: resume of an upload (M12a)
 
 - **Purpose:** the review of resume after a reload (FR-42), before the tag `v0.2.0`.
-- **Status:** Source review complete; findings fixed or recorded; SE-1 is open and waits for the owner.
+- **Status:** Findings fixed or accepted. The `security-audit` skill ran in its quick profile (partial coverage, section 7); one Low lead of it is open.
 - **Last updated:** 2026-11-30
 - **Source files in `design/`:** [SECURITY-DESIGN.md](../design/SECURITY-DESIGN.md) (read only)
 - **Related:** [release-checklist.md](release-checklist.md), [technical-spec.md](technical-spec.md) sections 7 and 11, [the 0.1.1 delta audit](security-audit-0.1.1-delta.md), [open-questions.md](open-questions.md)
@@ -20,7 +20,7 @@ Range: `git diff v0.1.3..0513081`. The owner asked for `v0.1.4..HEAD`, but M12a 
 
 ## 2. How the review was run
 
-- **Manual source review**, one reviewer. The `security-audit` skill was not run for this delta. Every fix has a test that failed before it.
+- **Manual source review**, one reviewer, then the `security-audit` skill (section 7). Every fix has a test that failed before it.
 - **Read in depth:** the files of the plan. `pnpm audit --prod` reports no known vulnerability, and the range changes no dependency.
 - **Coverage:** one pass. It is not exhaustive. Nothing was run against a real provider.
 
@@ -30,7 +30,7 @@ No critical or high finding.
 
 | ID | Title | Severity | Result |
 |---|---|---|---|
-| SE-1 | Name, size and modified time can match a different file | Medium | **Open, owner decision** |
+| SE-1 | Name, size and modified time can match a different file | Medium | Fixed (option 3), residual risk recorded |
 | SE-2 | Parts were completed without comparing their ETags with the record | Low | Fixed |
 | SE-3 | Any connection to the bucket acted on a saved connection's uploads | Low | Fixed |
 | SE-4 | A continued upload kept its old owner, so Remove connection missed it | Low | Fixed |
@@ -41,7 +41,7 @@ No critical or high finding.
 | SE-9 | Forget this device left paused uploads at the provider | Low | Fixed |
 | SE-10 | A missing `s3:ListMultipartUploadParts` read as "can't write" | Informational | Fixed |
 | SE-11 | A connection that was never saved is known by its place only | Low | Accepted |
-| SE-12 | A record is dropped although its upload could not be aborted | Low | Accepted |
+| SE-12 | A record is dropped although its upload could not be aborted | Low | Accepted; the person is told |
 | SE-13 | Stop transfers and lock ends a continued upload | Informational | Accepted |
 | SE-14 | Continuing replaces whatever is at the key by then | Informational | Accepted |
 | SE-15 | Upload records are not encrypted | Informational | Accepted |
@@ -51,7 +51,7 @@ No critical or high finding.
 
 ## 4. Findings
 
-### Open: SE-1, a different file that looks the same
+### SE-1, a different file that looks the same
 
 `lib/s3/upload.ts` (`sameFile`). A file counts as the same when its name, size and modified time (milliseconds) match. If the content differs, the parts already at the provider come from the old file and the rest from the new one. The upload ends as Done and the object is corrupt, with no error anywhere.
 
@@ -64,6 +64,8 @@ How likely: low, and not measured. It needs equal size and equal modified time w
 | 3. Hash a small sample (for example the first and last 64 KiB of each sent part) | Changes that touch a sample | As 2 with far less reading. Misses changes elsewhere |
 | 4. Compare the MD5 of each local slice with the part's `ETag` | Any change in a sent part, where the `ETag` is the MD5 | No new storage. Web Crypto has no MD5, so own code or a dependency. The `ETag` is not the MD5 with some encryption settings, and no provider was checked |
 | 5. Do not continue; upload again from the start | Everything | Removes FR-42 |
+
+**Decision and fix (owner, 2026-11-30, [C-84](open-questions.md#owner-confirmed-decisions)): option 3.** A record keeps the SHA-256 of the first, middle and last 64 KiB. Other content is refused with `Start over` and `Discard` (AC-42.14); a record without the hash can only be discarded (AC-42.15). `resume.test.ts`, integration `upload.test.ts`, `upload.spec.ts`. **Residual risk:** a file that differs only between the three pieces is still taken for the same one. Files of up to 192 KiB are covered whole, but uploads that can be continued are at least 16 MiB.
 
 ### Fixed
 
@@ -83,8 +85,8 @@ How likely: low, and not measured. It needs equal size and equal modified time w
 
 | ID | File | Scenario | Why it is accepted |
 |---|---|---|---|
-| SE-11 | `app/paused-uploads.ts` | Someone connects the same bucket with other keys in a browser that holds uploads of a connection never saved: they see those names and may continue or discard them, as far as the provider lets their key. | A reload drops everything that identifies such a connection (AC-42.11). They need the browser profile and a key to the bucket under the same folder. Telling keys apart would mean storing something derived from the access key, which is a decision for the owner. |
-| SE-12 | `app/removal.ts`, `lib/storage/forget.ts`, `sweep.ts` | Remove connection or Forget while the provider refuses or cannot be reached, or Forget while locked: the record goes and the parts stay and may be billed. | The person asked for the keys and data to go, and nothing could abort afterwards without keys (C-55). Remove reports the count that failed; Forget does not. A lifecycle rule removes the parts ([deploy guide](deploy/README.md#abort-unfinished-uploads)). A failed abort in the loader or on Discard keeps the record. |
+| SE-11 | `app/paused-uploads.ts` | Someone connects the same bucket with other keys in a browser that holds uploads of a connection never saved: they see those names and may continue or discard them, as far as the provider lets their key. | A reload drops everything that identifies such a connection (AC-42.11). They need the browser profile and a key to the bucket under the same folder. Accepted by the owner (2026-11-30, C-84): fixing it means storing a derivative of the access key. |
+| SE-12 | `app/removal.ts`, `lib/storage/forget.ts`, `sweep.ts` | Remove connection or Forget while the provider refuses or cannot be reached, or Forget while locked: the record goes and the parts stay and may be billed. | The person asked for the keys and data to go, and nothing could abort afterwards without keys (C-55). Accepted by the owner (C-84) with one addition: where a record is dropped without a successful abort, one line says that uploads may remain and names the lifecycle rule (AC-11.8; `removal.test.ts`, `lock.test.ts`, `upload.spec.ts`). A lifecycle rule removes the parts ([deploy guide](deploy/README.md#abort-unfinished-uploads)). A failed abort in the loader or on Discard keeps the record. |
 | SE-13 | `features/transfers/queue.ts` | Stop transfers and lock aborts a continued upload, with the progress it had before. | That is what the button says and does for every running transfer (C-38, AC-41.3). |
 | SE-14 | `lib/s3/upload.ts` | An object put under the key while the upload was paused is replaced when it completes, without asking. | The same as for any long upload: the choice was made when it was queued. |
 | SE-15 | `lib/storage/db.ts` | Anyone with the browser profile can read endpoint, bucket, object key, upload id, ETags, file name, size and times, also while locked. | No access key, secret, token, passphrase or signed address is in a record (`resume.test.ts` pins the fields). An upload id gives nothing without keys. Encryption would hide names only, would stop the loader from sorting records while locked, and is not available to a connection never saved. The move journal is stored the same way. |
@@ -112,3 +114,37 @@ How likely: low, and not measured. It needs equal size and equal modified time w
 ### Live header check (2026-11-30)
 
 `pnpm headers:check --url https://coffer.tangbin.id`: `OK (headers match the spec on every path checked)`, exit 0. The deployment checked is the one live on that day, before the commit that holds these fixes.
+
+## 7. The `security-audit` skill (2026-11-30)
+
+Run at commit 5527738 in the `quick` profile of full audit mode, which is **partial coverage**: four read-only reviewers (data and connection lifecycle and provider answers; rendering and signed links; headers, caching and boot; CI and build), one coverage critic and one independent verifier per candidate. Differences from the skill: the lead wrote the architecture summary instead of four reconnaissance agents, and the reviewers read their attack-class blocks from the skill instead of receiving them pasted. No OS sandbox was available, so the audit ran no target code and **confirmed nothing**: each surviving lead is `needs_validation`. The run's ledger and records are outside the repository (`~/security-audit-skill/coffer/run-2`); both of the skill's validators pass.
+
+| ID | Lead | Skill verdict, estimate | Checked afterwards, outside the audit | Result |
+|---|---|---|---|---|
+| AU-1 | A move, rename, trash or restore onto a different object of the same size deletes the source without copying it (`lib/s3/operations.ts`). Older than 0.2.0 | needs validation, **Medium** | Reproduced against RustFS with two two-part objects | **Fixed** (D-58): only comparable, equal `ETag`s let a target stand for the source. `operations.test.ts`. Not reviewed again by the skill |
+| AU-2 | `Try again` after a failed upload whose abort also failed replaces the record, so the first upload is never aborted (`features/transfers/queue.ts`). Against AC-41.5 | needs validation, Low | Not reproduced | **Open**, waits for the owner. A lifecycle rule removes the parts |
+| AU-3 | An SVG preview's `blob:` URL can be opened as a document of the app (`features/preview/SvgView.tsx`) | needs validation, informational (Medium only if a browser did not apply the policy) | A throwaway test opened the hostile fixture that way in Chromium and WebKit: no script ran, the policy applied, remote images were requested | **Accepted:** informational. The request tells a third party that the file was opened, after a deliberate step by the owner of the browser. Firefox, iOS Safari and a host without headers were not checked |
+| AU-4 | Netlify and Vercel may keep a missing asset's 404 for a year | **rejected** as a security finding | none | Stays as OQ-47 |
+
+**Not covered** (the critic's additions, deferred by the profile): whether interrupted operations are kept apart between connections to one bucket; delete and restore targets derived from object names; passphrase handling, sealing and reveal (reviewed in the earlier audits).
+
+**Hardening notes, not done:** pasting a connection string while editing does not empty key fields typed before the endpoint moved (against AC-3.11); `vault.adopt` and leases do not look at the closed flag that `put` honours (no screen can reach them after `close`); a cancelled paused upload's background discard can write a record back during a removal; a listing truncated without a continuation token ends a move early; the Pages workflow does not require a green CI run; the live header check does not read security headers on a missing asset.
+
+## 8. The 0.1.4 changes: boot watchdog and 404
+
+Range `v0.1.3..v0.1.4` ([ADR-012](adr/ADR-012-no-spa-fallback.md)). Source review by the skill's delivery reviewer and the lead. No defect found.
+
+| Question | Finding |
+|---|---|
+| How is the message inserted? | `createElement` and `textContent` into a `<main>` appended to `body` (`scripts/boot/theme-init.template.js`). No `innerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `Function`, string timer, style element or style attribute. The only listener calls `location.reload()` |
+| Inline script? | No. `/theme-init.js` is a same-origin external script under `script-src 'self'` |
+| Style under the policy | A constructed style sheet in `adoptedStyleSheets`; `style-src` stays `'self'`. If a browser refused it, only the styling would be lost |
+| Strings | Four copy keys and token values, put in at build time as JSON literals (`scripts/boot/render.ts`); a missing key or a placeholder fails the build. `pnpm deploy:check` fails on a stale file |
+| What can steer it? | Nothing from the address, storage or a response. It shows when a module script fails or after 8 s with an empty `#root`; it is removed for good once the app mounts. No automatic reload, so no loop |
+| `404.html` | Static page with one escaped title and one link to the validated base; no script or style. For GitHub Pages it carries the meta policy |
+| `assets/404.html` | The text `Not found`, with no markup. Servers that type by extension label it `text/html` |
+| nginx | `404` maps to `no-store` first; long caching needs status 200, 206 or 304; the security headers are `add_header ... always` and no location adds a header of its own |
+| Caddy | Long caching needs an existing file; `handle_errors` sets `no-store`. The security headers on an error answer rely on Caddy keeping them; CI asserts the policy and `no-store` on the pinned image, not the other headers |
+| Cloudflare Pages | `404` and `no-store` seen by the owner on f3b4137. The security headers on that 404 are not recorded: owner check |
+| Netlify, Vercel | Not verified (OQ-47) |
+| GitHub Pages | Sends no custom headers; the meta policy covers the 404 page |

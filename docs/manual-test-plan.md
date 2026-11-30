@@ -181,7 +181,7 @@ These two decided the release of resume as 0.2.0: both passed on R2 in Chrome on
 
 Record `Pass` or `Fail` in the rows core-20 and core-21 and in the resume table above.
 
-**Run core-20 again after the 0.2.0 delta audit.** Since then a part is kept only when the `ETag` R2 lists equals the one it answered to the upload. If R2 wrote them differently, every part would be sent again: in step 5 a `PUT` with `partNumber=1` is that failure. The runs recorded above were made before this change.
+**Run core-20 again after the 0.2.0 delta audit.** Since then a part is kept only when the `ETag` R2 lists equals the one it answered to the upload. If R2 wrote them differently, every part would be sent again: in step 5 a `PUT` with `partNumber=1` is that failure. The runs recorded above were made before this change. They were also made before the sample check: a record from an earlier build now offers `Discard` only, so start a fresh upload. To check the sample, change one byte at the start of a copy of the file, set its modified time back with `touch -r`, and choose it: Coffer says the content is other and offers `Start over`.
 
 ### B2. Backblaze B2
 
