@@ -12,19 +12,23 @@ export function TabSyncLost() {
     reload.current?.focus();
   }, []);
   return (
-    <main className="cf-root mx-auto max-w-lg p-6">
-      <div role="alert">
-        <h1 className="text-xl font-semibold">{t("app.syncLost.title")}</h1>
-        <p className="mt-2 text-fg-muted">{t("app.syncLost.body")}</p>
+    <div className="cf-root min-h-dvh">
+      <div className="cf-app flex min-h-dvh flex-col justify-center bg-app text-fg">
+        <main className="mx-auto flex w-full max-w-(--cf-size-details-width) flex-col items-start gap-4 p-6">
+          <div role="alert" className="flex flex-col gap-2">
+            <h1 className="text-xl font-semibold">{t("app.syncLost.title")}</h1>
+            <p className="text-base text-fg-muted">{t("app.syncLost.body")}</p>
+          </div>
+          <button
+            ref={reload}
+            type="button"
+            className="btn-primary inline-flex h-(--cf-size-control-md) min-h-(--cf-size-touch-min) cursor-pointer items-center justify-center rounded-sm px-5 text-base font-semibold @md:min-h-0"
+            onClick={() => { window.location.reload(); }}
+          >
+            {t("app.syncLost.reload")}
+          </button>
+        </main>
       </div>
-      <button
-        ref={reload}
-        type="button"
-        className="btn-primary mt-4 inline-flex h-(--cf-size-control-md) min-h-(--cf-size-touch-min) cursor-pointer items-center justify-center rounded-sm px-4 text-base font-medium @md:min-h-0"
-        onClick={() => { window.location.reload(); }}
-      >
-        {t("app.syncLost.reload")}
-      </button>
-    </main>
+    </div>
   );
 }
