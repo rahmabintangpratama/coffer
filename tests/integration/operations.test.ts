@@ -1,4 +1,7 @@
 import {
+  UploadPartCommand,
+  CreateMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
@@ -220,6 +223,30 @@ describe("AC-45.3 and AC-45.5 crash and resume (technical-spec 15.3)", () => {
     expect(body).toBe("the real content");
     expect(await keys(source)).toEqual([]);
   });
+
+  /** An object stored in two parts, so its ETag says nothing about its content. */
+  async function inTwoParts(key: string, byte: number): Promise<Uint8Array> {
+    const parts = [new Uint8Array(5 * 1024 * 1024).fill(byte), new Uint8Array(1024).fill(byte)];
+    const { UploadId = "" } = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key }));
+    const done: { PartNumber: number; ETag: string }[] = [];
+    for (const [index, body] of parts.entries()) {
+      const { ETag = "" } = await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: index + 1, Body: body }));
+      done.push({ PartNumber: index + 1, ETag });
+    }
+    await client.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId, MultipartUpload: { Parts: done } }));
+    return new Uint8Array(Buffer.concat(parts));
+  }
+
+  it.each(["move", "copy"] as const)("AC-45.5 a %s over a different object of the same size, stored in parts, copies before anything is deleted", async (kind) => {
+    const root = unique(`c6-${kind}`);
+    const source = await inTwoParts(`${root}/src/a.bin`, 1);
+    await inTwoParts(`${root}/dst/a.bin`, 2);
+    const result = await runOperation({ client, journal: memoryJournal(), entry: { ...entryFor(`${root}/src/a.bin`, `${root}/dst/a.bin`), kind } });
+    expect(result.status).toBe("done");
+    const body = await (await client.send(new GetObjectCommand({ Bucket: bucket, Key: `${root}/dst/a.bin` }))).Body?.transformToByteArray();
+    expect(Buffer.from(body ?? []).equals(Buffer.from(source))).toBe(true);
+    expect(await keys(`${root}/src/`)).toEqual(kind === "move" ? [] : [`${root}/src/a.bin`]);
+  }, 60_000);
 
   it("a copy that cannot be verified keeps the source and reports the failure", async () => {
     const root = unique("c5");

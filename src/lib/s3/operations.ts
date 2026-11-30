@@ -45,15 +45,23 @@ async function head(client: S3Client, bucket: string, key: string, signal?: Abor
   }
 }
 
+/** ETags say something about the content when neither is a multipart ETag, both are there and nothing is encrypted. */
+const comparable = (source: ObjectInfo, target: Remote): boolean => !source.etag.includes("-") && !target.etag.includes("-") && !target.encrypted && source.etag !== "" && target.etag !== "";
+
 /**
- * Rule 2 of technical-spec 8: the target has the source's length and, when ETags are
- * comparable (neither is a multipart ETag, nothing is encrypted so they can differ), its ETag.
+ * Rule 2 of technical-spec 8, for a copy this run has just made: the target has the source's length and, when ETags are
+ * comparable, its ETag.
  */
 export function verifies(source: ObjectInfo, target: Remote): boolean {
   if (target.size !== source.size) return false;
-  const comparable = !source.etag.includes("-") && !target.etag.includes("-") && !target.encrypted && source.etag !== "" && target.etag !== "";
-  return !comparable || source.etag === target.etag;
+  return !comparable(source, target) || source.etag === target.etag;
 }
+
+/**
+ * Whether an object already at the target can stand for the source without a copy (rule 4). Size alone cannot say that:
+ * another object of the same length would be kept and the source deleted.
+ */
+const holdsAlready = (source: ObjectInfo, target: Remote): boolean => comparable(source, target) && verifies(source, target);
 
 /** The target key of a source key: the same suffix under the target prefix, or the target key itself for one object. */
 export function targetKeyOf(entry: Pick<JournalEntry, "source" | "target">, sourceKey: string): string {
@@ -73,8 +81,8 @@ function assertSane(entry: JournalEntry): void {
  * NFR-9). The entry is stored before the first request. Per object: copy, verify, and only
  * then delete the source; a failed verify never deletes. Progress and the cursor are stored
  * every 25 objects or 2 s (after every object for a small operation). A resume re-lists from
- * the cursor and trusts nothing in memory: if a target already exists and verifies, the
- * crash was between verify and delete, so only the delete is left; otherwise it copies afresh.
+ * the cursor and trusts nothing in memory: a target that holds the source's content (by a comparable ETag) leaves only the
+ * delete; anything else is copied afresh.
  * Returns the final entry: `done`, or `interrupted` with the failures named.
  */
 export async function runOperation(options: OperationOptions): Promise<JournalEntry> {
@@ -122,8 +130,8 @@ export async function runOperation(options: OperationOptions): Promise<JournalEn
     for (let attempt = 0; ; attempt += 1) {
       try {
         const existing = await head(client, bucket, targetKey, signal);
-        // Rule 4: a target that already verifies is the result of the copy before a crash.
-        if (!existing || !verifies(item, existing)) {
+        // Rule 4: only a target whose ETag shows the same content needs no copy, as after a crash between verify and delete.
+        if (!existing || !holdsAlready(item, existing)) {
           await copyObject(client, { bucket, sourceKey: item.key, targetKey, size: item.size, ...(options.copySingleLimit === undefined ? {} : { singleLimit: options.copySingleLimit }), ...(options.copyPartSize === undefined ? {} : { partSize: options.copyPartSize }), ...(signal ? { signal } : {}) });
           const copied = await head(client, bucket, targetKey, signal);
           if (!copied || !verifies(item, copied)) throw new AppError("unknown");
