@@ -23,6 +23,10 @@ Continue an upload that a reload cut off.
 
 Found by the [review of this feature](docs/security-audit-0.2.0-delta.md) before the release:
 
+- Before continuing, Coffer compares three 64 KiB pieces of the file (start, middle, end). A file with the same name, size and modified time and other content there is refused, with `Start over` and `Discard`. An upload paused by an earlier build has nothing to compare with and can only be discarded.
+- A move, rename, trash or restore onto a different object of the same size no longer deletes the source without copying it. This affected earlier versions for large or encrypted objects.
+- When Remove connection or Forget this device drops an upload it could not cancel, Coffer says that parts may remain at the provider and names the lifecycle rule.
+- The screen of a locked, out of sync tab now looks like the other full screens.
 - Continuing keeps a part only if the provider lists it with the `ETag` this browser recorded; any other part is sent again. A list of parts that loops is no longer read for ever.
 - A saved connection's paused uploads are no longer shown to, or ended by, another connection to the same bucket. A continued upload belongs to the connection that continues it.
 - A file chosen before the upload was discarded in another tab is not uploaded. A tab no longer aborts an upload another tab is taking over.
@@ -41,8 +45,10 @@ Found by the [review of this feature](docs/security-audit-0.2.0-delta.md) before
 - Continuing an upload was checked by hand on Cloudflare R2 only, in Chrome on macOS. Other providers are not tested, apart from the RustFS test server.
 - Not tested in Safari: whether a download started during an upload makes the upload fail.
 - The lifecycle rule was not checked on any provider.
-- A different file with the same name, size and modified time is taken for the same one, and the object would be corrupt. Open: [SE-1](docs/security-audit-0.2.0-delta.md).
-- Continuing was checked on Cloudflare R2 before the change to which parts are kept, not after it.
+- A file with the same name, size and modified time that differs only between the three compared pieces is still taken for the same one ([SE-1](docs/security-audit-0.2.0-delta.md)).
+- `Try again` after an upload whose cancellation also failed can leave its parts at the provider ([AU-2](docs/security-audit-0.2.0-delta.md)).
+- The latest automated security review ran with partial coverage and without running code.
+- Continuing was checked on Cloudflare R2 before the changes to which parts are kept and which file is accepted, not after them.
 - The gaps listed under 0.1.0 still apply.
 
 ## [0.1.4] - 2026-11-29
