@@ -39,6 +39,7 @@
       "more": "{count, plural, one {and # more name} other {and # more names}}"
     },
     "loading": "Loading",
+    "uploadsLeft": "Some uploads may remain at your provider. A lifecycle rule that aborts incomplete multipart uploads removes them (R2 does this after 7 days).",
     "syncLost": {
       "title": "This tab was locked",
       "body": "It couldn’t be kept in sync with your other tabs. Reload it to continue.",
@@ -71,7 +72,7 @@
     "removeKeep": "Other connections, their transfers and your passphrase stay as they are.",
     "removeBusy": "Removing",
     "removedUploads": "Removed {name}. {aborted} of {total} unfinished uploads cancelled at your provider.",
-    "removedUploadsFailed": "Removed {name}. {aborted} of {total} unfinished uploads cancelled at your provider; {failed} could not be and may still use space there.",
+    "removedUploadsFailed": "Removed {name}. {aborted} of {total} unfinished uploads cancelled at your provider; {failed} could not be.",
     "blockedTitle": "Finish the unfinished moves first",
     "blockedBody": "{name} has {count, plural, one {a move that was cut off} other {# moves that were cut off}}. Removing it now would lose track of {count, plural, one {it} other {them}}. Resume or discard each one, then remove the connection.",
     "blockedEntry": "{name}: {done} of {total} done",

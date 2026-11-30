@@ -4,6 +4,7 @@ import { vault } from "@/lib/storage/vault";
 import { useFilesChrome } from "@/features/files/chrome";
 import { clearInterruptedOperations } from "@/features/operations";
 import { useTransfers } from "@/features/transfers";
+import { LEFTOVER_HASH } from "./leftover";
 import { queryClient } from "./query";
 import { useSession } from "./session";
 import { useSettings } from "./settings";
@@ -66,14 +67,14 @@ export async function forgetThisDevice(): Promise<void> {
   // While this tab still has keys: once the records are gone nothing can end those uploads (AC-42.6).
   await import("./paused-uploads").then((module) => module.abortBeforeForget(known)).catch(() => undefined);
   tabSync().post({ type: "forget" });
-  await forgetDevice();
+  const { uploadsLeft } = await forgetDevice();
   queryClient.clear();
   useFilesChrome.setState({ lastFolder: {} });
-  returnToWelcome();
+  returnToWelcome(uploadsLeft > 0);
 }
 
-function returnToWelcome(): void {
-  window.location.hash = "";
+function returnToWelcome(uploadsLeft = false): void {
+  window.location.hash = uploadsLeft ? LEFTOVER_HASH : "";
   window.location.reload();
 }
 

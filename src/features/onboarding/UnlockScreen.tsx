@@ -23,6 +23,8 @@ export interface UnlockScreenProps {
   /** "Stop transfers and lock" (C-38). */
   onStopTransfers: () => void;
   onForget: () => Promise<void>;
+  /** A removal dropped records of uploads it could not abort (SE-12). */
+  uploadsLeft?: boolean;
 }
 
 // By file path, not the feature's index: the index brings the Settings pages onto the first screen (D-43), and the
@@ -63,7 +65,7 @@ export function pickConnection(saved: readonly ConnectionSummary[], previousId: 
  * still run it says how many and offers to stop them (C-38). The passphrase lives in this component's state until the
  * unlock ends; it is never stored.
  */
-export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOther, onNothingSaved, onStopTransfers, onForget }: UnlockScreenProps) {
+export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOther, onNothingSaved, onStopTransfers, onForget, uploadsLeft = false }: UnlockScreenProps) {
   // Read once: the lock that showed this screen happened before it mounted.
   const [notChanged] = useState(() => vault.changeWasInterrupted());
   const [passphrase, setPassphrase] = useState("");
@@ -148,6 +150,7 @@ export function UnlockScreen({ reason, minutes, previousId, onUnlocked, onUseOth
       <div className="cf-app flex min-h-dvh flex-col bg-app text-fg">
         <StepFrame title={title}>
           <SharedOriginWarning />
+          {uploadsLeft && <Banner tone="warning">{t("app.uploadsLeft")}</Banner>}
           <p className="text-md text-fg-muted">{body}</p>
           {notChanged && <p className="text-base">{t("ob.locked.notChanged")}</p>}
           {transfers > 0 && (

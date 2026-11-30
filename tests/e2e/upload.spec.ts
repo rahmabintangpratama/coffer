@@ -270,6 +270,28 @@ test.describe("resume after a reload (FR-42)", () => {
     expect(await stored(page)).toEqual([]);
   });
 
+  test("AC-11.8 SE-12 Forget while locked says that some uploads may remain at the provider", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files", { passphrase: PASS });
+    await openFolder(page, folder);
+    await startAndCut(page, folder, film("left.bin").path);
+    await page.getByRole("button", { name: "Forget this device" }).click();
+    const dialog = page.getByRole("dialog", { name: "Forget this device?" });
+    await dialog.getByLabel("Type 1 to confirm").fill("1");
+    await dialog.getByRole("button", { name: "Forget this device" }).click();
+    const line = page.getByText(/^Some uploads may remain at your provider\./);
+    await expect(line).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Connect a bucket" })).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("");
+    expect((await axeFor(page).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    // Nothing could abort it, which is what the line is about.
+    expect(await incompleteIn(folder)).toBe(1);
+    await reloadPage(page);
+    await expect(page.getByRole("button", { name: "Connect a bucket" })).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
   test("AC-42.15 an upload recorded without a sample can only be discarded", async ({ page }) => {
     test.setTimeout(120_000);
     const folder = unique();

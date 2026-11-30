@@ -140,7 +140,8 @@ export async function abortBeforeForget(connections: readonly ConnectionSummary[
     await Promise.allSettled(
       records.map(async (record) => {
         const owner = open.find((connection) => belongsTo(record, connection, saved));
-        if (owner) await tryUploadLock(record.id, () => abortStoredUploads(owner, [record]));
+        // The record goes with the abort, so Forget can count what is left.
+        if (owner) await tryUploadLock(record.id, async () => { if ((await abortStoredUploads(owner, [record])).failed === 0) await uploadStore.delete(record.id); });
       }),
     );
   };

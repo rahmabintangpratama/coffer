@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { CopyBoundary } from "@/components/CopyBoundary";
 import { ScreenLoading } from "@/components/ScreenLoading";
 import { LoadError } from "./LoadError";
+import { useLeftover } from "./leftover";
 import { routes } from "./routes";
 import { useSession } from "./session";
 import { TabSyncLost } from "./TabSyncLost";
@@ -33,6 +34,7 @@ export function App() {
   const adding = useSession((state) => state.adding);
   const resuming = useSession((state) => state.resuming);
   const editing = useSession((state) => state.editing);
+  const uploadsLeft = useLeftover((state) => state.shown);
 
   const [deaf, setDeaf] = useState(false);
 
@@ -71,9 +73,11 @@ export function App() {
         <Suspense fallback={blank}>
           <OnboardingFlow
             adding={adding}
+            uploadsLeft={uploadsLeft}
             {...(resuming ? { resume: { providerId: resuming.providerId, values: resuming.fields, bucket: resuming.bucket ?? "" } } : {})}
             onCancel={session.stopAdding}
             onConnected={(summary) => {
+              useLeftover.getState().dismiss();
               session.connect(summary);
               void import("@/lib/storage/vault").then(({ vault }) => vault.saved()).then(session.setSaved, () => undefined);
               // The app lands on Files; a hash route, so nothing about the connection goes in the URL path.
@@ -109,9 +113,11 @@ export function App() {
         <Suspense fallback={blank}>
           <UnlockScreen
             reason={locked.reason}
+            uploadsLeft={uploadsLeft}
             {...(locked.minutes === undefined ? {} : { minutes: locked.minutes })}
             {...(locked.connectionId !== undefined ? { previousId: locked.connectionId } : connection ? { previousId: connection.id } : {})}
             onUnlocked={(open, saved) => {
+              useLeftover.getState().dismiss();
               session.unlocked(open, saved);
               void import("./after-unlock").then((module) => module.afterUnlock());
               if (window.location.hash === "" || window.location.hash === "#") window.location.hash = `#${routes.files}`;

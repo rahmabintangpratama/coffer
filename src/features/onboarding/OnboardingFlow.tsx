@@ -40,7 +40,7 @@ const blank = <div aria-busy="true" className="min-h-dvh" />;
  * Welcome to a tested connection (FR-1 to FR-7). Welcome is all this chunk draws; the steps after it
  * are `ConnectFlow`, a lazy chunk.
  */
-export function OnboardingFlow({ onConnected, adding = false, resume, onCancel }: { onConnected: (connection: ConnectionSummary) => void; adding?: boolean; resume?: ResumeForm; onCancel?: () => void }) {
+export function OnboardingFlow({ onConnected, adding = false, resume, onCancel, uploadsLeft = false }: { onConnected: (connection: ConnectionSummary) => void; adding?: boolean; resume?: ResumeForm; onCancel?: () => void; uploadsLeft?: boolean }) {
   // "Add connection" starts at the provider list and goes back to the app, not to Welcome.
   const [connecting, setConnecting] = useState(adding);
   useEffect(() => whenIdle(prefetchConnect), []);
@@ -55,7 +55,7 @@ export function OnboardingFlow({ onConnected, adding = false, resume, onCancel }
             </Suspense>
           </CopyBoundary>
         ) : (
-          <WelcomeScreen onConnect={() => { setConnecting(true); }} />
+          <WelcomeScreen uploadsLeft={uploadsLeft} onConnect={() => { setConnecting(true); }} />
         )}
       </div>
     </div>

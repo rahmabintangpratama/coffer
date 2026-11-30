@@ -209,7 +209,13 @@ describe("AC-42.6 SE-9 Forget this device and the paused uploads", () => {
     for (const args of ids) await uploadStore.put(stored(...args));
   }
 
-  beforeEach(() => { abortStored.mockReset().mockResolvedValue({ aborted: 1, failed: 0 }); });
+  beforeEach(async () => {
+    abortStored.mockReset().mockResolvedValue({ aborted: 1, failed: 0 });
+    // A Forget seals the database for the rest of its page; each test here is a page of its own.
+    const db = await import("@/lib/storage/db");
+    db.unsealDbForTests();
+    for (const record of await (await db.sharedDb()).getAll("uploads")) await (await db.sharedDb()).delete("uploads", record.id);
+  });
 
   it("aborts at the provider those it has keys for, before it removes anything", async () => {
     const { lock, useSession } = await modules();
@@ -218,7 +224,7 @@ describe("AC-42.6 SE-9 Forget this device and the paused uploads", () => {
     await keep(["a"], ["elsewhere", { endpoint: "http://other", connectionId: "zz" }]);
     const order: string[] = [];
     abortStored.mockImplementation(() => { order.push("abort"); return Promise.resolve({ aborted: 1, failed: 0 }); });
-    vi.spyOn(forget, "forgetDevice").mockImplementation(() => { order.push("forget"); return Promise.resolve(); });
+    vi.spyOn(forget, "forgetDevice").mockImplementation(() => { order.push("forget"); return Promise.resolve({ uploadsLeft: 0 }); });
     await lock.forgetThisDevice();
     expect(order).toEqual(["abort", "forget"]);
     expect(abortStored.mock.calls.map(([, records]) => records.map((record) => record.uploadId))).toEqual([["up-a"]]);
@@ -231,6 +237,30 @@ describe("AC-42.6 SE-9 Forget this device and the paused uploads", () => {
     abortStored.mockImplementation(() => new Promise(() => undefined));
     await expect(abortBeforeForget([saved1], 20)).resolves.toBeUndefined();
     expect(abortStored).toHaveBeenCalled();
+  });
+
+  describe("SE-12 the Welcome screen after Forget", () => {
+    async function forgetWith(open: boolean) {
+      const { lock, useSession } = await modules();
+      useSession.setState({ connection: saved1, saved: [saved1], locked: null });
+      if (open) vault.put("c1", { accessKeyId: "AK", secretAccessKey: "SK" });
+      await keep(["left"]);
+      await lock.forgetThisDevice();
+      return window.location.hash;
+    }
+
+    it("says nothing when every upload was aborted", async () => {
+      await expect(forgetWith(true)).resolves.toBe("");
+    });
+
+    it("says that some may remain when an abort failed", async () => {
+      abortStored.mockResolvedValue({ aborted: 0, failed: 1 });
+      await expect(forgetWith(true)).resolves.toBe("#uploads-left");
+    });
+
+    it("says so when the keys were locked and nothing could be tried", async () => {
+      await expect(forgetWith(false)).resolves.toBe("#uploads-left");
+    });
   });
 
   it("tries nothing for a connection whose keys are locked", async () => {

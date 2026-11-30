@@ -36,3 +36,13 @@ describe("WelcomeScreen (O10)", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe("AC-11.8 SE-12 after Forget or a removal left uploads behind", () => {
+  it("says so in one line, and only then", async () => {
+    const { container, rerender } = render(<WelcomeScreen onConnect={() => undefined} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(<WelcomeScreen onConnect={() => undefined} uploadsLeft />);
+    expect(screen.getByRole("status")).toHaveTextContent("Some uploads may remain at your provider. A lifecycle rule that aborts incomplete multipart uploads removes them (R2 does this after 7 days).");
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

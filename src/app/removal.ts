@@ -2,9 +2,12 @@ import { discardOperation, resumeOperation } from "@/features/operations";
 import { cancelConnectionTransfers, countConnectionTransfers } from "@/features/transfers";
 import type { AbortSummary } from "@/lib/s3";
 import type { ConnectionRemoval, RemovalPlan } from "@/features/vault";
+import { t } from "@/lib/i18n";
 import { tabSync } from "@/lib/storage/tabsync";
 import type { ConnectionSummary } from "@/lib/types";
+import { useLeftover } from "./leftover";
 import { queryClient } from "./query";
+import { useSession } from "./session";
 import { notifyToast } from "./toast";
 
 /** How long Remove waits for a stopped transfer to give back its lease, which is after it aborted its upload at the provider. */
@@ -14,6 +17,16 @@ const hooks = (connection: ConnectionSummary) => ({
   notify: notifyToast,
   onChanged: () => { void queryClient.resetQueries({ queryKey: ["list", connection.id] }); },
 });
+
+/**
+ * The records are gone and some uploads may not be (SE-12). Where the app stays open this is a notice; where removing the
+ * open connection ends the session, the screen that follows says it.
+ */
+function sayUploadsLeft(removed: ConnectionSummary): void {
+  const { connection, editing } = useSession.getState();
+  if (editing === null && connection?.id === removed.id) useLeftover.getState().report();
+  else notifyToast(t("app.uploadsLeft"));
+}
 
 async function inspect(connection: ConnectionSummary): Promise<RemovalPlan> {
   const [{ dataOf }, { journalStore }, { recoverEntries }] = await Promise.all([
@@ -45,12 +58,16 @@ async function remove(connection: ConnectionSummary): Promise<AbortSummary> {
   // A stopped transfer aborts its own upload and deletes its record before it lets go of the lease.
   await vault.leasesSettled(SETTLE_MS, connection.id);
   const { uploads } = await dataOf(connection.id);
-  const summary = await abortStoredUploads(connection, uploads);
+  // One recorded at another endpoint cannot be aborted with this one: asking there would answer "already gone".
+  const reachable = uploads.filter((record) => record.endpoint === connection.endpoint);
+  const asked = await abortStoredUploads(connection, reachable);
+  const summary = { aborted: asked.aborted, failed: asked.failed + uploads.length - reachable.length };
   await purgeConnectionData(connection.id);
   await vault.remove(connection.id);
   // Another tab may still hold this connection's keys, and would go on writing its lists (AC-11.4).
   tabSync().post({ type: "lock", stop: false });
   queryClient.removeQueries({ predicate: (query) => query.queryKey[1] === connection.id });
+  if (summary.failed > 0) sayUploadsLeft(connection);
   return summary;
 }
 

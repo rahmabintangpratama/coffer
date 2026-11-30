@@ -56,8 +56,11 @@ const ownScope = (): string | undefined => (typeof location === "undefined" ? un
  * hold other apps, and their data stays (C-61). The caller clears the query cache and reloads to Welcome.
  * Buckets and files are not touched.
  */
-export async function forgetDevice(deps: ForgetDeps = {}): Promise<void> {
+export async function forgetDevice(deps: ForgetDeps = {}): Promise<{ uploadsLeft: number }> {
   await stopEverything();
+  // Records that are still there stand for uploads nobody aborted; after this nothing here can (SE-12).
+  let uploadsLeft = 0;
+  await safe(async () => { uploadsLeft = await (await sharedDb()).count("uploads"); });
   await safe(sealDb);
   await safe(() => deleteOwnDatabase(deps.indexedDB ?? indexedDB, deps.blockedMs ?? 3000));
   await safe(() => { removeOwnedKeys(deps.localStorage ?? window.localStorage); });
@@ -74,6 +77,7 @@ export async function forgetDevice(deps: ForgetDeps = {}): Promise<void> {
     for (const registration of await container.getRegistrations()) if (registration.scope === scope) await registration.unregister();
   });
   vault.lock();
+  return { uploadsLeft };
 }
 
 /** How long Forget waits for aborted transfers to finish cleaning up at the provider (AbortMultipartUpload) before it goes on. */

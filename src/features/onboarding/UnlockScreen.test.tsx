@@ -202,3 +202,10 @@ describe("AC-101.10 a lock that stopped a change of passphrase", () => {
     expect(screen.queryByText("Your passphrase was not changed.")).toBeNull();
   });
 });
+
+describe("AC-11.8 SE-12 after a removal left uploads behind", () => {
+  it("says so on the Unlock screen it ends on", () => {
+    render(<UnlockScreen {...props({ uploadsLeft: true })} />);
+    expect(screen.getByText(/^Some uploads may remain at your provider\./)).toBeInTheDocument();
+  });
+});

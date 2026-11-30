@@ -132,7 +132,7 @@ describe("AC-11.4 and AC-102.1 Connections", () => {
     render(<ConnectionsSettings {...p} />);
     await userEvent.click(screen.getByRole("button", { name: `Remove: ${two.name}` }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: `Remove ${two.name}?` })).getByRole("button", { name: "Remove" }));
-    await vi.waitFor(() => { expect(p.notify).toHaveBeenCalledWith(`Removed ${two.name}. 2 of 3 unfinished uploads cancelled at your provider; 1 could not be and may still use space there.`); });
+    await vi.waitFor(() => { expect(p.notify).toHaveBeenCalledWith(`Removed ${two.name}. 2 of 3 unfinished uploads cancelled at your provider; 1 could not be.`); });
   });
 
   it("a removal that fails says so and keeps the connection in the list", async () => {
