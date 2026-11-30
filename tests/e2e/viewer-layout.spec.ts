@@ -5,7 +5,7 @@ import { expect, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { enterApp, goToRoute } from "./helpers";
+import { enterApp, goToRoute, fillFileName } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
 // FR-50, FR-51, FR-53: the viewer keeps the file and its controls inside the space it has.
@@ -111,7 +111,7 @@ test("AC-50.7 the viewer's More menu renames, moves and trashes; after a trash i
 
   await menu("Rename");
   const rename = page.getByRole("dialog", { name: "Rename" });
-  await rename.getByLabel("Name").fill("d.txt");
+  await fillFileName(rename, "d.txt");
   await rename.getByRole("button", { name: "Rename" }).click();
   await expect(page.locator('[data-component="Toast"]').filter({ hasText: "Renamed to d.txt" })).toBeVisible({ timeout: 20_000 });
 

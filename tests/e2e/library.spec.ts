@@ -4,7 +4,7 @@ import { expect, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { axeViolations, enterApp, goToRoute, layoutFor, type Layout } from "./helpers";
+import { axeViolations, enterApp, goToRoute, layoutFor, type Layout, fillFileName } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
 // M11: Starred (FR-80) and Recent (FR-81), local lists in this browser.
@@ -56,7 +56,7 @@ test("AC-80.2 a star follows a rename through Coffer; a star added in the viewer
   await chooseFromMenu(page, layout, "a.txt", "Add to starred");
   await chooseFromMenu(page, layout, "a.txt", "Rename");
   const dialog = page.getByRole("dialog", { name: "Rename" });
-  await dialog.getByLabel("Name").fill("renamed.txt");
+  await fillFileName(dialog, "renamed.txt");
   await dialog.getByRole("button", { name: "Rename" }).click();
   await expect(toast(page)).toContainText("Renamed to renamed.txt", { timeout: 20_000 });
 

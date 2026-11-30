@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { admin, s3Fixture, testUsers } from "../integration/config";
@@ -241,4 +241,14 @@ export async function dumpStorage(page: Page): Promise<string> {
         };
       }),
   );
+}
+
+/**
+ * Type a new name in the Rename dialog of a file with an extension. The dialog selects the stem one frame after it opens;
+ * a name filled before that has only its stem replaced ("renamed.txt.txt"), so wait for the selection first.
+ */
+export async function fillFileName(dialog: Locator, name: string): Promise<void> {
+  const input = dialog.getByLabel("Name");
+  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionEnd !== null && element.selectionEnd < element.value.length)).toBe(true);
+  await input.fill(name);
 }

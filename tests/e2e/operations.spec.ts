@@ -5,7 +5,7 @@ import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { putMany } from "../integration/seed";
 import { E2E_BUCKET } from "./fixture";
-import { axeViolations, enterApp, goToRoute, layoutFor, type Layout } from "./helpers";
+import { axeViolations, enterApp, goToRoute, layoutFor, type Layout, fillFileName } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
 // M6a: Rename, Make a copy, Move, the journal and the interrupted banner (FR-32, FR-33, FR-34, FR-45).
@@ -59,7 +59,7 @@ test.describe("rename, copy and move", () => {
     const layout = layoutFor(testInfo);
     await chooseFromMenu(page, layout, "a.txt", "Rename");
     const dialog = page.getByRole("dialog", { name: "Rename" });
-    await dialog.getByLabel("Name").fill("renamed.txt");
+    await fillFileName(dialog, "renamed.txt");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(toast(page)).toContainText("Renamed to renamed.txt", { timeout: 20_000 });
     expect(await keysUnder(`${folder}/`)).toEqual([`${folder}/b.txt`, `${folder}/renamed.txt`]);
@@ -72,7 +72,7 @@ test.describe("rename, copy and move", () => {
     const layout = layoutFor(testInfo);
     await chooseFromMenu(page, layout, "a.txt", "Rename");
     const dialog = page.getByRole("dialog", { name: "Rename" });
-    await dialog.getByLabel("Name").fill("renamed.txt");
+    await fillFileName(dialog, "renamed.txt");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(toast(page)).toContainText("Renamed to renamed.txt", { timeout: 20_000 });
     await toast(page).getByRole("button", { name: "Undo" }).click();
@@ -84,7 +84,7 @@ test.describe("rename, copy and move", () => {
   test("AC-32.2 a name with a slash is refused and nothing starts", async ({ page }, testInfo) => {
     await chooseFromMenu(page, layoutFor(testInfo), "a.txt", "Rename");
     const dialog = page.getByRole("dialog", { name: "Rename" });
-    await dialog.getByLabel("Name").fill("x/y.txt");
+    await fillFileName(dialog, "x/y.txt");
     await dialog.getByRole("button", { name: "Rename" }).click();
     await expect(dialog.getByText("Names can’t contain slashes. Use Move to change folders.")).toBeVisible();
     expect(await keysUnder(`${folder}/`)).toEqual([`${folder}/a.txt`, `${folder}/b.txt`]);
@@ -93,7 +93,7 @@ test.describe("rename, copy and move", () => {
   test("AC-32.3 renaming onto an existing name asks, and Keep both numbers the new one", async ({ page }, testInfo) => {
     await chooseFromMenu(page, layoutFor(testInfo), "a.txt", "Rename");
     const dialog = page.getByRole("dialog", { name: "Rename" });
-    await dialog.getByLabel("Name").fill("b.txt");
+    await fillFileName(dialog, "b.txt");
     await dialog.getByRole("button", { name: "Rename" }).click();
     const conflict = page.getByRole("dialog", { name: "This file already exists" });
     await expect(conflict).toBeVisible();

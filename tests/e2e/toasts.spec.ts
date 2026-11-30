@@ -4,7 +4,7 @@ import { expect, test } from "./test";
 import { createClient } from "../integration/client";
 import { admin } from "../integration/config";
 import { E2E_BUCKET } from "./fixture";
-import { enterApp, goToRoute, layoutFor } from "./helpers";
+import { enterApp, goToRoute, layoutFor, fillFileName } from "./helpers";
 import { scratchPrefix } from "./scratch";
 
 // M11: toasts say what happened and where, close when their action is used, leave with the screen, and stay clear of the sidebar.
@@ -80,7 +80,7 @@ test("AC-36.8 an Undo is withdrawn when its item is moved to the trash afterward
   };
   await choose("a.txt", "Rename");
   const dialog = page.getByRole("dialog", { name: "Rename" });
-  await dialog.getByLabel("Name").fill("b.txt");
+  await fillFileName(dialog, "b.txt");
   await dialog.getByRole("button", { name: "Rename" }).click();
   const renamed = toast(page, "Renamed to b.txt");
   await expect(renamed.getByRole("button", { name: "Undo" })).toBeVisible({ timeout: 15_000 });
