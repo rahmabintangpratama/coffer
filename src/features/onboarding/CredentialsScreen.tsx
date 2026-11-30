@@ -138,7 +138,11 @@ export function CredentialsScreen({ preset, initialValues, initialBucket = "", o
     if (result.detected.length === 0) {
       notes.push(t("ob.paste.noMatch"));
     } else {
-      setValues((current) => ({ ...current, ...result.fields }));
+      setValues((current) => {
+        const next = { ...current, ...result.fields };
+        // A paste that moves the endpoint empties the keys typed for the old server; its own keys stay (AC-3.11).
+        return edit && serverOf(next) !== serverOf(current) ? { ...withoutSecrets(preset, current), ...result.fields } : next;
+      });
       setDetected(result.detected);
       notes.push(t("ob.paste.filled", { count: result.detected.length }));
     }

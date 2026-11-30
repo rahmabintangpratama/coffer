@@ -53,6 +53,19 @@ describe("autofill", () => {
     expect(input("Secret Access Key")).toHaveValue("new-secret");
   });
 
+  it("AC-3.11 AU-11 empties typed keys also when a paste moves the endpoint to another server", async () => {
+    render(<CredentialsScreen preset={getPreset("custom")} initialValues={{ endpoint: "https://s3.example-provider.test" }} edit={{ connectionId: "c", name: "n", endpoint: "https://s3.example-provider.test" }} onBack={noop} onSubmit={noop} />);
+    await userEvent.type(input("Access Key ID"), "typed-id");
+    await userEvent.type(input("Secret Access Key"), "typed-secret");
+    const summary = document.querySelector<HTMLElement>("summary, [aria-expanded='false']");
+    if (summary) await userEvent.click(summary);
+    await userEvent.type(screen.getByLabelText("Paste here"), "https://other.example.test");
+    await userEvent.click(screen.getByRole("button", { name: "Fill the form" }));
+    expect(input("Endpoint URL")).toHaveValue("https://other.example.test");
+    expect(input("Access Key ID")).toHaveValue("");
+    expect(input("Secret Access Key")).toHaveValue("");
+  });
+
   it("gives every preset's keys a value that fits their role", () => {
     for (const preset of providersFile.providers) {
       for (const field of preset.fields) {
