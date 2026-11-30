@@ -57,6 +57,7 @@ export interface UploadRecord {
 /** Implemented by lib/storage (the `uploads` store) and injected, so lib/storage never imports lib/s3. */
 export interface UploadStateStore {
   put(record: UploadRecord): Promise<void>;
+  get(id: string): Promise<UploadRecord | undefined>;
   addPart(id: string, part: { partNumber: number; etag: string }): Promise<void>;
   delete(id: string): Promise<void>;
 }
@@ -115,6 +116,14 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
   const { client, bucket, key, body, pool, store, signal } = options;
   if (body.size > MAX_OBJECT_BYTES) throw new AppError("quota");
   const abortOption = signal ? { abortSignal: signal } : undefined;
+
+  // A record under this id is an earlier try whose abort did not get through. The new record would replace it, and with
+  // it the only way to end that upload, so it is aborted first; while that fails, nothing is started (AU-2).
+  const earlier = options.id === undefined ? undefined : await store.get(options.id);
+  if (earlier) {
+    await abortUpload(client, earlier);
+    await store.delete(earlier.id);
+  }
 
   if (body.size < MULTIPART_THRESHOLD) {
     try {

@@ -34,6 +34,7 @@ function memoryStore() {
   const records = new Map<string, UploadRecord>();
   const store: UploadStateStore = {
     put: (record) => { log.push("put"); records.set(record.id, { ...record }); return Promise.resolve(); },
+    get: (id) => Promise.resolve(records.get(id)),
     addPart: (id, part) => { log.push(`part ${part.partNumber.toString()}`); records.get(id)?.parts.push(part); return Promise.resolve(); },
     delete: (id) => { log.push("delete"); records.delete(id); return Promise.resolve(); },
   };

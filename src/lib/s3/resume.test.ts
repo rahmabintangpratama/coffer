@@ -63,6 +63,7 @@ function memoryStore(initial?: UploadRecord) {
   const store: UploadStateStore = {
     put: (next) => { records.set(next.id, structuredClone(next)); return Promise.resolve(); },
     addPart: (id, part) => { records.get(id)?.parts.push(part); return Promise.resolve(); },
+    get: (id) => Promise.resolve(records.get(id)),
     delete: (id) => { records.delete(id); return Promise.resolve(); },
   };
   return { store, records };
@@ -260,6 +261,44 @@ describe("AC-42.13 SE-4 the connection that continues an upload", () => {
     const second = memoryStore(record());
     await expect(resumeUpload(options(client, second.store, { signal: controller.signal }))).rejects.toBeDefined();
     expect(second.records.get("t1")).toMatchObject({ connectionId: "c2", discard: true });
+  });
+});
+
+describe("AC-41.6 AU-2 trying again after an abort that did not get through", () => {
+  const first = (fail: boolean) => fake({
+    UploadPart: () => { throw Object.assign(new Error("denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }); },
+    ...(fail ? { AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); } } : {}),
+  });
+  const again = (client: S3Client, store: UploadStateStore, over: Partial<Parameters<typeof uploadObject>[0]> = {}) =>
+    uploadObject({ client, bucket: "b", key: "dir/film (1).mp4", body: body(), pool: new RequestPool(() => 4), store, connection: { id: "c1", endpoint: "e" }, id: "t9", ...over });
+
+  it("aborts the old upload before it creates the new one", async () => {
+    const { store, records } = memoryStore();
+    await expect(again(first(true).client, store)).rejects.toBeDefined();
+    expect(records.get("t9")).toMatchObject({ uploadId: "up-new", discard: true });
+    const { client, calls, names } = fake({ CreateMultipartUpload: () => ({ UploadId: "up-second" }) });
+    await again(client, store);
+    expect(names().slice(0, 2)).toEqual(["AbortMultipartUpload", "CreateMultipartUpload"]);
+    expect(calls[0]?.input).toMatchObject({ Bucket: "b", Key: "dir/film (1).mp4", UploadId: "up-new" });
+    expect(records.size).toBe(0);
+  });
+
+  it("starts nothing and keeps the record while that abort still fails", async () => {
+    const { store, records } = memoryStore();
+    await expect(again(first(true).client, store)).rejects.toBeDefined();
+    const { client, names } = fake({ AbortMultipartUpload: () => { throw new TypeError("Failed to fetch"); } });
+    await expect(again(client, store)).rejects.toMatchObject({ code: "network" });
+    expect(names()).toEqual(["AbortMultipartUpload"]);
+    expect(records.get("t9")).toMatchObject({ uploadId: "up-new", discard: true });
+  });
+
+  it("does the same for a file that is now small enough for one request", async () => {
+    const { store, records } = memoryStore();
+    await expect(again(first(true).client, store)).rejects.toBeDefined();
+    const { client, names } = fake();
+    await again(client, store, { body: body({ size: MIB }) });
+    expect(names()).toEqual(["AbortMultipartUpload", "PutObject"]);
+    expect(records.size).toBe(0);
   });
 });
 

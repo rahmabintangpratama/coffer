@@ -31,7 +31,7 @@ function recording(): { client: S3Client; seen: Seen[] } {
   return { client, seen };
 }
 
-const memoryStore = { put: () => Promise.resolve(), addPart: () => Promise.resolve(), delete: () => Promise.resolve() };
+const memoryStore = { put: () => Promise.resolve(), get: () => Promise.resolve(undefined), addPart: () => Promise.resolve(), delete: () => Promise.resolve() };
 const blob = (size: number) => new Blob([new Uint8Array(size)], { type: "text/plain" });
 const lengthOf = (seen: Seen) => Object.entries(seen.headers).find(([name]) => name.toLowerCase() === "content-length")?.[1];
 

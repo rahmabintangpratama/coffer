@@ -455,6 +455,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-41.3 Given `Cancel upload`, Then in-flight parts abort and the multipart upload is aborted at the provider.
 - AC-41.4 Given a small file, Then it uploads with a single `PutObject`.
 - AC-41.5 Given a multipart upload was running when the page closed or reloaded, When the app next loads (and the connection is unlocked), Then the stored upload is offered for resume (FR-42), or aborted with `AbortMultipartUpload` where FR-42 says so (AC-42.7, AC-42.8) or where it had been cancelled or had failed and the abort did not get through. Replaced the abort of every stored upload of the MVP (C-43) in 0.2.0.
+- AC-41.6 Given `Try again` on an upload whose abort did not get through, Then the earlier upload is aborted before a new one is created; while that abort fails, nothing is started and the record stays (AU-2).
 
 **Edge cases:** parts are at least 5 MiB except the last; an object over 5 TiB is rejected up front. An upload still running in another tab is not aborted (it holds a Web Lock, D-36). If the abort cannot run (offline, locked, or no connection to that endpoint and bucket yet) the record is kept and retried on a later load or unlock ([D-36](open-questions.md#decisions-made-on-the-owners-behalf)), and the lifecycle-rule guidance in the technical spec applies. **Screens:** `S26_Uploading`, `T13_Transfers`
 
