@@ -34,19 +34,23 @@ export interface CopyOptions {
   signal?: AbortSignal;
 }
 
+/** An ETag as the engine compares it: without quotes, "" when there is none. */
+export const bareEtag = (etag: string | undefined): string => (etag ?? "").replaceAll('"', "");
+
 /**
  * Copy one object inside a bucket with its content type and metadata (FR-33, AC-33.2):
  * CopyObject up to the limit, then HeadObject for the metadata, a multipart upload on the
  * target and one UploadPartCopy per byte range. A failed multipart copy is aborted.
+ * Returns the ETag the provider gave the object it made ("" when it gave none), which the caller verifies the target by.
  */
-export async function copyObject(client: S3Client, options: CopyOptions): Promise<void> {
+export async function copyObject(client: S3Client, options: CopyOptions): Promise<string> {
   const { bucket, sourceKey, targetKey, size, signal } = options;
   const abort = signal ? { abortSignal: signal } : undefined;
   const limit = options.singleLimit ?? COPY_SINGLE_LIMIT;
   try {
     if (size <= limit) {
-      await client.send(new CopyObjectCommand({ Bucket: bucket, Key: targetKey, CopySource: copySourceOf(bucket, sourceKey), MetadataDirective: "COPY" }), abort);
-      return;
+      const copied = await client.send(new CopyObjectCommand({ Bucket: bucket, Key: targetKey, CopySource: copySourceOf(bucket, sourceKey), MetadataDirective: "COPY" }), abort);
+      return bareEtag(copied.CopyObjectResult?.ETag);
     }
     const partSize = options.partSize ?? copyPartSizeFor(size);
     const count = Math.ceil(size / partSize);
@@ -81,7 +85,8 @@ export async function copyObject(client: S3Client, options: CopyOptions): Promis
         if (etag === undefined) throw new AppError("unsupported");
         parts.push({ PartNumber: index + 1, ETag: etag });
       }
-      await client.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: targetKey, UploadId: uploadId, MultipartUpload: { Parts: parts } }), abort);
+      const completed = await client.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: targetKey, UploadId: uploadId, MultipartUpload: { Parts: parts } }), abort);
+      return bareEtag(completed.ETag);
     } catch (error) {
       await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: targetKey, UploadId: uploadId })).catch(() => undefined);
       throw error;
