@@ -202,6 +202,10 @@ export interface JournalEntry extends OperationJournalEntry {
   undoOf?: string;
   /** Written by a saved connection (0.1.2): once that connection is gone, an unlock may delete the entry (AC-45.6). */
   saved?: true;
+  /** Never replace another object at a target: an Undo, or a batch restored as one prefix (AC-45.9). */
+  keepTargets?: true;
+  /** No Undo is offered: the folder was merged into one that held objects of its own (AC-32.7). */
+  noUndo?: true;
 }
 
 export type ShareExpiry = "15m" | "30m" | "1h" | "1d" | "7d";

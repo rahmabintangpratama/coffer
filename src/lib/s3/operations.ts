@@ -145,9 +145,13 @@ export async function runOperation(options: OperationOptions): Promise<JournalEn
     const targetKey = targetKeyOf(entry, item.key);
     for (let attempt = 0; ; attempt += 1) {
       try {
+        // A folder moved into one that holds it would write over objects it has not read yet (AC-45.10).
+        if (isFolder && targetKey.startsWith(entry.source)) throw new AppError("conflict");
         const existing = await stat(client, bucket, targetKey, signal);
         // Rule 4: only a target whose ETag shows the same content needs no copy, as after a crash between verify and delete.
         if (!existing || !holdsAlready(item, existing)) {
+          // Nobody was asked about this object, so it stays and the source stays too (AC-45.9).
+          if (existing && entry.keepTargets === true) throw new AppError("conflict");
           const made = await copyObject(client, { bucket, sourceKey: item.key, targetKey, size: item.size, ...(options.copySingleLimit === undefined ? {} : { singleLimit: options.copySingleLimit }), ...(options.copyPartSize === undefined ? {} : { partSize: options.copyPartSize }), ...(signal ? { signal } : {}) });
           const copied = await stat(client, bucket, targetKey, signal);
           if (!copied || !verifies(item, copied, made)) throw new AppError("unknown");

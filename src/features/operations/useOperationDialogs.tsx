@@ -127,7 +127,7 @@ function RenameDialog({ item, onClose, decide, connection, hooks }: DialogProps 
     setBusy(true);
     try {
       const moves = await decide([{ source: item.key, target: targetIn(folderPrefix, { ...item, name: trimmed }) }]);
-      for (const move of moves) startOperation({ connection, kind: "rename", source: move.source, target: move.target }, hooks);
+      for (const move of moves) startOperation({ connection, kind: "rename", source: move.source, target: move.target, ...(move.merged ? { noUndo: true } : {}) }, hooks);
       close();
     } catch {
       setError(t("op.error"));
@@ -294,7 +294,7 @@ function MoveDialog({ items, root, onClose, decide, connection, hooks }: DialogP
     try {
       // An item already in the destination stays where it is.
       const moves = await decide(moved.filter((item) => folderOf(item.key) !== destination).map((item) => ({ source: item.key, target: targetIn(destination, item) })));
-      for (const move of moves) startOperation({ connection, kind: "move", source: move.source, target: move.target }, hooks);
+      for (const move of moves) startOperation({ connection, kind: "move", source: move.source, target: move.target, ...(move.merged ? { noUndo: true } : {}) }, hooks);
       close();
     } catch {
       setError(t("op.error"));

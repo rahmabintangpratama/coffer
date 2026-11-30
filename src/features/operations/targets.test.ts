@@ -79,7 +79,7 @@ describe("AC-32.3 conflicts at the destination", () => {
   it("a folder clash asks with the folder flag, and Merge keeps the target prefix", async () => {
     const ask = vi.fn(answer("replace"));
     const folder = { source: "s/dir/", target: "d/dir/" };
-    expect(await decideTargets([folder], existsIn("d/dir/"), ask)).toEqual([folder]);
+    expect(await decideTargets([folder], existsIn("d/dir/"), ask)).toEqual([{ ...folder, merged: true }]);
     expect(ask).toHaveBeenCalledWith({ key: "d/dir/", remaining: 1, folder: true });
   });
 
@@ -98,5 +98,37 @@ describe("AC-32.3 conflicts at the destination", () => {
     });
     expect(remaining).toEqual([2, 2]);
     expect(result).toEqual([]);
+  });
+});
+
+describe("AC-32.6 AU-5 two items planned onto one target", () => {
+  const twice = [{ source: "x/n.txt", target: "d/n.txt" }, { source: "y/n.txt", target: "d/n.txt" }];
+
+  it("keeps both without asking, so neither replaces the other", async () => {
+    expect((await decideTargets(twice, existsIn(), never)).map((move) => move.target)).toEqual(["d/n.txt", "d/n (1).txt"]);
+  });
+
+  it("also when the person answered Replace for the first", async () => {
+    expect((await decideTargets(twice, existsIn("d/n.txt"), answer("replace", true))).map((move) => move.target)).toEqual(["d/n.txt", "d/n (1).txt"]);
+  });
+
+  it("never gives two items the same Keep both name, nor one that another item is going to", async () => {
+    const moves = [{ source: "z/n (1).txt", target: "d/n (1).txt" }, { source: "x/n.txt", target: "d/n.txt" }, { source: "y/n.txt", target: "d/n.txt" }];
+    const targets = (await decideTargets(moves, existsIn("d/n.txt"), answer("keepBoth", true))).map((move) => move.target);
+    expect(new Set(targets).size).toBe(3);
+    expect(targets[0]).toBe("d/n (1).txt");
+  });
+
+  it("does not merge two folders of one name without a word", async () => {
+    const folders = [{ source: "x/f/", target: "d/f/" }, { source: "y/f/", target: "d/f/" }];
+    expect((await decideTargets(folders, existsIn(), never)).map((move) => move.target)).toEqual(["d/f/", "d/f (1)/"]);
+  });
+});
+
+describe("AC-32.7 AU-8 a folder answered Merge", () => {
+  it("is marked, so that no Undo is offered for it", async () => {
+    const moves = [{ source: "a/f/", target: "b/f/" }, { source: "a/x.txt", target: "b/x.txt" }];
+    const result = await decideTargets(moves, existsIn("b/f/", "b/x.txt"), answer("replace"));
+    expect(result).toEqual([{ source: "a/f/", target: "b/f/", merged: true }, { source: "a/x.txt", target: "b/x.txt" }]);
   });
 });

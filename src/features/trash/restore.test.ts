@@ -42,6 +42,17 @@ describe("planRestore with a folder row", () => {
 
   it("a whole batch with no clash still moves back as one prefix", async () => {
     const moves = await planRestore(all, all, "", deps([]));
-    expect(moves).toEqual([{ source: `.coffer-trash/${BATCH}/`, target: "" }]);
+    expect(moves).toEqual([{ source: `.coffer-trash/${BATCH}/`, target: "", keep: true }]);
+  });
+});
+
+describe("AC-70.6 AU-5 two trashed copies of one name", () => {
+  const OTHER = "20260102T000000Z-def456";
+  const both = toTrashItems("", [trashed("a.txt"), { key: trashKeyOf("", OTHER, "a.txt"), size: 2 }]);
+
+  it("restores each under its own name, never one over the other", async () => {
+    const moves = await planRestore(both, both, "", deps([]));
+    expect(moves.map((move) => move.target).sort()).toEqual(["a (1).txt", "a.txt"]);
+    expect(moves.every((move) => !move.source.endsWith("/"))).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { discardOperation, resumeOperation } from "@/features/operations";
+import { discardOperation, forgetQueued, resumeOperation } from "@/features/operations";
 import { cancelConnectionTransfers, countConnectionTransfers } from "@/features/transfers";
 import type { AbortSummary } from "@/lib/s3";
 import type { ConnectionRemoval, RemovalPlan } from "@/features/vault";
@@ -53,6 +53,7 @@ async function remove(connection: ConnectionSummary): Promise<AbortSummary> {
     import("@/lib/storage/connection-data"),
     import("@/lib/s3"),
   ]);
+  forgetQueued(connection.id);
   cancelConnectionTransfers(connection.id);
   vault.stopLeases({ includeWaiting: true, connectionId: connection.id });
   // A stopped transfer aborts its own upload and deletes its record before it lets go of the lease.

@@ -38,7 +38,9 @@ export async function planRestore(selected: readonly TrashItem[], all: readonly 
     deps.ask,
   );
   const moves: Move[] = [...restorable.filter((item) => item.folder).map((item) => ({ source: item.key, target: item.original })), ...decided];
-  if (found.size > 0) return moves;
+  // The batch goes back as one only while every object goes to its own original key.
+  const originals = new Map(objects.map((item) => [item.key, item.original]));
+  if (found.size > 0 || decided.some((move) => originals.get(move.source) !== move.target)) return moves;
 
   const totals = batchTotals(all);
   const chosen = new Map<string, number>();
@@ -47,7 +49,8 @@ export async function planRestore(selected: readonly TrashItem[], all: readonly 
   if (whole.size === 0) return moves;
   const byKey = new Map(restorable.map((item) => [item.key, item]));
   const rest = moves.filter((move) => !whole.has(byKey.get(move.source)?.batch ?? ""));
-  return [...[...whole].map((batch) => ({ source: batchPrefixOf(root, batch), target: root })), ...rest];
+  // It lists the batch again when it runs: what was added since was not checked, so it replaces nothing (AC-45.9).
+  return [...[...whole].map((batch): Move => ({ source: batchPrefixOf(root, batch), target: root, keep: true })), ...rest];
 }
 
 export type { ConflictAnswer };

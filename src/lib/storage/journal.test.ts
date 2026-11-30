@@ -127,3 +127,14 @@ describe("the journal store", () => {
     expect(JSON.stringify(await journalStore.list())).not.toMatch(/secret|accessKey|credential/i);
   });
 });
+
+describe("AC-32.7 AU-8 and AU-9 what an Undo may do", () => {
+  it("has no Undo after a Merge: the folder also holds what was there before", () => {
+    const merged = finish(startEntry({ id: "m", kind: "move", connectionId: "c", endpoint: "http://x", bucket: "b", source: "a/f/", target: "b/f/", noUndo: true }, t0));
+    expect(reversed(merged, "u", t0)).toBeNull();
+  });
+
+  it("never replaces another object: its entry keeps what is at the target", () => {
+    expect(reversed(finish(base()), "u", t0)).toMatchObject({ keepTargets: true });
+  });
+});

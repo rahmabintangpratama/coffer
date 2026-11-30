@@ -15,7 +15,7 @@ export interface ConnectionRemoval {
   /** Read what is stored for the connection: unfinished moves (`live` ones are still running) and the counts to list. */
   inspect: (connection: ConnectionSummary) => Promise<RemovalPlan>;
   resume: (connection: ConnectionSummary, entry: JournalEntry) => void;
-  discard: (entry: JournalEntry) => Promise<void>;
+  discard: (entry: JournalEntry) => Promise<unknown>;
   /** Stop its transfers, abort its unfinished uploads, delete its rows and keys. Resolves with how the aborts went. */
   remove: (connection: ConnectionSummary) => Promise<{ aborted: number; failed: number }>;
 }

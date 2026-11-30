@@ -100,7 +100,7 @@ describe("AC-70.2 and AC-70.3 restore", () => {
     await trashIt(root, `${root}a.txt`, batch);
     await trashIt(root, `${root}d/`, batch);
     const moves = await planFor(root, (all) => all);
-    expect(moves).toEqual([{ source: `${root}.coffer-trash/${batch}/`, target: root }]);
+    expect(moves).toEqual([{ source: `${root}.coffer-trash/${batch}/`, target: root, keep: true }]);
     for (const move of moves) await run("restore", move.source, move.target);
     expect(await live(root)).toEqual([`${root}a.txt`, `${root}d/b.txt`]);
     expect(await keys(`${root}.coffer-trash/`)).toEqual([]);

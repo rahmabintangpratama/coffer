@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { tryOperationLock, withOperationLock } from "@/lib/storage/locks";
 import type { ConnectionSummary, JournalEntry, OperationKind } from "@/lib/types";
 import { canWrite } from "@/features/readonly";
-import { useOperations } from "./state";
+import { belongsHere, useOperations } from "./state";
 
 /** A toast's action. `about` names the keys an Undo puts back: once another operation touches them, it no longer applies. */
 export interface NotifyAction {
@@ -25,6 +25,8 @@ export interface StartInput {
   source: string;
   target: string;
   undoOf?: string;
+  keepTargets?: true;
+  noUndo?: true;
 }
 
 const nameOf = (key: string) => {
@@ -63,6 +65,13 @@ export function onOperationStart(listener: (keys: readonly string[]) => void): (
   return () => { startListeners.delete(listener); };
 }
 
+/** Connections removed in this tab: what they queued does not start (AC-45.8). */
+const forgotten = new Set<string>();
+export function forgetQueued(connectionId: string): void {
+  forgotten.add(connectionId);
+}
+export const isForgotten = (connectionId: string): boolean => forgotten.has(connectionId);
+
 /** Create each entry in turn, under its own lock, write-ahead, and run it. Stops at the first one that is cut off. */
 async function runEntries(specs: readonly StartInput[], hooks: RunHooks): Promise<JournalEntry[]> {
   const [{ startEntry }, { journalStore }] = await Promise.all([import("@/lib/storage/journal"), import("@/lib/storage/journal-store")]);
@@ -70,6 +79,7 @@ async function runEntries(specs: readonly StartInput[], hooks: RunHooks): Promis
   const sources = specs.map((spec) => spec.source);
   for (const listener of startListeners) listener(sources);
   for (const input of specs) {
+    if (isForgotten(input.connection.id)) break;
     const entry = startEntry({
       id: crypto.randomUUID(),
       kind: input.kind,
@@ -79,6 +89,8 @@ async function runEntries(specs: readonly StartInput[], hooks: RunHooks): Promis
       source: input.source,
       target: input.target,
       ...(input.undoOf === undefined ? {} : { undoOf: input.undoOf }),
+      ...(input.keepTargets === undefined ? {} : { keepTargets: input.keepTargets }),
+      ...(input.noUndo === undefined ? {} : { noUndo: input.noUndo }),
     });
     // The lock comes before the first write: an entry that says `running` always has a live lock (D-41).
     const final = await withOperationLock(entry.id, async () => {
@@ -128,7 +140,7 @@ export function startTrash(input: { connection: ConnectionSummary; root: string;
       about: done.map((entry) => entry.target ?? entry.source),
       run: () => {
         void enqueue(async () => {
-          const restored = await runEntries(undo.map((entry) => ({ connection: input.connection, kind: "restore", source: entry.source, target: entry.target ?? "", ...(entry.undoOf === undefined ? {} : { undoOf: entry.undoOf }) })), hooks);
+          const restored = await runEntries(undo.map((entry) => ({ connection: input.connection, kind: "restore", source: entry.source, target: entry.target ?? "", keepTargets: true, ...(entry.undoOf === undefined ? {} : { undoOf: entry.undoOf }) })), hooks);
           // Undo replaces the trash toast with what happened.
           const back = restored.filter((entry) => entry.status === "done").length;
           if (back > 0) hooks.notify(t("toast.restored", { count: back }));
@@ -139,10 +151,10 @@ export function startTrash(input: { connection: ConnectionSummary; root: string;
 }
 
 /** Restore trashed objects, one entry each (or a whole batch as one prefix entry), then one toast (FR-70). */
-export function startRestore(input: { connection: ConnectionSummary; moves: readonly { source: string; target: string }[] }, hooks: RunHooks): void {
+export function startRestore(input: { connection: ConnectionSummary; moves: readonly { source: string; target: string; keep?: true; merged?: true }[] }, hooks: RunHooks): void {
   if (refuseRead(input.connection, hooks)) return;
   void enqueue(async () => {
-    const finals = await runEntries(input.moves.map((move) => ({ connection: input.connection, kind: "restore", source: move.source, target: move.target })), hooks);
+    const finals = await runEntries(input.moves.map((move) => ({ connection: input.connection, kind: "restore", source: move.source, target: move.target, ...(move.keep ? { keepTargets: true } : {}) })), hooks);
     const done = finals.filter((entry) => entry.status === "done");
     const first = done[0]?.target;
     if (done.length > 0) hooks.notify(t("toast.restored", { count: done.length }), first === undefined ? undefined : showLocationOf(input.connection, first));
@@ -156,6 +168,10 @@ export function startRestore(input: { connection: ConnectionSummary; moves: read
  */
 export function resumeOperation(connection: ConnectionSummary, entry: JournalEntry, hooks: RunHooks): void {
   if (refuseRead(connection, hooks)) return;
+  if (!belongsHere(entry, connection)) {
+    hooks.notify(t("op.error"));
+    return;
+  }
   useOperations.getState().removeInterrupted(entry.id);
   void (async () => {
     try {
@@ -164,7 +180,7 @@ export function resumeOperation(connection: ConnectionSummary, entry: JournalEnt
         enqueue(async () => {
           // The banner's copy may be old: another tab may have finished or discarded the entry since.
           const stored = await journalStore.get(entry.id);
-          if (stored?.status !== "interrupted") {
+          if (stored?.status !== "interrupted" || !belongsHere(stored, connection)) {
             hooks.notify(t("op.resumeSettled"));
             return;
           }
@@ -243,7 +259,7 @@ async function announce(connection: ConnectionSummary, final: JournalEntry, hook
         label: t("act.undo"),
         about: [undo.source],
         run: () => {
-          startOperation({ connection, kind: undo.kind as StartInput["kind"], source: undo.source, target: undo.target ?? undo.source, undoOf: final.id }, hooks);
+          startOperation({ connection, kind: undo.kind as StartInput["kind"], source: undo.source, target: undo.target ?? undo.source, undoOf: final.id, keepTargets: true }, hooks);
         },
       }
     : undefined;
@@ -271,15 +287,25 @@ async function announce(connection: ConnectionSummary, final: JournalEntry, hook
 export async function loadInterrupted(connection: ConnectionSummary): Promise<void> {
   const [{ journalStore }, { recoverEntries }] = await Promise.all([import("@/lib/storage/journal-store"), import("@/lib/storage/journal-recovery")]);
   await journalStore.prune();
-  const recovered = await recoverEntries(journalStore, (entry) => entry.endpoint === connection.endpoint && entry.bucket === (connection.bucket ?? ""));
+  const recovered = await recoverEntries(journalStore, (entry) => belongsHere(entry, connection));
   // A live entry is running in another tab (or this one) and is left to it.
   const found = recovered.map((item) => item.entry).filter((entry) => entry.status === "interrupted");
   useOperations.getState().setInterrupted(found);
 }
 
-/** Discard closes the entry and deletes nothing (AC-45.4). */
-export async function discardOperation(entry: JournalEntry): Promise<void> {
+/**
+ * Discard closes the entry and deletes nothing (AC-45.4). It acts on what is stored, holding the entry's lock: one that
+ * another tab is running is left to it, and one that ended since is not written over (AU-12).
+ */
+export async function discardOperation(entry: JournalEntry): Promise<"discarded" | "elsewhere" | "settled"> {
   const [{ journalStore }, { discard }] = await Promise.all([import("@/lib/storage/journal-store"), import("@/lib/storage/journal")]);
-  await journalStore.put(discard(entry));
+  const result = await tryOperationLock(entry.id, async () => {
+    const stored = await journalStore.get(entry.id);
+    if (stored?.status !== "interrupted" && stored?.status !== "running") return "settled" as const;
+    await journalStore.put(discard(stored));
+    return "discarded" as const;
+  });
+  if (!result.ran) return "elsewhere";
   useOperations.getState().removeInterrupted(entry.id);
+  return result.value;
 }

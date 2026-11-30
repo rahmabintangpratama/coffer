@@ -21,6 +21,8 @@ export interface NewEntry {
   source: string;
   target?: string;
   undoOf?: string;
+  keepTargets?: true;
+  noUndo?: true;
 }
 
 const stamp = (now: Date) => now.toISOString();
@@ -42,6 +44,8 @@ export function startEntry(init: NewEntry, now: Date = new Date()): JournalEntry
     source: init.source,
     ...(init.target === undefined ? {} : { target: init.target }),
     ...(init.undoOf === undefined ? {} : { undoOf: init.undoOf }),
+    ...(init.keepTargets === undefined ? {} : { keepTargets: init.keepTargets }),
+    ...(init.noUndo === undefined ? {} : { noUndo: init.noUndo }),
     total: 0,
     done: 0,
     status: "running",
@@ -95,9 +99,10 @@ export function discard(entry: JournalEntry, now: Date = new Date()): JournalEnt
 
 /** Undo: a new entry with the source and target swapped and `undoOf` pointing at the one it reverses (move, rename, trash). */
 export function reversed(entry: JournalEntry, id: string, now: Date = new Date()): JournalEntry | null {
-  if (entry.target === undefined || entry.status !== "done") return null;
+  // After a Merge the target also holds what was there before, which an Undo would carry away (AC-32.7).
+  if (entry.target === undefined || entry.status !== "done" || entry.noUndo === true) return null;
   if (entry.kind !== "move" && entry.kind !== "rename" && entry.kind !== "trash") return null;
-  return startEntry({ id, kind: entry.kind === "trash" ? "restore" : entry.kind, connectionId: entry.connectionId, endpoint: entry.endpoint, bucket: entry.bucket, source: entry.target, target: entry.source, undoOf: entry.id }, now);
+  return startEntry({ id, kind: entry.kind === "trash" ? "restore" : entry.kind, connectionId: entry.connectionId, endpoint: entry.endpoint, bucket: entry.bucket, source: entry.target, target: entry.source, undoOf: entry.id, keepTargets: true }, now);
 }
 
 /** A finished or closed entry older than the Undo window is dropped; a running or interrupted one never is. */

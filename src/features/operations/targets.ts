@@ -11,6 +11,10 @@ export interface ItemRef {
 export interface Move {
   source: string;
   target: string;
+  /** Never replace another object at the target (AC-45.9). */
+  keep?: true;
+  /** A folder the person chose to Merge: no Undo is offered (AC-32.7). */
+  merged?: true;
 }
 
 /** The folder that holds a key or a folder prefix: "" or a prefix ending in "/". */
@@ -49,6 +53,8 @@ export function stemLength(name: string): number {
  * Keep both (a free ` (n)` name) or Merge, answered as `replace`: objects with the same key are
  * overwritten as the move reaches them and objects only the destination holds are left alone. "Apply
  * to all" holds for files and for folders separately. `exists` is asked about a key or a folder prefix.
+ * Two items never get one target: a later one keeps both without a question, as the earlier one's
+ * source is gone by then (AC-32.6).
  */
 export async function decideTargets(
   moves: readonly Move[],
@@ -58,12 +64,41 @@ export async function decideTargets(
   const clashing: boolean[] = [];
   for (const move of moves) clashing.push(await exists(move.target));
   const remaining = { file: 0, folder: 0 };
-  for (const [index, move] of moves.entries()) if (clashing[index]) remaining[move.target.endsWith("/") ? "folder" : "file"] += 1;
+  const seen = new Set<string>();
+  for (const [index, move] of moves.entries()) {
+    if (clashing[index] && !seen.has(move.target)) remaining[move.target.endsWith("/") ? "folder" : "file"] += 1;
+    seen.add(move.target);
+  }
   const result: Move[] = [];
+  const planned = new Set<string>();
+  const take = (move: Move) => {
+    planned.add(move.target);
+    result.push(move);
+  };
+  /** The first ` (n)` name that neither the bucket nor an earlier item of this plan has. */
+  const keepBoth = async (move: Move): Promise<void> => {
+    const isFolder = move.target.endsWith("/");
+    const base = isFolder ? move.target.slice(0, -1) : move.target;
+    const tried = new Set<string>();
+    for (;;) {
+      const candidate = keepBothKey(base, (key) => tried.has(key));
+      const target = isFolder ? `${candidate}/` : candidate;
+      // Each candidate is asked about the bucket; the first free one wins.
+      if (!planned.has(target) && !(await exists(target))) {
+        take({ ...move, target });
+        return;
+      }
+      tried.add(candidate);
+    }
+  };
   const sticky: Record<"file" | "folder", ConflictAnswer["choice"] | null> = { file: null, folder: null };
   for (const [index, move] of moves.entries()) {
+    if (planned.has(move.target)) {
+      await keepBoth(move);
+      continue;
+    }
     if (!clashing[index]) {
-      result.push(move);
+      take(move);
       continue;
     }
     const isFolder = move.target.endsWith("/");
@@ -76,19 +111,8 @@ export async function decideTargets(
     }
     remaining[kind] -= 1;
     if (choice === "skip") continue;
-    if (choice === "replace") {
-      result.push(move);
-      continue;
-    }
-    const base = isFolder ? move.target.slice(0, -1) : move.target;
-    const taken = new Set<string>();
-    let candidate = keepBothKey(base, (key) => taken.has(key));
-    // Each candidate is asked about the bucket; the first free one wins.
-    while (await exists(isFolder ? `${candidate}/` : candidate)) {
-      taken.add(candidate);
-      candidate = keepBothKey(base, (key) => taken.has(key));
-    }
-    result.push({ source: move.source, target: isFolder ? `${candidate}/` : candidate });
+    if (choice === "replace") take(isFolder ? { ...move, merged: true } : move);
+    else await keepBoth(move);
   }
   return result;
 }

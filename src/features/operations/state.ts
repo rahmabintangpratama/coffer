@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import type { JournalEntry } from "@/lib/types";
+import type { ConnectionSummary, JournalEntry } from "@/lib/types";
+
+/** Whether an entry is for the bucket this connection reaches. Only then may it be shown or resumed (AC-45.7). */
+export const belongsHere = (entry: Pick<JournalEntry, "endpoint" | "bucket">, connection: Pick<ConnectionSummary, "endpoint" | "bucket">): boolean =>
+  entry.endpoint === connection.endpoint && entry.bucket === (connection.bucket ?? "");
 
 interface OperationsState {
   /** Entries that were cut off (or ended with failures) and wait for Resume, Review or Discard. */

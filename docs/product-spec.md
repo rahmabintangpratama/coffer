@@ -360,6 +360,8 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-32.3 Given the new key already exists, Then the person is asked Replace, Keep both or Skip; for a folder, Keep both or Merge (D-42).
 - AC-32.4 Given a folder, When renamed, Then every object under the prefix is copied and deleted via the journal (FR-45).
 - AC-32.5 Given success, Then a toast offers Undo while the journal entry exists.
+- AC-32.6 Given two items of one move, rename or restore would get the same target, Then the later one is given a free ` (n)` name without a question, and neither replaces the other ([D-60](open-questions.md#decisions-made-on-the-owners-behalf)).
+- AC-32.7 Given a folder was moved or renamed with Merge, Then no Undo is offered: the folder also holds what was there before ([D-60](open-questions.md#decisions-made-on-the-owners-behalf)).
 
 **States:** idle, validating, running, success, error (source untouched).
 **Edge cases:** extension preserved in the suggested selection; case-only renames on providers that fold case; keys longer than 1,024 bytes are rejected with a clear message.
@@ -509,6 +511,10 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-45.4 Given Discard, Then the entry is closed and the person is told which objects are in which location.
 - AC-45.5 Given any step, Then a source object is deleted only after its copy is verified.
 - AC-45.6 Given an unlock, Then journal and upload rows that a saved connection wrote, whose connection no longer exists, whose lock is free and whose endpoint and bucket no saved connection reaches, are deleted. Rows that a saved connection to the same bucket can still recover or abort stay. Rows of a memory-only connection, which a later session matches by endpoint and bucket (D-41), are never deleted this way, nor are rows written before 0.1.2, which do not say whether their connection was saved ([D-54](open-questions.md#decisions-made-on-the-owners-behalf), SE-9).
+- AC-45.7 Given an interrupted entry, Then it is shown and resumed only while the open connection reaches its endpoint and bucket.
+- AC-45.8 Given a connection is removed, Then work it had queued in this tab does not start and writes no entry.
+- AC-45.9 Given an Undo, or a whole batch restored as one, Then an object at a target that is not the same content is never replaced: that source stays and is reported ([D-60](open-questions.md#decisions-made-on-the-owners-behalf)).
+- AC-45.10 Given a folder moved into a folder that holds it, Then no object is written inside the folder being moved: those objects stay and are reported.
 
 **Edge cases:** the bucket changed while closed; the destination already has some objects; the credentials are locked on load (the banner waits for unlock).
 **Screens:** `S28_Interrupted`
@@ -593,6 +599,7 @@ The UI never hides these. Each one is surfaced where it affects the person.
 - AC-70.3 Given an original key now exists, Then the conflict dialog (FR-43 semantics) asks.
 - AC-70.4 Given an empty trash, Then an empty state shows.
 - AC-70.5 Given an item was trashed, restored or put back with Undo on another screen, When Trash opens, Then it shows the current contents without a reload.
+- AC-70.6 Given two selected items with one original key, Then each is restored under its own name (AC-32.6).
 
 **States:** empty, loading, list, error. **Screens:** `S24_TrashView`, `S39_TrashSelect`
 

@@ -28,7 +28,7 @@ vi.mock("@/lib/s3", () => ({
 }));
 const startOperation = vi.fn<(...args: unknown[]) => unknown>();
 const resumeOperation = vi.fn<(...args: unknown[]) => unknown>();
-const discardOperation = vi.fn<(...args: unknown[]) => Promise<void>>(() => Promise.resolve());
+const discardOperation = vi.fn<(...args: unknown[]) => Promise<string>>(() => Promise.resolve("discarded"));
 vi.mock("./run", () => ({
   startOperation: (...args: unknown[]) => startOperation(...args),
   resumeOperation: (...args: unknown[]) => resumeOperation(...args),

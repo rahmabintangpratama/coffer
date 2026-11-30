@@ -157,6 +157,46 @@ describe("AC-45.5 keys that are easy to get wrong", () => {
   });
 });
 
+describe("AC-45.9 AU-9 an entry that keeps what is at the target", () => {
+  const keeping = (source: string, target: string, kind: JournalEntry["kind"]) => runOperation({ client, journal: memoryJournal(), entry: startEntry({ id: unique("op"), kind, connectionId: "c1", endpoint: "http://x", bucket, source, target, keepTargets: true }) });
+
+  it("leaves another object there, and keeps its source", async () => {
+    const root = unique("keep");
+    await put(`${root}/trash/a.txt`, "from the trash..");
+    await put(`${root}/trash/b.txt`, "also from trash");
+    await put(`${root}/a.txt`, "written since....");
+    const result = await keeping(`${root}/trash/`, `${root}/out/`, "restore");
+    expect(result.status).toBe("done");
+    await put(`${root}/trash2/a.txt`, "from the trash..");
+    await put(`${root}/there/a.txt`, "written since....");
+    const second = await keeping(`${root}/trash2/`, `${root}/there/`, "restore");
+    expect(second).toMatchObject({ status: "interrupted", failures: [{ key: `${root}/trash2/a.txt`, code: "conflict" }] });
+    expect((await read(`${root}/there/a.txt`)).toString()).toBe("written since....");
+    expect((await read(`${root}/trash2/a.txt`)).toString()).toBe("from the trash..");
+  });
+
+  it("goes on where the object there is already the same", async () => {
+    const root = unique("same-keep");
+    await put(`${root}/src/a.txt`, "identical");
+    await put(`${root}/dst/a.txt`, "identical");
+    expect((await keeping(`${root}/src/a.txt`, `${root}/dst/a.txt`, "move")).status).toBe("done");
+    expect(await keys(`${root}/src/`)).toEqual([]);
+  });
+});
+
+describe("AC-45.10 AU-13 a folder moved into a folder that holds it", () => {
+  it.each(DELETING)("never writes over its own objects: %s", async (kind) => {
+    const root = unique(`nest-${kind}`);
+    await put(`${root}/p/p/p/x`, "the deeper one");
+    await put(`${root}/p/p/x`, "the upper one");
+    const result = await run(`${root}/p/p/`, `${root}/p/`, kind);
+    expect(result.status).toBe("interrupted");
+    expect(result.failures).toEqual([{ key: `${root}/p/p/p/x`, code: "conflict" }]);
+    expect((await read(`${root}/p/x`)).toString()).toBe("the upper one");
+    expect((await read(`${root}/p/p/p/x`)).toString()).toBe("the deeper one");
+  });
+});
+
 describe("AC-45.5 a batch that fails in part", () => {
   it("moves what it can, keeps exactly the sources that failed, and a resume finishes them", async () => {
     const root = unique("partial");

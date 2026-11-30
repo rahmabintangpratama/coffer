@@ -6,7 +6,7 @@ import { Dialog } from "@/components/Dialog";
 import { t } from "@/lib/i18n";
 import type { ConnectionSummary, JournalEntry } from "@/lib/types";
 import { discardOperation, resumeOperation, type RunHooks } from "./run";
-import { useOperations } from "./state";
+import { belongsHere, useOperations } from "./state";
 
 const nameOf = (key: string) => {
   const trimmed = key.endsWith("/") ? key.slice(0, -1) : key;
@@ -83,7 +83,9 @@ function ReviewDialog({ connection, entry, onClose }: { connection: ConnectionSu
  * until the person chooses; Discard deletes nothing and says where the objects are (AC-45.4).
  */
 export function InterruptedBanner({ connection, notify }: { connection: ConnectionSummary; notify: (message: string, action?: { label: string; run: () => void }) => void }) {
-  const entries = useOperations((state) => state.interrupted);
+  const all = useOperations((state) => state.interrupted);
+  // The list is the app's: another connection's operation may end into it, and is not shown here (AC-45.7).
+  const entries = all.filter((entry) => belongsHere(entry, connection));
   const queryClient = useQueryClient();
   const [reviewing, setReviewing] = useState<JournalEntry | null>(null);
   const hooks: RunHooks = useMemo(
@@ -113,7 +115,7 @@ export function InterruptedBanner({ connection, notify }: { connection: Connecti
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    void discardOperation(entry).then(() => { notify(t("op.discarded", { name })); });
+                    void discardOperation(entry).then((outcome) => { notify(outcome === "discarded" ? t("op.discarded", { name }) : t(outcome === "elsewhere" ? "op.resumeElsewhere" : "op.resumeSettled")); });
                   }}
                 >
                   {t("op.discard")}
