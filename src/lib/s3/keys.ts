@@ -19,6 +19,12 @@ export function decodeS3Key(encoded: string): string {
   }
 }
 
+/**
+ * Whether listed keys could differ from their decoded form. A provider that does not say it encoded them is then asked
+ * again without encoding, so a key is never decoded that was stored that way (AU-10).
+ */
+export const mayBeEncoded = (values: readonly (string | undefined)[]): boolean => values.some((value) => value !== undefined && /[%+]/.test(value));
+
 /** The last path segment of a key or folder prefix. */
 export function nameOf(keyOrPrefix: string): string {
   const trimmed = keyOrPrefix.endsWith("/") ? keyOrPrefix.slice(0, -1) : keyOrPrefix;

@@ -1,7 +1,7 @@
 import { ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import type { FileItem, FolderItem } from "@/lib/types";
 import { toAppError } from "./errors";
-import { decodeS3Key, fileKindOf, nameOf, trashPrefixOf } from "./keys";
+import { decodeS3Key, fileKindOf, nameOf, trashPrefixOf, mayBeEncoded } from "./keys";
 
 export const PAGE_SIZE = 1000;
 
@@ -59,6 +59,16 @@ export async function listPage(client: S3Client, options: ListPageOptions): Prom
     response = await send(client, options, encoded);
   } catch (error) {
     if (!encoded || !rejectsEncoding(error)) throw toAppError(error);
+    withoutEncoding.add(client);
+    encoded = false;
+    try {
+      response = await send(client, options, false);
+    } catch (retry) {
+      throw toAppError(retry);
+    }
+  }
+
+  if (encoded && response.EncodingType !== "url" && mayBeEncoded([...(response.Contents ?? []).map((object) => object.Key), ...(response.CommonPrefixes ?? []).map((entry) => entry.Prefix)])) {
     withoutEncoding.add(client);
     encoded = false;
     try {

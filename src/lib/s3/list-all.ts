@@ -1,6 +1,6 @@
 import { ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { toAppError } from "./errors";
-import { decodeS3Key } from "./keys";
+import { decodeS3Key, mayBeEncoded } from "./keys";
 import { PAGE_SIZE } from "./list";
 
 export interface ObjectInfo {
@@ -49,6 +49,14 @@ export async function* listUnder(client: S3Client, options: { bucket: string; pr
     } catch (error) {
       const name = typeof error === "object" && error !== null && "name" in error ? String((error).name) : "";
       if (!encode || !["InvalidArgument", "InvalidRequest", "NotImplemented", "XNotImplemented"].includes(name)) throw toAppError(error);
+      encode = false;
+      try {
+        response = await send(false);
+      } catch (retry) {
+        throw toAppError(retry);
+      }
+    }
+    if (encode && response.EncodingType !== "url" && mayBeEncoded((response.Contents ?? []).map((object) => object.Key))) {
       encode = false;
       try {
         response = await send(false);

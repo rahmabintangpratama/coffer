@@ -3,6 +3,7 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "./errors";
 import { listPage } from "./list";
+import { listUnder } from "./list-all";
 
 const fakeClient = (handler: (input: Record<string, unknown>) => unknown) =>
   ({ send: vi.fn((command: { input: Record<string, unknown> }) => Promise.resolve().then(() => handler(command.input))) }) as unknown as S3Client;
@@ -13,6 +14,7 @@ describe("listPage (technical-spec 6.2, 6.3)", () => {
     const client = fakeClient((input) => {
       inputs.push(input);
       return {
+        EncodingType: "url",
         CommonPrefixes: [{ Prefix: "dir+one/" }, { Prefix: ".coffer-trash/" }],
         Contents: [
           { Key: "x/", Size: 0 },
@@ -72,5 +74,32 @@ describe("listPage (technical-spec 6.2, 6.3)", () => {
     const error = await listPage(client, { bucket: "b", prefix: "", root: "" }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe("accessDenied");
+  });
+});
+
+describe("AU-10 a provider that ignores EncodingType", () => {
+  const raw = { CommonPrefixes: [{ Prefix: "e+f/" }], Contents: [{ Key: "a%20b.txt", Size: 1 }, { Key: "c+d.txt", Size: 1 }] };
+
+  it("is asked again without it, and its keys are taken as they are", async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const client = fakeClient((input) => { inputs.push(input); return raw; });
+    const page = await listPage(client, { bucket: "b", prefix: "", root: "" });
+    expect(page.files.map((file) => file.key)).toEqual(["a%20b.txt", "c+d.txt"]);
+    expect(page.folders.map((folder) => folder.key)).toEqual(["e+f/"]);
+    expect(inputs.map((input) => input.EncodingType)).toEqual(["url", undefined]);
+  });
+
+  it("listUnder does the same, so a move or a delete acts on the stored key", async () => {
+    const client = fakeClient(() => raw);
+    const keys: string[] = [];
+    for await (const objects of listUnder(client, { bucket: "b", prefix: "" })) keys.push(...objects.map((object) => object.key));
+    expect(keys).toEqual(["a%20b.txt", "c+d.txt"]);
+  });
+
+  it("is asked once when nothing in the answer could have been encoded", async () => {
+    const inputs: unknown[] = [];
+    const client = fakeClient((input) => { inputs.push(input); return { Contents: [{ Key: "plain.txt", Size: 1 }] }; });
+    await listPage(client, { bucket: "b", prefix: "", root: "" });
+    expect(inputs).toHaveLength(1);
   });
 });
