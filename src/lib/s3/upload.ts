@@ -16,6 +16,8 @@ export const MULTIPART_THRESHOLD = 16 * MIB;
 export const MAX_PARTS = 10_000;
 export const MAX_OBJECT_BYTES = 5 * 1024 ** 4;
 const THROTTLE_RETRIES = 3;
+/** The size of each of the three pieces of a file whose hash a record keeps (AC-42.14). */
+export const SAMPLE_BYTES = 64 * 1024;
 
 /** Part size: `max(8 MiB, ceil(size / 9000))` rounded up to the next MiB, which keeps the part count under 10,000. */
 export function partSizeFor(size: number): number {
@@ -46,6 +48,8 @@ export interface UploadRecord {
   startedAt: string;
   /** The file being uploaded (0.2.0). A record without it is from an earlier version and cannot be continued. */
   file?: { name: string; lastModified: number };
+  /** SHA-256 of three pieces of the file (`sampleHash`). A record without it cannot be continued, only discarded (AC-42.15). */
+  sample?: string;
   /** Cancelled or failed, and the abort did not get through: the next load aborts it and never offers it (D-55). */
   discard?: true;
 }
@@ -139,7 +143,10 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
   if (count > MAX_PARTS) throw new AppError("unsupported");
 
   let uploadId: string;
+  let sample: string;
   try {
+    // Before anything exists at the provider, so a file that cannot be read leaves nothing behind.
+    sample = await sampleHash(body);
     const created = await client.send(
       new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ...(body.type === "" ? {} : { ContentType: body.type }) }),
       abortOption,
@@ -151,6 +158,7 @@ export async function uploadObject(options: UploadOptions): Promise<void> {
   }
 
   const record: UploadRecord = {
+    sample,
     id: options.id ?? randomId(),
     connectionId: options.connection.id,
     endpoint: options.connection.endpoint,
@@ -262,9 +270,34 @@ export class DifferentFileError extends Error {
   }
 }
 
-/** Whether this is the file the upload was started from: the same name, size and modified time (FR-42, C-78). */
-export const sameFile = (record: Pick<UploadRecord, "size" | "file">, file: Pick<UploadBody, "size" | "name" | "lastModified">): boolean =>
-  record.file !== undefined && file.size === record.size && file.name === record.file.name && file.lastModified === record.file.lastModified;
+/**
+ * SHA-256, in hex, over three pieces of a file joined: the first, the middle and the last 64 KiB. A smaller file gives
+ * shorter or overlapping pieces, which up to 192 KiB cover all of it. It tells apart files that share a name, size and
+ * modified time (SE-1). A change between the pieces is not noticed.
+ */
+export async function sampleHash(body: Pick<UploadBody, "size" | "slice">): Promise<string> {
+  const length = Math.min(SAMPLE_BYTES, body.size);
+  const starts = [0, Math.floor((body.size - length) / 2), body.size - length];
+  const pieces: Uint8Array[] = [];
+  for (const start of starts) pieces.push(new Uint8Array(await body.slice(start, start + length).arrayBuffer()));
+  const joined = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.byteLength, 0));
+  let offset = 0;
+  for (const piece of pieces) {
+    joined.set(piece, offset);
+    offset += piece.byteLength;
+  }
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", joined)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Whether a chosen file may continue an upload (FR-42): the record's name, size and modified time (`"other"` when one
+ * differs, or the record cannot say), and then the same sample (`"changed"` when it differs).
+ */
+export async function checkFile(record: Pick<UploadRecord, "size" | "file" | "sample">, file: Pick<UploadBody, "size" | "name" | "lastModified" | "slice">): Promise<"same" | "other" | "changed"> {
+  if (record.file === undefined || record.sample === undefined) return "other";
+  if (file.size !== record.size || file.name !== record.file.name || file.lastModified !== record.file.lastModified) return "other";
+  return (await sampleHash(file)) === record.sample ? "same" : "changed";
+}
 
 /**
  * The parts the provider has for an upload, page by page, up to the file's last part. Reading goes on only while the
@@ -299,7 +332,7 @@ const bare = (etag: string): string => etag.replace(/^"|"$/g, "");
  */
 export async function resumeUpload(options: UploadOptions & { record: UploadRecord; onRestart?: () => void }): Promise<"resumed" | "restarted"> {
   const { client, body, store, signal, record } = options;
-  if (!sameFile(record, body)) throw new DifferentFileError();
+  if ((await checkFile(record, body)) !== "same") throw new DifferentFileError();
   const { bucket, key, uploadId, partSize } = record;
   const target = { ...options, bucket, key, id: record.id };
   const count = Math.ceil(body.size / partSize);

@@ -4,7 +4,7 @@ import { Button } from "@/components/Button";
 import { formatBytes } from "@/lib/format";
 import { isolate } from "@/lib/names";
 import { t, type CopyKey } from "@/lib/i18n";
-import { discardPaused, resumePaused } from "./paused";
+import { discardPaused, resumePaused, startOverPaused } from "./paused";
 import { dismissTransfer, cancelTransfer, retryTransfer } from "./queue";
 import { type OperationRow, type PausedProblem, type PausedUpload, type Transfer, useTransfers } from "./store";
 
@@ -82,18 +82,19 @@ function ProgressRow({ transfer }: { transfer: Transfer }) {
   );
 }
 
-const problemCopy: Record<PausedProblem, CopyKey> = { mismatch: "upl.resume.mismatch", busy: "upl.resume.busy", discardFailed: "upl.resume.discardFailed" };
+const problemCopy: Record<PausedProblem, CopyKey> = { mismatch: "upl.resume.mismatch", changed: "upl.resume.changed", busy: "upl.resume.busy", discardFailed: "upl.resume.discardFailed" };
 
-/** A paused upload (FR-42): choose its file again, or discard it. */
+/** A paused upload (FR-42): choose its file again, or discard it. One whose file cannot be checked can only be discarded. */
 function PausedRow({ row }: { row: PausedUpload }) {
   const picker = useRef<HTMLInputElement>(null);
   const part = Math.min(row.partsDone + 1, row.partsTotal);
+  const checkable = row.record.sample !== undefined;
   return (
     <li data-component="TransferRow" data-status="paused" className="py-2">
       <p className="text-base font-semibold">{t("upl.resume.title")}</p>
-      <p className="text-sm break-words text-fg-muted">{t("upl.resume.body", { name: row.name, part, total: row.partsTotal })}</p>
+      <p className="text-sm break-words text-fg-muted">{checkable ? t("upl.resume.body", { name: row.name, part, total: row.partsTotal }) : t("upl.resume.unverifiable", { name: row.name })}</p>
       {row.problem !== undefined && <p role="alert" className="mt-1 text-sm text-danger-fg">{t(problemCopy[row.problem], { name: row.record.file?.name ?? row.name })}</p>}
-      <input
+      {checkable && <input
         ref={picker}
         type="file"
         hidden
@@ -104,9 +105,10 @@ function PausedRow({ row }: { row: PausedUpload }) {
           event.target.value = "";
           if (file) void resumePaused(row, file);
         }}
-      />
-      <div className="mt-2 flex gap-2">
-        <Button size="sm" variant="primary" aria-label={`${t("upl.resume.cta")}: ${isolate(row.name)}`} onClick={() => { picker.current?.click(); }}>{t("upl.resume.cta")}</Button>
+      />}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {checkable && <Button size="sm" variant="primary" aria-label={`${t("upl.resume.cta")}: ${isolate(row.name)}`} onClick={() => { picker.current?.click(); }}>{t("upl.resume.cta")}</Button>}
+        {row.problem === "changed" && <Button size="sm" aria-label={`${t("upl.resume.startOver")}: ${isolate(row.name)}`} onClick={() => { void startOverPaused(row); }}>{t("upl.resume.startOver")}</Button>}
         <Button size="sm" aria-label={`${t("upl.resume.discard")}: ${isolate(row.name)}`} onClick={() => { void discardPaused(row); }}>{t("upl.resume.discard")}</Button>
       </div>
     </li>

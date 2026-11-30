@@ -459,6 +459,9 @@
     "resume": {
       "discard": "Discard",
       "mismatch": "That isn’t the same file. Choose {name} as it was: the same size, not changed since.",
+      "changed": "{name} has other content than when the upload started, so continuing it would corrupt the file. Start over uploads this file from the beginning.",
+      "unverifiable": "{name} can’t be continued: an earlier version of Coffer started it, so the file can’t be checked. Discard it, then upload the file again.",
+      "startOver": "Start over",
       "restarted": "Your provider no longer had this upload, so it started again.",
       "busy": "This upload is running in another tab.",
       "denied": "This key isn’t allowed to continue this upload. A key limited by a policy also needs s3:ListMultipartUploadParts.",

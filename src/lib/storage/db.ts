@@ -19,6 +19,8 @@ export interface UploadRecord {
   startedAt: string;
   /** The file being uploaded (0.2.0, FR-42). A record without it is from an earlier version and cannot be continued. */
   file?: { name: string; lastModified: number };
+  /** SHA-256 of three 64 KiB pieces of the file. A record without it is only offered to be discarded (AC-42.15). */
+  sample?: string;
   /** Cancelled or failed, and the abort did not get through: the next load aborts it and never offers it (D-55). */
   discard?: true;
   /** Written by a saved connection (0.1.2): once that connection is gone, an unlock may delete the record (AC-45.6). */

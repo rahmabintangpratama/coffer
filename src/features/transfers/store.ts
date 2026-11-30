@@ -21,7 +21,7 @@ export interface Transfer {
 }
 
 /** Why a paused upload could not be continued or discarded. */
-export type PausedProblem = "mismatch" | "busy" | "discardFailed";
+export type PausedProblem = "mismatch" | "changed" | "busy" | "discardFailed";
 
 /** An upload a reload cut off, waiting for its file to be chosen again (FR-42). */
 export interface PausedUpload {
@@ -34,6 +34,8 @@ export interface PausedUpload {
   connection: ConnectionSummary;
   record: UploadRecord;
   problem?: PausedProblem;
+  /** The file that was refused for its content, kept in memory for Start over (AC-42.14). */
+  chosen?: File;
 }
 
 /** A move, rename or copy running in the background (FR-44: "Moving “{name}”" with progress). */
@@ -59,7 +61,7 @@ interface TransferState {
   clearDone: () => void;
   /** Add paused rows, once each, and open the panel (AC-42.10). */
   addPaused: (rows: PausedUpload[]) => void;
-  patchPaused: (id: string, problem: PausedProblem) => void;
+  patchPaused: (id: string, problem: PausedProblem, chosen?: File) => void;
   removePaused: (id: string) => void;
   /** Forget the paused rows (a lock, another connection, or the removal of one). Their records stay. */
   clearPaused: (connectionId?: string) => void;
@@ -79,7 +81,7 @@ export const useTransfers = create<TransferState>((set) => ({
   remove: (id) => { set((state) => ({ transfers: state.transfers.filter((transfer) => transfer.id !== id) })); },
   clearDone: () => { set((state) => ({ transfers: state.transfers.filter((transfer) => transfer.status !== "done") })); },
   addPaused: (rows) => { set((state) => ({ paused: [...state.paused, ...rows.filter((row) => !state.paused.some((other) => other.id === row.id))], collapsed: false })); },
-  patchPaused: (id, problem) => { set((state) => ({ paused: state.paused.map((row) => (row.id === id ? { ...row, problem } : row)) })); },
+  patchPaused: (id, problem, chosen) => { set((state) => ({ paused: state.paused.map((row) => (row.id === id ? { ...row, problem, ...(chosen ? { chosen } : {}) } : row)) })); },
   removePaused: (id) => { set((state) => ({ paused: state.paused.filter((row) => row.id !== id) })); },
   clearPaused: (connectionId) => { set((state) => ({ paused: connectionId === undefined ? [] : state.paused.filter((row) => row.connection.id !== connectionId && row.record.connectionId !== connectionId) })); },
   setCollapsed: (collapsed) => { set({ collapsed }); },

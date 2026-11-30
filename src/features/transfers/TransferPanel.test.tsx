@@ -3,19 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferPanel } from "./TransferPanel";
-import { discardPaused, resumePaused } from "./paused";
+import { discardPaused, resumePaused, startOverPaused } from "./paused";
 import { cancelTransfer, dismissTransfer } from "./queue";
 import { type PausedUpload, useTransfers, type Transfer } from "./store";
 
 vi.mock("./queue", () => ({ cancelTransfer: vi.fn(), retryTransfer: vi.fn(), dismissTransfer: vi.fn() }));
-vi.mock("./paused", () => ({ resumePaused: vi.fn(() => Promise.resolve()), discardPaused: vi.fn(() => Promise.resolve()) }));
+vi.mock("./paused", () => ({ resumePaused: vi.fn(() => Promise.resolve()), discardPaused: vi.fn(() => Promise.resolve()), startOverPaused: vi.fn(() => Promise.resolve()) }));
 
 const transfer = (over: Partial<Transfer>): Transfer => ({ id: "t1", name: "movie.mp4", folder: "videos", size: 1024 * 1024 * 100, bytesDone: 0, status: "running", ...over });
 
 const paused = (over: Partial<PausedUpload> = {}): PausedUpload => ({
   id: "u1", name: "big.iso", folder: "backups", partsDone: 2, partsTotal: 5,
   connection: { id: "c1", name: "n", providerId: "custom", fields: {}, endpoint: "https://s3.example.test", region: "us-east-1", addressingStyle: "path", bucket: "b", access: "readWrite", createdAt: "2026-01-01T00:00:00Z" },
-  record: { id: "u1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "backups/big (1).iso", uploadId: "up", partSize: 8, size: 40, parts: [], startedAt: "2026-11-28T00:00:00Z", file: { name: "big.iso", lastModified: 1 } },
+  record: { id: "u1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "backups/big (1).iso", uploadId: "up", partSize: 8, size: 40, parts: [], startedAt: "2026-11-28T00:00:00Z", file: { name: "big.iso", lastModified: 1 }, sample: "ab" },
   ...over,
 });
 
@@ -147,6 +147,29 @@ describe("FR-42 paused uploads in the panel", () => {
     useTransfers.getState().addPaused([paused({ problem })]);
     render(<TransferPanel />);
     expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("AC-42.14 other content: says that continuing would corrupt it, and offers Start over and Discard", async () => {
+    useTransfers.getState().addPaused([paused({ problem: "changed" })]);
+    const { container } = render(<TransferPanel />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/big\.iso.* has other content than when the upload started, so continuing it would corrupt the file\./);
+    await userEvent.click(screen.getByRole("button", { name: "Start over: big.iso" }));
+    expect(startOverPaused).toHaveBeenCalledWith(expect.objectContaining({ id: "u1" }));
+    expect(screen.getByRole("button", { name: "Discard: big.iso" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Choose file: big.iso" })).toBeEnabled();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("AC-42.15 an upload recorded without a sample offers Discard only", async () => {
+    const row = paused();
+    delete row.record.sample;
+    useTransfers.getState().addPaused([row]);
+    const { container } = render(<TransferPanel />);
+    expect(screen.getByText(/can’t be continued: an earlier version of Coffer started it/)).toHaveTextContent("big.iso");
+    expect(screen.queryByRole("button", { name: /Choose file/ })).toBeNull();
+    expect(screen.queryByTestId("resume-file")).toBeNull();
+    expect(screen.getByRole("button", { name: "Discard: big.iso" })).toBeEnabled();
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("AC-44.2 SE-10 a continued upload the key may not do names the permission it needs", () => {

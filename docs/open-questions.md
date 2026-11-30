@@ -98,6 +98,7 @@ Answered by the project owner. The **From** column gives the question that was o
 | C-81 | n/a | **0.1.4** is made from `main` (2026-11-29). It carries the code of M12a, which 6e06986 already put on the live site; resume of uploads is not announced as released until core-20 and core-21 pass on R2, and stays under Unreleased for 0.2.0. | FR-42 |
 | C-82 | n/a | **Asset names** change once in 0.1.4, so that no address a browser cached wrongly in the incident of 2026-11-29 is asked for again ([ADR-012](adr/ADR-012-no-spa-fallback.md)). Every visitor downloads the assets again. | AC-1.5 |
 | C-83 | n/a | **0.2.0** releases resume (2026-11-30). core-20 and core-21 passed on Cloudflare R2 (owner, Chrome on macOS). The Safari hand check of OQ-46 is not tested and OQ-46 stays open. Resume is not tested on other providers. | FR-42 |
+| C-84 | n/a | **0.2.0 audit decisions** (2026-11-30). (1) SE-1: a sample hash (option 3), SHA-256 over 64 KiB at the start, middle and end; a mismatch refuses and offers Discard or Start over; a record without a sample can only be discarded, the safer of the two choices, since the old rule can corrupt the object. (2) SE-11 is accepted: fixing it means storing something derived from the access key. (3) SE-12 is accepted, with one line to the person when Remove or Forget drops records whose upload was not aborted. Added (C-15): `upl.resume.changed`, `unverifiable`, `startOver` | AC-42.14, AC-42.15, AC-11.4 |
 
 ## Open questions
 

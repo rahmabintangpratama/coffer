@@ -232,6 +232,79 @@ test.describe("resume after a reload (FR-42)", () => {
     expect(await stored(page)).toEqual([]);
   });
 
+  test("AC-42.14 SE-1 other content under the same name, size and time is refused at each sample, and Start over uploads it", async ({ page }) => {
+    test.setTimeout(150_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    const { path, content } = film("twin.mp4");
+    await startAndCut(page, folder, path);
+    await connectCustom(page);
+    await openBucket(page);
+    await expect(panel(page).getByText(/stopped at part 3 of 5/)).toBeVisible({ timeout: 30_000 });
+    const parts: number[] = [];
+    page.on("request", (request) => {
+      const part = new URL(request.url()).searchParams.get("partNumber");
+      if (request.method() === "PUT" && part !== null) parts.push(Number(part));
+    });
+    const size = content.length;
+    let other = content;
+    for (const at of [0, Math.floor(size / 2), size - 1]) {
+      other = Buffer.from(content);
+      other[at] = (other[at] ?? 0) ^ 0xff;
+      // Away and back, so each round is seen to raise the message itself.
+      await panel(page).getByTestId("resume-file").setInputFiles(film("other.mp4", other).path);
+      await expect(panel(page).getByRole("alert")).toContainText("That isn’t the same file.");
+      await panel(page).getByTestId("resume-file").setInputFiles(film("twin.mp4", other).path);
+      await expect(panel(page).getByRole("alert")).toContainText("has other content than when the upload started");
+    }
+    expect(parts).toEqual([]);
+    expect(await incompleteIn(folder)).toBe(1);
+    expect((await axeFor(page).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    await panel(page).getByRole("button", { name: "Start over: twin.mp4" }).click();
+    await expect(panel(page).getByRole("heading", { level: 2, name: "Uploaded 1 item" })).toBeVisible({ timeout: 60_000 });
+    expect([...parts].sort()).toEqual([1, 2, 3, 4, 5]);
+    const object = await s3.send(new GetObjectCommand({ Bucket: E2E_BUCKET, Key: `${folder}/twin.mp4` }));
+    expect(Buffer.from((await object.Body?.transformToByteArray()) ?? []).equals(other)).toBe(true);
+    expect(await incompleteIn(folder)).toBe(0);
+    expect(await stored(page)).toEqual([]);
+  });
+
+  test("AC-42.15 an upload recorded without a sample can only be discarded", async ({ page }) => {
+    test.setTimeout(120_000);
+    const folder = unique();
+    await enterApp(page, "/files");
+    await openFolder(page, folder);
+    await startAndCut(page, folder, film("unsampled.bin").path);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("coffer");
+          open.onerror = () => { reject(new Error("open")); };
+          open.onsuccess = () => {
+            const transaction = open.result.transaction("uploads", "readwrite");
+            const all = transaction.objectStore("uploads").getAll();
+            all.onsuccess = () => {
+              for (const record of all.result as { sample?: unknown }[]) {
+                delete record.sample;
+                transaction.objectStore("uploads").put(record);
+              }
+              transaction.oncomplete = () => { resolve(); };
+            };
+          };
+        }),
+    );
+    await connectCustom(page);
+    await openBucket(page);
+    await expect(panel(page).getByText(/can’t be continued: an earlier version of Coffer started it/)).toBeVisible({ timeout: 30_000 });
+    await expect(panel(page).getByRole("button", { name: /Choose file/ })).toHaveCount(0);
+    expect(await incompleteIn(folder)).toBe(1);
+    await panel(page).getByRole("button", { name: "Discard: unsampled.bin" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect.poll(() => incompleteIn(folder), { timeout: 20_000 }).toBe(0);
+    expect(await stored(page)).toEqual([]);
+  });
+
   test("AC-42.4 and AC-42.6 a saved connection shows it after the unlock, and Discard leaves nothing at the provider", async ({ page }) => {
     test.setTimeout(120_000);
     const folder = unique();

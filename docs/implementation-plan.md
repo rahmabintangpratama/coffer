@@ -351,6 +351,8 @@ Two milestones that ship apart: **M12b**, ICU messages compiled at build time, f
 - A record of a memory-only connection is matched by endpoint and bucket only; a person with two connections to one bucket sees it under both.
 - OQ-46: in WebKit a download started during a resumed upload may cancel a part request; the part retry should cover it, to be shown in the e2e.
 
+**After the 0.2.0 audit (2026-11-30, [C-84](open-questions.md#owner-confirmed-decisions)).** The same file also means the same SHA-256 of three 64 KiB pieces (AC-42.14). An upload recorded before this change has no such hash and can only be discarded (AC-42.15): continuing it under the old rule could corrupt the object, and discarding it costs the person one new upload. This covers uploads paused by the live 0.1.4 build.
+
 **Bundle.** All of it is in lazy chunks: the S3 chunk gains `ListPartsCommand` and the resume path (estimate under 2 KiB gzip), the transfers chunk the paused row. The initial entry (76.9 of 90 KiB since M12b) and the first screen of Welcome and Unlock do not change; `pnpm size:check` and `first-load.spec.ts` show it.
 
 ### M12b: compile the ICU messages at build time (built 2026-11-29 for 0.1.3)

@@ -32,7 +32,7 @@ export {
   abortUpload,
   DifferentFileError,
   resumeUpload,
-  sameFile,
+  checkFile,
   MAX_OBJECT_BYTES,
   MAX_PARTS,
   MIB,

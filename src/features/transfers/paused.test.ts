@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UploadRecord } from "@/lib/storage/db";
-import { discardPaused, resumePaused } from "./paused";
+import { discardPaused, resumePaused, startOverPaused } from "./paused";
 import { cancelTransfer, dismissTransfer, retryTransfer } from "./queue";
 import { type PausedUpload, useTransfers } from "./store";
 
 // AC-42.2 to AC-42.6, D-55: continuing and discarding a paused upload, from the row to the orchestrator.
 let records = new Map<string, UploadRecord>();
 let lockHeld = false;
+let changedContent = false;
 let hasKeys = true;
 const resume = vi.fn<(options: { record: UploadRecord; signal: AbortSignal; key: string }) => Promise<"resumed" | "restarted">>();
 const upload = vi.fn<(options: unknown) => Promise<void>>();
@@ -27,14 +28,14 @@ vi.mock("@/lib/storage/locks", () => ({
 vi.mock("@/lib/storage/vault", () => ({ LockedError: TypeError, vault: { has: () => hasKeys, onUnlock: () => () => undefined } }));
 vi.mock("@/lib/s3", () => ({
   RequestPool: class { readonly kind = "pool"; },
-  sameFile: (record: UploadRecord, file: File) => file.name === record.file?.name && file.size === record.size,
+  checkFile: (record: UploadRecord, file: File) => Promise.resolve(file.name !== record.file?.name || file.size !== record.size ? "other" : changedContent ? "changed" : "same"),
   resumeUpload: (options: { record: UploadRecord; signal: AbortSignal; key: string }) => resume(options),
   uploadObject: (options: unknown) => upload(options),
   abortStoredUploads: (connection: unknown, items: UploadRecord[]) => abortStored(connection, items),
   withLeasedClient: (_connection: unknown, task: (client: unknown, lease: { signal: AbortSignal }) => Promise<unknown>) => task({}, { signal: new AbortController().signal }),
 }));
 
-const record: UploadRecord = { id: "u1", connectionId: "c1", endpoint: "e", bucket: "b", key: "backups/big (1).iso", uploadId: "up", partSize: 4, size: 10, parts: [{ partNumber: 1, etag: "a" }], startedAt: "2026-11-28T00:00:00Z", file: { name: "big.iso", lastModified: 1 } };
+const record: UploadRecord = { id: "u1", connectionId: "c1", endpoint: "e", bucket: "b", key: "backups/big (1).iso", uploadId: "up", partSize: 4, size: 10, parts: [{ partNumber: 1, etag: "a" }], startedAt: "2026-11-28T00:00:00Z", file: { name: "big.iso", lastModified: 1 }, sample: "ab" };
 const row: PausedUpload = {
   id: "u1", name: "big (1).iso", folder: "backups", partsDone: 1, partsTotal: 3, record,
   connection: { id: "c1", name: "n", providerId: "custom", fields: {}, endpoint: "e", region: "r", addressingStyle: "path", bucket: "b", access: "readWrite", createdAt: "2026-01-01T00:00:00Z" },
@@ -48,6 +49,7 @@ beforeEach(() => {
   state().reset();
   records = new Map([["u1", record]]);
   lockHeld = false;
+  changedContent = false;
   hasKeys = true;
   resume.mockReset().mockResolvedValue("resumed");
   upload.mockReset().mockResolvedValue(undefined);
@@ -128,6 +130,43 @@ describe("AC-42.6 SE-5 an upload finished or discarded elsewhere while this tab 
     await settled();
     expect(upload).toHaveBeenCalledTimes(1);
     expect(state().transfers[0]).toMatchObject({ status: "done" });
+  });
+});
+
+describe("AC-42.14 a file with other content under the same name, size and time", () => {
+  beforeEach(() => { changedContent = true; });
+
+  it("is not continued: the row says so and keeps the file for Start over", async () => {
+    const chosen = file();
+    await resumePaused(row, chosen);
+    expect(state().paused[0]).toMatchObject({ problem: "changed", chosen });
+    expect(resume).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("Start over discards the old upload and uploads the chosen file from the beginning under the same key", async () => {
+    await resumePaused(row, file());
+    const [shown] = state().paused;
+    if (!shown) throw new Error("no row");
+    await startOverPaused(shown);
+    await settled();
+    expect(abortStored).toHaveBeenCalledWith(row.connection, [record]);
+    expect(records.size).toBe(0);
+    expect(state().paused).toEqual([]);
+    expect(resume).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls[0]?.[0]).toMatchObject({ key: "backups/big (1).iso" });
+  });
+
+  it("Start over keeps the old upload and sends nothing when it cannot be discarded", async () => {
+    abortStored.mockResolvedValueOnce({ aborted: 0, failed: 1 });
+    await resumePaused(row, file());
+    const [shown] = state().paused;
+    if (!shown) throw new Error("no row");
+    await startOverPaused(shown);
+    expect(state().paused[0]?.problem).toBe("discardFailed");
+    expect(records.has("u1")).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
   });
 });
 

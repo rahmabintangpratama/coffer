@@ -1,5 +1,5 @@
 import { heldUploadIds, tryUploadLock } from "@/lib/storage/locks";
-import { continueUpload } from "./queue";
+import { continueUpload, startUploads } from "./queue";
 import { type PausedUpload, useTransfers } from "./store";
 
 /**
@@ -9,9 +9,11 @@ import { type PausedUpload, useTransfers } from "./store";
  */
 export async function resumePaused(row: PausedUpload, file: File): Promise<void> {
   const store = useTransfers.getState();
-  const [{ sameFile }, { uploadStore }] = await Promise.all([import("@/lib/s3"), import("@/lib/storage/uploads")]);
-  if (!sameFile(row.record, file)) {
-    store.patchPaused(row.id, "mismatch");
+  const [{ checkFile }, { uploadStore }] = await Promise.all([import("@/lib/s3"), import("@/lib/storage/uploads")]);
+  // A file that cannot be read is not the file as it was.
+  const match = await checkFile(row.record, file).catch(() => "other" as const);
+  if (match !== "same") {
+    store.patchPaused(row.id, match === "changed" ? "changed" : "mismatch", match === "changed" ? file : undefined);
     return;
   }
   const record = await uploadStore.get(row.id);
@@ -29,6 +31,20 @@ export async function resumePaused(row: PausedUpload, file: File): Promise<void>
 
 /** `Discard` (AC-42.4): abort at the provider, then forget the record. The row stays, with the reason, when that fails. */
 export async function discardPaused(row: PausedUpload): Promise<void> {
+  await discard(row);
+}
+
+/**
+ * `Start over` on a file with other content (AC-42.14): the old upload is discarded and the chosen file is uploaded from
+ * the beginning under the same key. Nothing is sent when the old one cannot be discarded.
+ */
+export async function startOverPaused(row: PausedUpload): Promise<void> {
+  const file = row.chosen;
+  if (file && (await discard(row))) startUploads(row.connection, [{ key: row.record.key, name: row.name, file }], row.folder);
+}
+
+/** True when the upload is gone from the provider and from this browser. */
+async function discard(row: PausedUpload): Promise<boolean> {
   const store = useTransfers.getState();
   const [{ abortStoredUploads }, { uploadStore }] = await Promise.all([import("@/lib/s3"), import("@/lib/storage/uploads")]);
   const result = await tryUploadLock(row.id, async () => {
@@ -39,7 +55,9 @@ export async function discardPaused(row: PausedUpload): Promise<void> {
     await uploadStore.delete(row.id);
     return true;
   });
+  const gone = result.ran && result.value;
   if (!result.ran) store.patchPaused(row.id, "busy");
   else if (result.value) store.removePaused(row.id);
   else store.patchPaused(row.id, "discardFailed");
+  return gone;
 }

@@ -2,7 +2,7 @@
 import type { S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it, vi } from "vitest";
 import { RequestPool } from "./pool";
-import { DifferentFileError, MIB, resumeUpload, sameFile, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "./upload";
+import { checkFile, DifferentFileError, MIB, resumeUpload, sampleHash, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "./upload";
 
 // FR-42, D-55: continuing a multipart upload after a reload, against a fake client. The provider's list of parts is the truth.
 interface Call { name: string; input: Record<string, unknown> }
@@ -11,13 +11,25 @@ interface Listed { PartNumber: number; ETag: string; Size: number }
 const MODIFIED = Date.parse("2026-11-20T10:00:00Z");
 /** 40 MiB in parts of 8 MiB: five parts. */
 const SIZE = 40 * MIB;
-const body = (over: Partial<{ name: string; size: number; lastModified: number }> = {}): UploadBody => {
+/** A file of zeros; `changedAt` makes one byte of it different. */
+const body = (over: Partial<{ name: string; size: number; lastModified: number; changedAt: number }> = {}): UploadBody => {
   const size = over.size ?? SIZE;
-  return { size, type: "application/octet-stream", name: over.name ?? "film.mp4", lastModified: over.lastModified ?? MODIFIED, slice: (start, end) => ({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(end - start)) }) };
+  const slice = (start: number, end: number) => ({
+    arrayBuffer: () => {
+      const bytes = new Uint8Array(end - start);
+      if (over.changedAt !== undefined && over.changedAt >= start && over.changedAt < end) bytes[over.changedAt - start] = 1;
+      return Promise.resolve(bytes.buffer);
+    },
+  });
+  return { size, type: "application/octet-stream", name: over.name ?? "film.mp4", lastModified: over.lastModified ?? MODIFIED, slice };
 };
+const KIB = 1024;
+/** What a record holds for the file of zeros of each size used here. */
+const SAMPLES = new Map(await Promise.all([SIZE, 17 * MIB].map(async (size) => [size, await sampleHash(body({ size }))] as const)));
 /** The parts this browser noted as sent, with the ETags the provider answered. */
 const recorded = (...numbers: number[]) => numbers.map((n) => ({ partNumber: n, etag: `"e${n.toString()}"` }));
 const record = (over: Partial<UploadRecord> = {}): UploadRecord => ({
+  sample: SAMPLES.get(over.size ?? SIZE) ?? "",
   id: "t1", connectionId: "c1", endpoint: "https://s3.example.test", bucket: "b", key: "dir/film (1).mp4", uploadId: "up-old", partSize: 8 * MIB, size: SIZE,
   parts: recorded(1, 2), startedAt: "2026-11-29T00:00:00.000Z", file: { name: "film.mp4", lastModified: MODIFIED }, ...over,
 });
@@ -61,23 +73,70 @@ const options = (client: S3Client, store: UploadStateStore, over: Partial<Parame
 });
 
 describe("AC-42.3 the same file", () => {
-  it("is the one with the record's name, size and modified time", () => {
-    expect(sameFile(record(), body())).toBe(true);
+  it("is the one with the record's name, size, modified time and samples", async () => {
+    await expect(checkFile(record(), body())).resolves.toBe("same");
   });
 
   it.each([["another name", { name: "film2.mp4" }], ["another size", { size: SIZE - 1 }], ["another modified time", { lastModified: MODIFIED + 1000 }]])("not one with %s, and nothing is sent", async (_what, change) => {
     const { client, calls } = fake();
     const { store, records } = memoryStore(record());
-    expect(sameFile(record(), body(change))).toBe(false);
+    await expect(checkFile(record(), body(change))).resolves.toBe("other");
     await expect(resumeUpload(options(client, store, { body: body(change) }))).rejects.toBeInstanceOf(DifferentFileError);
     expect(calls).toEqual([]);
     expect(records.has("t1")).toBe(true);
   });
 
-  it("never a record from before 0.2.0, which does not name its file", () => {
+  it("never a record from before 0.2.0, which does not name its file", async () => {
     const old = record();
     delete old.file;
-    expect(sameFile(old, body())).toBe(false);
+    await expect(checkFile(old, body())).resolves.toBe("other");
+  });
+
+  it("AC-42.15 never a record without a sample, so nothing is sent for it", async () => {
+    const old = record();
+    delete old.sample;
+    const { client, calls } = fake();
+    await expect(checkFile(old, body())).resolves.toBe("other");
+    await expect(resumeUpload(options(client, memoryStore(old).store, { record: old }))).rejects.toBeInstanceOf(DifferentFileError);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("AC-42.14 SE-1 the samples of a file", () => {
+  const middle = Math.floor((SIZE - 64 * KIB) / 2);
+
+  it.each([
+    ["the first byte", 0], ["the end of the start sample", 64 * KIB - 1],
+    ["the start of the middle sample", middle], ["the end of the middle sample", middle + 64 * KIB - 1],
+    ["the start of the end sample", SIZE - 64 * KIB], ["the last byte", SIZE - 1],
+  ])("refuses the same name, size and time with other content at %s, and sends nothing", async (_where, changedAt) => {
+    const { client, calls } = fake();
+    const { store, records } = memoryStore(record());
+    await expect(checkFile(record(), body({ changedAt }))).resolves.toBe("changed");
+    await expect(resumeUpload(options(client, store, { body: body({ changedAt }) }))).rejects.toBeInstanceOf(DifferentFileError);
+    expect(calls).toEqual([]);
+    expect(records.get("t1")?.uploadId).toBe("up-old");
+  });
+
+  it("does not notice a change between the samples (the limit of SE-1)", async () => {
+    await expect(checkFile(record(), body({ changedAt: MIB }))).resolves.toBe("same");
+  });
+
+  it("reads three pieces of 64 KiB, whatever the size", async () => {
+    const reads: [number, number][] = [];
+    const file = body();
+    await sampleHash({ size: file.size, slice: (start, end) => { reads.push([start, end]); return file.slice(start, end); } });
+    expect(reads).toEqual([[0, 64 * KIB], [middle, middle + 64 * KIB], [SIZE - 64 * KIB, SIZE]]);
+  });
+
+  it.each([1, 100, 64 * KIB, 100 * KIB, 192 * KIB])("covers every byte of a small file of %i bytes", async (size) => {
+    const same = await sampleHash(body({ size }));
+    expect(same).toMatch(/^[0-9a-f]{64}$/);
+    for (const changedAt of [0, Math.floor(size / 3), Math.floor(size / 2), size - 1]) await expect(sampleHash(body({ size, changedAt }))).resolves.not.toBe(same);
+  });
+
+  it("has a hash for an empty file", async () => {
+    await expect(sampleHash(body({ size: 0 }))).resolves.toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
   });
 });
 
@@ -262,6 +321,7 @@ describe("AC-42.1 and AC-41.3 what a first upload leaves in its record", () => {
     const { client } = fake();
     await uploadObject({ client, bucket: "b", key: "k", body: body(), pool: new RequestPool(() => 4), store: { ...store, put: (next) => { puts.push(next); return store.put(next); } }, connection: { id: "c1", endpoint: "e" } });
     expect(puts[0]?.file).toEqual({ name: "film.mp4", lastModified: MODIFIED });
+    expect(puts[0]?.sample).toBe(SAMPLES.get(SIZE));
   });
 
   it("NFR-1 holds these fields and no others: no key, passphrase or signed address", async () => {
@@ -269,7 +329,7 @@ describe("AC-42.1 and AC-41.3 what a first upload leaves in its record", () => {
     const { store } = memoryStore();
     const { client } = fake();
     await uploadObject({ client, bucket: "b", key: "k", body: body(), pool: new RequestPool(() => 4), store: { ...store, put: (next) => { puts.push(structuredClone(next)); return store.put(next); } }, connection: { id: "c1", endpoint: "e" } });
-    expect(Object.keys(puts[0] ?? {}).sort()).toEqual(["bucket", "connectionId", "endpoint", "file", "id", "key", "partSize", "parts", "size", "startedAt", "uploadId"]);
+    expect(Object.keys(puts[0] ?? {}).sort()).toEqual(["bucket", "connectionId", "endpoint", "file", "id", "key", "partSize", "parts", "sample", "size", "startedAt", "uploadId"]);
   });
 
   it("has no file when the body has no name, as a blob", async () => {

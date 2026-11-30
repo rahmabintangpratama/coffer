@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existingKeys, HEAD_LIMIT, putFolder } from "@/lib/s3/conflicts";
 import { listPage } from "@/lib/s3/list";
 import { RequestPool } from "@/lib/s3/pool";
-import { MIB, resumeUpload, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "@/lib/s3/upload";
+import { MIB, resumeUpload, sampleHash, type UploadBody, uploadObject, type UploadRecord, type UploadStateStore } from "@/lib/s3/upload";
 import { createBucket, createClient } from "./client";
 import { admin } from "./config";
 import { putMany } from "./seed";
@@ -164,7 +164,7 @@ describe("resume after a reload (FR-42)", () => {
       const { ETag = "" } = await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: number, Body: bytes.slice((number - 1) * partSize, number * partSize) }));
       parts.push({ partNumber: number, etag: ETag });
     }
-    return { id: key, connectionId: "c1", endpoint: connection.endpoint, bucket, key, uploadId: UploadId, partSize, size: bytes.length, parts, startedAt: new Date().toISOString(), file: { name: "film.mp4", lastModified: MODIFIED } };
+    return { id: key, connectionId: "c1", endpoint: connection.endpoint, bucket, key, uploadId: UploadId, partSize, size: bytes.length, parts, startedAt: new Date().toISOString(), file: { name: "film.mp4", lastModified: MODIFIED }, sample: await sampleHash(file("film.mp4")) };
   }
 
   it("AC-42.2 sends only the missing part and the object holds the file's bytes", async () => {
@@ -190,6 +190,18 @@ describe("resume after a reload (FR-42)", () => {
     records.set(record.id, record);
     await expect(resumeUpload({ client, bucket, key: record.key, body: file("film.mp4"), pool: new RequestPool(() => 4), store, connection, record })).resolves.toBe("resumed");
     expect((await content(record.key)).equals(Buffer.from(bytes))).toBe(true);
+  });
+
+  it.each([["start", 10], ["middle", 10 * MIB], ["end", 20 * MIB - 10]])("AC-42.14 SE-1 refuses other content at the %s under the same name, size and time", async (where, at) => {
+    const record = await cutOff(`resume/sample-${where}.mp4`);
+    const other = bytes.slice();
+    other[at] = (other[at] ?? 0) ^ 0xff;
+    const { store, records } = memoryStore();
+    records.set(record.id, record);
+    const changed: UploadBody = { ...file("film.mp4"), slice: (start, end) => new Blob([other.slice(start, end)]) };
+    await expect(resumeUpload({ client, bucket, key: record.key, body: changed, pool: new RequestPool(() => 4), store, connection, record })).rejects.toMatchObject({ name: "DifferentFileError" });
+    expect(records.has(record.id)).toBe(true);
+    expect(await incomplete()).toContain(record.key);
   });
 
   it("AC-42.3 refuses a changed file and leaves the upload as it was", async () => {
