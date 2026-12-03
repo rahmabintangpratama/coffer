@@ -1,8 +1,8 @@
 # Security audit for Coffer 0.2.0: resume of an upload (M12a)
 
 - **Purpose:** the review of resume after a reload (FR-42), before the tag `v0.2.0`.
-- **Status:** Findings fixed or accepted. The `security-audit` skill ran in its quick profile (partial coverage, section 7); one Low lead of it is open.
-- **Last updated:** 2026-11-30
+- **Status:** Findings fixed or accepted. The `security-audit` skill ran twice: quick over the app (section 7) and standard over the three areas that run left out (section 9). Both are source reviews without a sandbox; dynamic checks came from the repository's tests.
+- **Last updated:** 2026-12-03
 - **Source files in `design/`:** [SECURITY-DESIGN.md](../design/SECURITY-DESIGN.md) (read only)
 - **Related:** [release-checklist.md](release-checklist.md), [technical-spec.md](technical-spec.md) sections 7 and 11, [the 0.1.1 delta audit](security-audit-0.1.1-delta.md), [open-questions.md](open-questions.md)
 
@@ -121,8 +121,8 @@ Run at commit 5527738 in the `quick` profile of full audit mode, which is **part
 
 | ID | Lead | Skill verdict, estimate | Checked afterwards, outside the audit | Result |
 |---|---|---|---|---|
-| AU-1 | A move, rename, trash or restore onto a different object of the same size deletes the source without copying it (`lib/s3/operations.ts`). Older than 0.2.0 | needs validation, **Medium** | Reproduced against RustFS with two two-part objects | **Fixed** (D-58): only comparable, equal `ETag`s let a target stand for the source. `operations.test.ts`. Not reviewed again by the skill |
-| AU-2 | `Try again` after a failed upload whose abort also failed replaces the record, so the first upload is never aborted (`features/transfers/queue.ts`). Against AC-41.5 | needs validation, Low | Not reproduced | **Open**, waits for the owner. A lifecycle rule removes the parts |
+| AU-1 | A move, rename, trash or restore onto a different object of the same size deletes the source without copying it (`lib/s3/operations.ts`). Older than 0.2.0 | needs validation, **Medium** | Reproduced against RustFS with two two-part objects | **Fixed** (D-58, then D-59): see section 10. Not reviewed again by the skill as a whole |
+| AU-2 | `Try again` after a failed upload whose abort also failed replaces the record, so the first upload is never aborted (`features/transfers/queue.ts`). Against AC-41.5 | needs validation, Low | Not reproduced | **Fixed** (owner, 2026-11-30): the earlier upload is aborted before a new one, AC-41.6. `resume.test.ts` |
 | AU-3 | An SVG preview's `blob:` URL can be opened as a document of the app (`features/preview/SvgView.tsx`) | needs validation, informational (Medium only if a browser did not apply the policy) | A throwaway test opened the hostile fixture that way in Chromium and WebKit: no script ran, the policy applied, remote images were requested | **Accepted:** informational. The request tells a third party that the file was opened, after a deliberate step by the owner of the browser. Firefox, iOS Safari and a host without headers were not checked |
 | AU-4 | Netlify and Vercel may keep a missing asset's 404 for a year | **rejected** as a security finding | none | Stays as OQ-47 |
 
@@ -145,6 +145,50 @@ Range `v0.1.3..v0.1.4` ([ADR-012](adr/ADR-012-no-spa-fallback.md)). Source revie
 | `assets/404.html` | The text `Not found`, with no markup. Servers that type by extension label it `text/html` |
 | nginx | `404` maps to `no-store` first; long caching needs status 200, 206 or 304; the security headers are `add_header ... always` and no location adds a header of its own |
 | Caddy | Long caching needs an existing file; `handle_errors` sets `no-store`. The security headers on an error answer rely on Caddy keeping them; CI asserts the policy and `no-store` on the pinned image, not the other headers |
-| Cloudflare Pages | `404` and `no-store` seen by the owner on f3b4137. The security headers on that 404 are not recorded: owner check |
+| Cloudflare Pages | Checked on 2026-12-03, with 8aa1fd5 deployed: `curl -sI https://coffer.tangbin.id/assets/does-not-exist.js` answered `404` with `cache-control: no-store`, the `content-security-policy` of `deploy/headers.json`, `cross-origin-opener-policy: same-origin`, `permissions-policy`, `referrer-policy: no-referrer`, `strict-transport-security: max-age=63072000; includeSubDomains` and `x-content-type-options: nosniff`. Its type was `text/html; charset=utf-8`, and Cloudflare added `access-control-allow-origin: *`, `nel`, `report-to` and `speculation-rules`. `pnpm headers:check --url` answered `OK` |
 | Netlify, Vercel | Not verified (OQ-47) |
 | GitHub Pages | Sends no custom headers; the meta policy covers the 404 page |
+
+Cloudflare's `report-to` and `nel` headers ask browsers to send network error reports to Cloudflare. They come from the zone, not from this repository, and the project changes no zone setting; the owner may turn them off.
+
+## 9. The skill, standard profile, three areas (2026-11-30)
+
+Run at commit c8b6785. Scope: (a) interrupted operations across connections, (b) delete and restore targets from object names, (c) passphrase handling and sealing since 0.1.1. Everything else was out of scope. Three reviewers, a coverage critic after them and a second one at the end (both found nothing missing), and one independent verifier for each of ten leads. Differences from the skill: the lead wrote the architecture summary, reviewers read their blocks from the skill, and each verifier also did the final record checks instead of a second verifier per record. **No sandbox:** the skill ran no code and confirmed nothing. The owner asked for tests against the local RustFS fixture as dynamic evidence; the lead wrote them afterwards, each failing before its fix. Records: `~/security-audit-skill/coffer/run-3`; both validators pass.
+
+| ID | Lead | Verifier | Evidence by test | Result |
+|---|---|---|---|---|
+| AU-5 | Two items planned onto one name (two trashed copies of one file, two files of one name moved from search, two `Keep both`) replace each other and both sources go | needs validation, Medium | red: `targets.test.ts`, `restore.test.ts` | Fixed (AC-32.6) |
+| AU-6 | The interrupted list outlives a connection switch; Resume could run an entry against another endpoint | needs validation, Low | red: `isolation.test.ts` | Fixed (AC-45.7) |
+| AU-7 | Work queued by a connection that is then removed still runs, writes a row and stops the queue | needs validation, Low | red: `isolation.test.ts` | Fixed (AC-45.8) |
+| AU-8 | Undo after a Merge carries away what the folder already held | needs validation, Low | red: `journal.test.ts`, `targets.test.ts` | Fixed: no Undo after a Merge (AC-32.7) |
+| AU-9 | A batch restored as one, or an Undo, replaces objects nobody was asked about | needs validation, Low | red: `operations-safety.test.ts` (RustFS) | Fixed (AC-45.9) |
+| AU-10 | Keys of a provider that ignores `EncodingType` are decoded anyway, so moves and deletes hit other keys (the old lead S-5) | needs validation, Medium if such a provider exists | red: `list.test.ts` with a fake client; no real provider was found to do this | Fixed |
+| AU-11 | Pasting another endpoint in Edit connection keeps typed keys (AC-3.11) | needs validation, Low | red: `autofill.test.tsx` | Fixed |
+| AU-12 | Discard writes a stale copy over an operation another tab runs | needs validation, Low | red: `isolation.test.ts` | Fixed |
+| AU-13 | Moving `p/p/` to `p/` writes over objects not yet read | needs validation, Low (data loss) | red: `operations-safety.test.ts` (RustFS) | Fixed (AC-45.10) |
+| AU-14 | Interrupted entries are matched by endpoint and bucket, not by connection or start folder | **rejected**: the recorded design (D-41), no authority gained | none | Unchanged. A stricter rule like AC-42.13 is the owner\'s choice |
+
+**Passphrase and sealing:** no defect found in key derivation parameters, salts and IVs, the binding of a record to its destination, the change of passphrase, locks between tabs or the show and hide fields.
+
+**Hardening notes of this run, not done:** an existing empty folder is not seen as a clash; an Undo toast is not withdrawn by an upload or another tab; a listing truncated without a continuation token ends an operation early (nothing unlisted is deleted); `vault.adopt` and leases do not look at the closed flag; `reveal` does not compare the lock count; a swap that fails after a lock leaves no notice.
+
+## 10. AU-1 in plain words: could a move lose data before this release?
+
+**Yes, silently, when all of these held.** The code is the same from 0.1.0 to 0.1.4 and in the 0.2.0 builds before 8aa1fd5.
+
+1. **An operation that removes the source:** Move, Rename, Move to trash, Restore, or the Undo of one of them. Copy and Delete forever are not affected in this way.
+2. **Something already at the destination** under the same name: you answered **Replace** or **Merge**, or you pressed Undo (or restored) after something new had appeared there, or you resumed an interrupted operation whose source had changed since. For Move to trash the destination is a new folder each time, so only the resume case applies.
+3. **Exactly the same size in bytes**, with other content.
+4. **Coffer could not compare the contents:** either object was stored in parts (Coffer does this from 16 MiB; many other tools from smaller sizes), or the provider or CORS rule did not give the browser an `ETag`. The CORS rule Coffer suggests exposes `ETag`. Encrypted objects fell under this only where the browser could see the encryption headers.
+
+**What happened:** Coffer took the object at the destination for a finished copy, did not copy, deleted the source, and reported success. The destination kept its old content and the source was gone. With Restore and **Replace**, the trashed copy was deleted and the current file stayed. Without versions kept by the provider, the deleted object cannot be recovered. A Copy in the same situation lost nothing, but reported success without replacing.
+
+**Not affected:** different sizes; files below the multipart size with ordinary `ETag`s; moves to a free name.
+
+| Build | Behaviour |
+|---|---|
+| 0.1.0 to 0.1.4, 0.2.0 builds up to d14db99 | As above |
+| 8aa1fd5 | An object already there no longer stands for the source unless `ETag`s are comparable and equal (D-58). A copy of a large or encrypted object was still checked by size, and a source written again during a copy was deleted |
+| This release | A source is deleted only after the destination carries the `ETag` of the copy just made and the source is unchanged; without an `ETag` nothing is deleted (D-59). `operations-safety.test.ts` |
+
+Limits: content is not downloaded and compared; the proof is the provider\'s `ETag`. Another writer can still change the source between the last check and the delete. Checked on the RustFS test server, **not on R2 yet** ([manual test plan](manual-test-plan.md) B1b).

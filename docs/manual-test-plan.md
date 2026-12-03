@@ -166,7 +166,8 @@ These two decided the release of resume as 0.2.0: both passed on R2 in Chrome on
 | 2 | When the progress is between a quarter and a half, reload the page (`F5` or `Cmd+R`). | The page reloads. No `DELETE` request with `uploadId=` appears. | **A `DELETE` here is a failure**: the upload was cancelled instead of paused. |
 | 3 | Unlock, or connect the same endpoint and bucket again. | The panel opens by itself: `Upload paused when the page reloaded`, with the file name and `stopped at part N of 25`, N above 1. | Write N in the notes. |
 | 4 | **Choose file**, pick `other/large-200mib.bin`. | `That isn’t the same file.` Nothing is uploaded. | No new `PUT`. |
-| 5 | **Choose file**, pick the original `large-200mib.bin`. | The upload continues from where it was and ends with `Uploaded 1 item`. | First a `GET ...?uploadId=` with status 200 (the list of parts). Then `PUT`s only for parts the list lacks: no `partNumber=1`. Last a `POST ...?uploadId=` with status 200. |
+| 4b | Make a copy with other content and the same time: `mkdir -p changed && cp large-200mib.bin changed/ && printf 'X' \| dd of=changed/large-200mib.bin bs=1 count=1 conv=notrunc && touch -r large-200mib.bin changed/large-200mib.bin`. **Choose file**, pick `changed/large-200mib.bin`. | `large-200mib.bin has other content than when the upload started`, with **Start over** and **Discard**. Do not press them. | No new `PUT`. **A `PUT` here is a failure.** |
+| 5 | Before this step, note the `partNumber` of every `PUT` that answered 200 before the reload. **Choose file**, pick the original `large-200mib.bin`. | The upload continues from where it was and ends with `Uploaded 1 item`. | First a `GET ...?uploadId=` with status 200 (the list of parts). Then **no `PUT` for a part you noted**: at most the few (as many as the upload concurrency) whose answer came as the page closed may be sent again. If every part is sent again, including `partNumber=1`, that is a failure. Last a `POST ...?uploadId=` with status 200. |
 | 6 | Look at the file in the list, download it, compare: `shasum -a 256 large-200mib.bin ~/Downloads/large-200mib.bin` | 200.0 MiB; the two sums are equal. | |
 
 **core-21: discard**
@@ -181,7 +182,24 @@ These two decided the release of resume as 0.2.0: both passed on R2 in Chrome on
 
 Record `Pass` or `Fail` in the rows core-20 and core-21 and in the resume table above.
 
-**Run core-20 again after the 0.2.0 delta audit.** Since then a part is kept only when the `ETag` R2 lists equals the one it answered to the upload. If R2 wrote them differently, every part would be sent again: in step 5 a `PUT` with `partNumber=1` is that failure. The runs recorded above were made before this change. They were also made before the sample check: a record from an earlier build now offers `Discard` only, so start a fresh upload. To check the sample, change one byte at the start of a copy of the file, set its modified time back with `touch -r`, and choose it: Coffer says the content is other and offers `Start over`.
+**Run core-20 again after the 0.2.0 audits** (steps 4b and 5 are new or changed). Since the first run a part is kept only when the `ETag` R2 lists equals the one it answered to the upload. If R2 wrote them differently, every part would be sent again: in step 5 a `PUT` with `partNumber=1` is that failure. The runs recorded above were made before this change. They were also made before the sample check: a record from an earlier build now offers `Discard` only, so start a fresh upload. To check the sample, change one byte at the start of a copy of the file, set its modified time back with `touch -r`, and choose it: Coffer says the content is other and offers `Start over`.
+
+### B1b. Moves and the trash on R2 (about 5 minutes)
+
+A source is deleted only after R2 shows the copy it made, which was not checked on R2 yet. Use the deployed build, a key that can write, and a folder `coffer-qa-test` that holds nothing you need. Make the two files first: `printf 'hello\n' > small.txt && mkdir -p other && printf 'world\n' > other/small.txt` (equal size, other content), and take `multipart-20mib.bin` from [Before you start](#before-you-start).
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| 1 | Make the folder `coffer-qa-test`. In it, upload `small.txt` and `multipart-20mib.bin`, and make a folder `sub`. | Both files show. | |
+| 2 | Rename `small.txt` to `renamed.txt`, then press **Undo**. | `Renamed to renamed.txt`, then the old name again. One file, never two. | |
+| 3 | Select both files, **Move…**, choose `sub`, **Move here**. | Both are in `sub` and gone from the folder above. No banner `A move was interrupted`. The 20 MiB file is the one that shows whether R2 answers copies as Coffer expects. | |
+| 4 | Upload `other/small.txt` into `coffer-qa-test`. Move `sub/small.txt` into `coffer-qa-test`, answer **Replace**. | One `small.txt` there. Its preview reads `hello`. | |
+| 5 | **Move to trash** `small.txt` and `sub/multipart-20mib.bin`. Open **Trash**. | Both are listed; the folder no longer holds them. | |
+| 6 | Select them, **Restore**. | Both are back where they were. The preview of `small.txt` reads `hello`; the other shows 20.0 MiB. | |
+| 7 | Upload `other/small.txt` as a new `small.txt` (answer **Replace**), move it to trash, upload `small.txt` again, then restore the trashed one and answer **Keep both**. | `small.txt` and `small (1).txt`, with `hello` and `world`. | |
+| 8 | Delete `coffer-qa-test` and empty its items from the trash. | Nothing is left. | |
+
+A banner `A move was interrupted` or `couldn’t be moved` is a failure to report, with the status and body of the failing request. No file is lost in that case: its source stays.
 
 ### B2. Backblaze B2
 

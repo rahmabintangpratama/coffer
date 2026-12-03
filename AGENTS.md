@@ -101,8 +101,8 @@ Package manager: **pnpm** 12 with Node 22 only (`engines` is `>=22 <23` and `eng
 ## Working efficiently
 
 - CI is the source of truth for the full gate set. Do not re-run all gates in a clean clone locally.
-- Locally, run only what the change touches: affected unit tests (`vitest related` or `--changed`) and the affected e2e specs, before pushing. Changing a shared component, menu or copy means its consumers' specs are affected (a new menu item affects every spec that opens that menu).
-- **Never run the full e2e suite locally.** Run only the affected specs, in Chromium at 375 and 1440. The full suite and the browser matrix run in CI only.
+- Locally, run only what the change touches: affected unit tests (`vitest related` or `--changed`) and every e2e spec affected by the change, in one browser at one viewport, before pushing. Changing a shared component, menu or copy means its consumers' specs are affected (a new menu item affects every spec that opens that menu).
+- **Never run the full e2e suite locally.** Run only affected specs in Chromium at 375 by default. The full suite and the browser matrix run in CI only.
 - Exception: a new or changed test for UI that differs between mobile and desktop (navigation, menus, app bar, search, dialogs and sheets) runs locally at **375 and 1440** before pushing.
 - **Before every push: `pnpm prepush`.** The pre-push hook runs it; never bypass it. It selects only the specs the diff touches. A change in `src/` or in a shared test file (helpers, fixtures, configuration) selects nothing by itself: name the affected specs, `pnpm prepush tests/e2e/<name>.spec.ts`, or run them directly before pushing. Do not run it by hand again right before a push that runs it.
 - A change to layout, CSP-relevant code or focus also runs its specs in WebKit (`--project=webkit-375 --project=webkit-1440`). Firefox does not start on the maintainer's Mac.

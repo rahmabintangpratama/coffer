@@ -6,7 +6,16 @@ All notable changes to Coffer are listed here. The format follows [Keep a Change
 
 ## [0.2.0] - 2026-11-30
 
-Continue an upload that a reload cut off.
+Continue an upload that a reload cut off, and a fix for lost data in moves.
+
+### Security and data loss fix
+
+- **Earlier versions could delete a file without copying it.** Moving, renaming or restoring a file onto another file of exactly the same size, where either was large (stored in parts) or the provider gave no `ETag`, kept the old file at the destination, deleted the source and reported success. This affects 0.1.0 to 0.1.4. If your bucket keeps versions, the lost file may be there. [What was affected](docs/security-audit-0.2.0-delta.md#10-au-1-in-plain-words-could-a-move-lose-data-before-this-release).
+- A source is now deleted only after the destination is shown to hold the copy just made, and the source has not changed. Where that cannot be shown, the operation stops and the source stays.
+- Two items that would get the same name are both kept. A restore of a whole batch and an Undo no longer replace a file you were not asked about. Undo is no longer offered after a Merge. A folder moved into a folder that holds it no longer writes over its own files.
+- Resume and Discard of an interrupted move act only on the bucket it belongs to and never on one another tab is running; a removed connection's waiting work no longer starts.
+- Keys listed by a provider that does not confirm their encoding are no longer decoded, so another file cannot be hit.
+- Pasting another endpoint while editing a connection empties the keys typed before.
 
 ### Added
 
@@ -24,13 +33,12 @@ Continue an upload that a reload cut off.
 Found by the [review of this feature](docs/security-audit-0.2.0-delta.md) before the release:
 
 - Before continuing, Coffer compares three 64 KiB pieces of the file (start, middle, end). A file with the same name, size and modified time and other content there is refused, with `Start over` and `Discard`. An upload paused by an earlier build has nothing to compare with and can only be discarded.
-- A move, rename, trash or restore onto a different object of the same size no longer deletes the source without copying it. This affected earlier versions for large or encrypted objects.
 - When Remove connection or Forget this device drops an upload it could not cancel, Coffer says that parts may remain at the provider and names the lifecycle rule.
 - The screen of a locked, out of sync tab now looks like the other full screens.
 - Continuing keeps a part only if the provider lists it with the `ETag` this browser recorded; any other part is sent again. A list of parts that loops is no longer read for ever.
 - A saved connection's paused uploads are no longer shown to, or ended by, another connection to the same bucket. A continued upload belongs to the connection that continues it.
 - A file chosen before the upload was discarded in another tab is not uploaded. A tab no longer aborts an upload another tab is taking over.
-- An upload the provider seems to have lost is aborted before it starts again, so no parts are left behind.
+- An upload the provider seems to have lost, or one tried again after its cancellation failed, is aborted before a new one starts, so no parts are left behind.
 - Forget this device aborts paused uploads of the connections that are open.
 - A key that may not continue an upload is told which permission it needs.
 - A tab that cannot load the part that hears the other tabs now locks itself and asks for a reload, instead of staying unlocked.
@@ -46,8 +54,8 @@ Found by the [review of this feature](docs/security-audit-0.2.0-delta.md) before
 - Not tested in Safari: whether a download started during an upload makes the upload fail.
 - The lifecycle rule was not checked on any provider.
 - A file with the same name, size and modified time that differs only between the three compared pieces is still taken for the same one ([SE-1](docs/security-audit-0.2.0-delta.md)).
-- `Try again` after an upload whose cancellation also failed can leave its parts at the provider ([AU-2](docs/security-audit-0.2.0-delta.md)).
-- The latest automated security review ran with partial coverage and without running code.
+- The new check of moves and restores has not been tried on a real provider, only on the RustFS test server.
+- The automated security reviews covered the app partly and ran no code.
 - Continuing was checked on Cloudflare R2 before the changes to which parts are kept and which file is accepted, not after them.
 - The gaps listed under 0.1.0 still apply.
 
